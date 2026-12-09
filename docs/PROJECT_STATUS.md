@@ -64,9 +64,9 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   duyệt nhưng chưa nhận đủ, kèm tab “Chưa nhận hàng” và CSV đơn chưa nhận.
 - Mỗi tuần trả thêm `kpiChecks`: cộng giá trị tất cả đơn chưa hủy/bị từ chối của
   từng thành viên trong tuần (gồm đơn chờ duyệt) rồi so với KPI chung hoặc mục
-  tiêu riêng; Dashboard có mục “Kiểm tra KPI đặt hàng” để lọc thành viên chưa
-  đạt. Sửa lỗi hộp thoại KPI bị mất focus sau mỗi ký tự do focus lại modal khi
-  form render.
+  tiêu riêng; trang Đơn hàng → Thống kê đặt hàng có tab “Chưa đạt KPI” để lọc
+  thành viên chưa đạt. Sửa lỗi hộp thoại KPI bị mất focus sau mỗi ký tự do focus
+  lại modal khi form render.
 - Sửa xác nhận nhận hàng: `GET /api/v1/orders/:id/receipts` liệt kê các đợt nhận;
   `POST /api/v1/orders/:id/receipts/corrections` hoàn tác đợt đã bấm nhầm (bắt
   buộc lý do, version, có audit). Hệ thống đảo bút toán kho, trả hàng về kho trung

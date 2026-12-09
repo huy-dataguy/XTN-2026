@@ -4,6 +4,7 @@ import { api } from "../shared/api";
 import type {
   Group,
   Order,
+  OrderStatKpiCheck,
   OrderStatistics,
   Page,
   Product,
@@ -472,6 +473,61 @@ function downloadUnreceivedOrders(
   URL.revokeObjectURL(url);
 }
 
+function downloadKpiChecks(
+  data: OrderStatistics,
+  weeks: { periodId: string; rows: OrderStatKpiCheck[] }[],
+) {
+  const lines = [
+    [
+      "Tuần",
+      "Thành viên",
+      "Ban",
+      "Đơn",
+      "Chờ duyệt",
+      "Giá trị đặt",
+      "KPI tuần",
+      "Đạt (%)",
+      "Còn thiếu",
+      "Kết quả",
+    ].map(csvCell),
+  ];
+  for (const week of weeks)
+    for (const check of week.rows) {
+      const gap =
+        check.targetRevenue == null
+          ? null
+          : Math.max(0, check.targetRevenue - check.amount);
+      lines.push(
+        [
+          week.periodId,
+          check.memberName,
+          check.group,
+          check.orders,
+          check.pendingOrders,
+          check.amount,
+          check.targetRevenue ?? "",
+          check.achievement == null ? "" : check.achievement.toFixed(1),
+          gap ?? "",
+          check.targetRevenue == null
+            ? "Chưa có KPI"
+            : check.belowKpi
+              ? "Chưa đạt"
+              : "Đạt",
+        ].map(csvCell),
+      );
+    }
+  const blob = new Blob(
+    [`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `kiem-tra-kpi-${data.from}-${data.to}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function WeekPicker({
   from,
   to,
@@ -523,10 +579,11 @@ function WeekPicker({
 function OrderStatisticsPanel() {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
-  const [tab, setTab] = useState<"summary" | "missing" | "unreceived">(
-    "summary",
-  );
+  const [tab, setTab] = useState<
+    "summary" | "missing" | "kpi" | "unreceived"
+  >("summary");
   const [mode, setMode] = useState<"week" | "name">("week");
+  const [onlyBelow, setOnlyBelow] = useState(true);
   const [banFilter, setBanFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const query = useQuery({
@@ -553,6 +610,8 @@ function OrderStatisticsPanel() {
         if (member.group) names.add(member.group);
       for (const order of week.unreceivedOrders)
         if (order.group) names.add(order.group);
+      for (const check of week.kpiChecks)
+        if (check.group) names.add(check.group);
     }
     return [...names].sort((a, b) => a.localeCompare(b, "vi"));
   }, [groupsQuery.data, data]);
@@ -646,6 +705,65 @@ function OrderStatisticsPanel() {
       ),
     0,
   );
+  const kpiChecksFor = (week: OrderStatistics["weeks"][number]) =>
+    week.kpiChecks.filter(
+      (check) =>
+        inBan(check.group) &&
+        (!term ||
+          check.memberName.toLowerCase().includes(term) ||
+          (check.group || "").toLowerCase().includes(term)),
+    );
+  const kpiWeeks = data
+    ? data.weeks.map((week) => {
+        const checks = kpiChecksFor(week);
+        return {
+          periodId: week.periodId,
+          checks,
+          rows: checks.filter((check) => !onlyBelow || check.belowKpi),
+          below: checks.filter((check) => check.belowKpi).length,
+          noKpi: checks.filter((check) => check.targetRevenue == null).length,
+        };
+      })
+    : [];
+  const kpiOrderedTotal = kpiWeeks.reduce(
+    (sum, week) => sum + week.checks.length,
+    0,
+  );
+  const kpiBelowTotal = kpiWeeks.reduce((sum, week) => sum + week.below, 0);
+  const kpiNoKpiTotal = kpiWeeks.reduce((sum, week) => sum + week.noKpi, 0);
+  const kpiGapTotal = kpiWeeks.reduce(
+    (sum, week) =>
+      sum +
+      week.checks.reduce(
+        (weekSum, check) =>
+          weekSum +
+          (check.belowKpi && check.targetRevenue != null
+            ? check.targetRevenue - check.amount
+            : 0),
+        0,
+      ),
+    0,
+  );
+  const kpiExportWeeks = kpiWeeks.map((week) => ({
+    periodId: week.periodId,
+    rows: week.rows,
+  }));
+  const tabTitle =
+    tab === "summary"
+      ? "Đơn đã duyệt cần lấy"
+      : tab === "missing"
+        ? "Thành viên chưa đặt hàng"
+        : tab === "kpi"
+          ? "Kiểm tra KPI đặt hàng"
+          : "Khách chưa nhận hàng";
+  const tabHint =
+    tab === "summary"
+      ? "Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ khỏi số lượng cần lấy."
+      : tab === "missing"
+        ? "Thành viên đang hoạt động chưa có đơn trong tuần; không tính đơn đã hủy hoặc bị từ chối."
+        : tab === "kpi"
+          ? "Cộng tất cả đơn đã đặt trong tuần (không tính đơn hủy/bị từ chối) rồi so với KPI tuần, gồm mục tiêu riêng của thành viên."
+          : "Đơn đã duyệt nhưng chưa nhận đủ trong tuần dự kiến; bấm vào đơn để xem sản phẩm còn lại.";
   return (
     <>
       <div className="toolbar">
@@ -655,6 +773,7 @@ function OrderStatisticsPanel() {
           items={[
             { value: "summary", label: "Tổng hợp đơn" },
             { value: "missing", label: "Thành viên chưa đặt" },
+            { value: "kpi", label: "Chưa đạt KPI" },
             { value: "unreceived", label: "Chưa nhận hàng" },
           ]}
         />
@@ -663,33 +782,32 @@ function OrderStatisticsPanel() {
       <section className="panel">
         <div className="section-head">
           <div>
-            <h2>
-              {tab === "summary"
-                ? "Đơn đã duyệt cần lấy"
-                : tab === "missing"
-                  ? "Thành viên chưa đặt hàng"
-                  : "Khách chưa nhận hàng"}
-            </h2>
-            <small>
-              {tab === "summary"
-                ? "Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ khỏi số lượng cần lấy."
-                : tab === "missing"
-                  ? "Thành viên đang hoạt động chưa có đơn trong tuần; không tính đơn đã hủy hoặc bị từ chối."
-                  : "Đơn đã duyệt nhưng chưa nhận đủ trong tuần dự kiến; bấm vào đơn để xem sản phẩm còn lại."}
-            </small>
+            <h2>{tabTitle}</h2>
+            <small>{tabHint}</small>
           </div>
           <WeekPicker from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </div>
         {tab !== "summary" && (
           <div className="toolbar stats-filters">
-            <Segmented
-              value={mode}
-              onChange={setMode}
-              items={[
-                { value: "week", label: "Theo tuần" },
-                { value: "name", label: "Theo tên" },
-              ]}
-            />
+            {tab === "kpi" ? (
+              <label className="kpi-check-toggle">
+                <input
+                  type="checkbox"
+                  checked={onlyBelow}
+                  onChange={(event) => setOnlyBelow(event.target.checked)}
+                />
+                Chỉ hiện chưa đạt
+              </label>
+            ) : (
+              <Segmented
+                value={mode}
+                onChange={setMode}
+                items={[
+                  { value: "week", label: "Theo tuần" },
+                  { value: "name", label: "Theo tên" },
+                ]}
+              />
+            )}
             <div className="toolbar-filters">
               <select
                 className="toolbar-select"
@@ -709,7 +827,7 @@ function OrderStatisticsPanel() {
                 <Icon name="search" size={18} />
                 <input
                   placeholder={
-                    tab === "missing"
+                    tab === "missing" || tab === "kpi"
                       ? "Lọc theo tên thành viên"
                       : "Lọc theo khách hàng hoặc sản phẩm"
                   }
@@ -784,6 +902,50 @@ function OrderStatisticsPanel() {
                     onClick={() => data && downloadNotOrderedMembers(data, missingWeeks)}
                   >
                     Xuất CSV thành viên chưa đặt
+                  </button>
+                </div>
+              </>
+            ) : tab === "kpi" ? (
+              <>
+                <div className="stat-grid">
+                  <StatCard
+                    label="Lượt thành viên đã đặt"
+                    value={`${kpiOrderedTotal} lượt`}
+                    icon="team"
+                    tone="blue"
+                  />
+                  <StatCard
+                    label="Lượt chưa đạt KPI"
+                    value={`${kpiBelowTotal} lượt`}
+                    icon="alert"
+                    tone="amber"
+                  />
+                  <StatCard
+                    label="Chưa có KPI"
+                    value={`${kpiNoKpiTotal} lượt`}
+                    icon="info"
+                    tone="gray"
+                  />
+                  <StatCard
+                    label="Tổng còn thiếu"
+                    value={money(kpiGapTotal)}
+                    icon="finance"
+                  />
+                </div>
+                <p className="muted">
+                  Tổng giá trị tất cả đơn đã đặt trong tuần, gồm đơn chờ duyệt;
+                  không tính đơn hủy hoặc bị từ chối. Ưu tiên mục tiêu riêng
+                  của thành viên, sau đó mới dùng KPI chung theo giai đoạn.
+                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!kpiExportWeeks.some((week) => week.rows.length)}
+                    onClick={() => data && downloadKpiChecks(data, kpiExportWeeks)}
+                  >
+                    Xuất CSV kiểm tra KPI
                   </button>
                 </div>
               </>
@@ -1014,6 +1176,94 @@ function OrderStatisticsPanel() {
           )}
         </section>
       )}
+
+      {tab === "kpi" &&
+        kpiWeeks.map((week) => (
+          <section className="panel" key={week.periodId}>
+            <div className="section-head">
+              <div>
+                <h2>Tuần {week.periodId}</h2>
+                <small>{weekRange(week.periodId, week.periodId)}</small>
+              </div>
+              <div className="metric-chips">
+                <span>
+                  <strong>{week.checks.length}</strong> thành viên đặt
+                </span>
+                <span>
+                  <strong>{week.below}</strong> chưa đạt
+                </span>
+                {week.noKpi > 0 && (
+                  <span>
+                    <strong>{week.noKpi}</strong> chưa có KPI
+                  </span>
+                )}
+              </div>
+            </div>
+            {week.rows.length ? (
+              <div className="line-list">
+                {week.rows.map((check) => {
+                  const gap =
+                    check.targetRevenue == null
+                      ? null
+                      : Math.max(0, check.targetRevenue - check.amount);
+                  return (
+                    <div className="line-row" key={check.memberId}>
+                      <span>
+                        <strong>{check.memberName}</strong>
+                        <small>
+                          {check.group || "Chưa xếp ban"} · {check.orders} đơn
+                          {check.pendingOrders > 0
+                            ? ` · ${check.pendingOrders} chờ duyệt`
+                            : ""}
+                        </small>
+                      </span>
+                      <span>
+                        <strong>{money(check.amount)}</strong>
+                        <small>
+                          KPI{" "}
+                          {check.targetRevenue == null
+                            ? "—"
+                            : money(check.targetRevenue)}
+                          {check.achievement == null
+                            ? ""
+                            : ` · ${check.achievement.toFixed(1)}%`}
+                          {check.belowKpi && gap
+                            ? ` · thiếu ${money(gap)}`
+                            : ""}
+                        </small>
+                        <Badge
+                          tone={
+                            check.targetRevenue == null
+                              ? "gray"
+                              : check.belowKpi
+                                ? "red"
+                                : "green"
+                          }
+                        >
+                          {check.targetRevenue == null
+                            ? "Chưa có KPI"
+                            : check.belowKpi
+                              ? "Chưa đạt"
+                              : "Đạt"}
+                        </Badge>
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="muted">
+                {!week.checks.length
+                  ? "Chưa có thành viên nào đặt hàng trong tuần."
+                  : week.checks.every(
+                        (check) => check.targetRevenue == null,
+                      )
+                    ? "Chưa cấu hình KPI cho tuần này."
+                    : "Tất cả thành viên đã đặt hàng đều đạt KPI."}
+              </p>
+            )}
+          </section>
+        ))}
 
       {tab === "unreceived" &&
         mode === "week" &&
