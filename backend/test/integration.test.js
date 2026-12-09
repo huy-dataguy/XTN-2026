@@ -367,26 +367,13 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       {
         items: [{ productId: statProduct.id, quantity: 10 }],
         intendedPeriodId: W2,
-        name: "Đơn thống kê A",
       },
       member,
     );
-    assert.equal(first.name, "Đơn thống kê A");
-    const renamed = await ok(
-      `/orders/${first.id}`,
-      "PUT",
-      {
-        items: [{ productId: statProduct.id, quantity: 10 }],
-        name: "Đơn thống kê A - sửa",
-        version: 0,
-      },
-      member,
-    );
-    assert.equal(renamed.name, "Đơn thống kê A - sửa");
     const approvedFirst = await ok(
       `/orders/${first.id}/status`,
       "PUT",
-      { status: "APPROVED", version: 1 },
+      { status: "APPROVED", version: 0 },
       admin,
     );
     const second = await ok(
@@ -395,7 +382,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       {
         items: [{ productId: statProduct.id, quantity: 5 }],
         intendedPeriodId: W2,
-        name: "Đơn thống kê B",
       },
       member,
     );
@@ -508,7 +494,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       {
         items: [{ productId: undoProduct.id, quantity: 5 }],
         intendedPeriodId: W2,
-        name: "Đơn bấm nhầm đã nhận",
       },
       member,
     );
@@ -714,7 +699,7 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(corrected.order.items[0].receivedQuantity, 0);
   });
 
-  await t.test("order and product name corrections are audited without changing stock", async () => {
+  await t.test("renaming a product updates open order snapshots", async () => {
     const typoProduct = await ok(
       "/products",
       "POST",
@@ -732,7 +717,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       {
         items: [{ productId: typoProduct.id, quantity: 2 }],
         intendedPeriodId: W2,
-        name: "Đơn nhập nhầm",
       },
       member,
     );
@@ -749,43 +733,14 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       admin,
     );
     assert.ok(renamedProduct.renamedOrders >= 1);
-    let list = await ok("/orders?limit=200", "GET", undefined, admin);
-    let current = list.items.find((item) => item.id === typoOrder.id);
+    const list = await ok("/orders?limit=200", "GET", undefined, admin);
+    const current = list.items.find((item) => item.id === typoOrder.id);
     assert.equal(current.items[0].productName, "Tên sản phẩm đã sửa");
     assert.equal(current.version, approved.version + 1);
-    const reservedBefore = (await ok("/inventory", "GET", undefined, admin))
-      .warehouse.find((item) => item.id === typoProduct.id).reserved;
-    const corrected = await ok(
-      `/orders/${typoOrder.id}/details`,
-      "PUT",
-      {
-        name: "Đơn đã sửa tên",
-        memberName: "Alice đã sửa",
-        items: [
-          {
-            productId: typoProduct.id,
-            productName: "Tên hiển thị trên đơn đã sửa",
-          },
-        ],
-        version: current.version,
-        reason: "Sửa tên nhập nhầm sau khi khách đã đặt",
-      },
-      admin,
-    );
-    assert.equal(corrected.name, "Đơn đã sửa tên");
-    assert.equal(corrected.memberName, "Alice đã sửa");
-    assert.equal(
-      corrected.items[0].productName,
-      "Tên hiển thị trên đơn đã sửa",
-    );
-    assert.equal(corrected.version, current.version + 1);
-    const reservedAfter = (await ok("/inventory", "GET", undefined, admin))
-      .warehouse.find((item) => item.id === typoProduct.id).reserved;
-    assert.equal(reservedAfter, reservedBefore);
     await ok(
       `/orders/${typoOrder.id}/status`,
       "PUT",
-      { status: "CANCELLED", version: corrected.version },
+      { status: "CANCELLED", version: current.version },
       admin,
     );
   });
@@ -869,7 +824,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       {
         items: [{ productId: product.id, quantity: 1 }],
         intendedPeriodId: W2,
-        name: "Đơn của tài khoản bị xóa",
       },
       historyToken,
     );

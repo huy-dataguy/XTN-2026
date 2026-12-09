@@ -45,7 +45,6 @@ function orderRow(r) {
     id: r.id,
     memberId: r.member_id,
     memberName: r.member_name,
-    name: r.name || "",
     intendedPeriodId: r.intended_period_id,
     items: r.items || [],
     totalAmount: number(r.total_amount),
@@ -471,13 +470,12 @@ async function saveProduct(executor, product) {
 async function createOrder(executor, data) {
   const row = await one(
     executor,
-    `INSERT INTO orders (id, member_id, member_name, name, intended_period_id, items, total_amount, status, version, schema_version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', 0, 1) RETURNING *`,
+    `INSERT INTO orders (id, member_id, member_name, intended_period_id, items, total_amount, status, version, schema_version)
+     VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', 0, 1) RETURNING *`,
     [
       objectId(),
       data.memberId,
       data.memberName,
-      data.name || "",
       data.intendedPeriodId,
       json(data.items),
       data.totalAmount,
@@ -497,13 +495,12 @@ async function saveOrder(executor, order) {
   const row = await one(
     executor,
     `UPDATE orders
-        SET member_name = $2, name = $3, items = $4, total_amount = $5,
-            status = $6, version = $7, updated_at = now()
+        SET member_name = $2, items = $3, total_amount = $4,
+            status = $5, version = $6, updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
       order.id,
       order.memberName,
-      order.name || "",
       json(order.items),
       order.totalAmount,
       order.status,

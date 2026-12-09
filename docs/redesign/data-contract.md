@@ -27,11 +27,11 @@ or the period closes. Effective target = member override ?? weekly snapshot ??
 phase target; `targetSource` reports which one was used. Default deadline is
 calculated from period bounds; API returns deadlineAt.
 Product: name/price/unitCost nullable/onHand/damagedOnHand/reserved/active/inventoryVersion.
-Order: id/memberId/memberName snapshot/name optional/intendedPeriodId/items snapshot/status/version.
-Order name is a display label, not a business key; admin may correct it and line
-productName snapshots with a reason, version check and audit, without changing
-quantity, price, allocation or status. Renaming a product updates productName on
-open orders (PENDING/APPROVED/PARTIALLY_RECEIVED) and bumps their version.
+Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version.
+Orders are not editable after placement except the existing pending amendment and
+receiving workflow. Renaming a product updates productName snapshots on open orders
+(PENDING/APPROVED/PARTIALLY_RECEIVED) and bumps their version; it never changes
+quantity, price, allocation or status.
 Approved-order statistics count remaining quantity only for APPROVED and
 PARTIALLY_RECEIVED orders, grouped by intendedPeriodId and product; received
 quantity is subtracted and fully received orders do not contribute. Each week

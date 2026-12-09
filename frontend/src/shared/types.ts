@@ -33,7 +33,6 @@ export interface Order {
   id: string;
   memberId: string;
   memberName: string;
-  name: string;
   intendedPeriodId: string;
   items: OrderLine[];
   totalAmount: number;

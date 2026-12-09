@@ -1,9 +1,10 @@
 # Trạng thái và bàn giao XTN
 
 Cập nhật 2026-12-09: đã deploy lên production thống kê đơn đã duyệt theo tuần,
-sửa tên đơn/sản phẩm/tài khoản, xóa tài khoản và công cụ dọn dữ liệu trước mốc.
-Migration additive đã chạy trong Vercel build; API health/ready và các endpoint
-mới đã kiểm chứng trên production. Không xóa dữ liệu cũ trong lần này.
+sửa tên sản phẩm trong kho, sửa/xóa tài khoản và công cụ dọn dữ liệu trước mốc.
+Không có màn hình sửa đơn của khách. Migration additive đã chạy trong Vercel
+build; API health/ready và các endpoint mới đã kiểm chứng trên production.
+Không xóa dữ liệu cũ trong lần này.
 
 Cập nhật 2026-11-14: backend đã chuyển sang **PostgreSQL (Neon)** và **đang chạy
 thật** trên Vercel: API https://xtn-api.vercel.app, web
@@ -64,10 +65,9 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   tâm, khôi phục reservation, giảm số đã nhận và tính lại trạng thái đơn. Chặn
   hoàn tác nếu đợt hàng đang được dùng trong báo cáo `PENDING`/`APPROVED` hoặc kỳ
   sau đã khóa; lô đã hoàn tác không còn xuất hiện để lập báo cáo.
-- Sửa tên sau khi khách đã đặt: tên đơn, tên khách hàng trên đơn và tên sản phẩm
-  trên từng dòng đơn qua `PUT /api/v1/orders/:id/details` (bắt buộc lý do,
-  version, có audit; không đổi số lượng/giá/tồn/trạng thái). Đổi tên sản phẩm
-  tự động cập nhật tên trên các đơn chưa nhận đủ.
+- Quản trị sửa tên sản phẩm trong trang Kho & sản phẩm; tên mới tự cập nhật
+  trên các đơn chưa nhận đủ để khách thấy đúng tên. Không có chức năng sửa đơn
+  của khách sau khi đặt.
 - Sửa tên tài khoản trong trang Đội ngũ. Xóa tài khoản qua
   `DELETE /api/v1/users/:id`: tài khoản chưa có giao dịch được xóa hẳn; tài khoản
   đã có đơn/báo cáo/kho được lưu dạng tombstone (không đăng nhập, ẩn khỏi đội
@@ -75,9 +75,9 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   trị viên hoạt động cuối cùng.
 - Trang Đội ngũ có bộ lọc tài khoản theo ban (nhóm), kết hợp với vai trò và tìm
   kiếm. Danh sách ban lấy từ cấu hình nhóm và ban đang gán cho tài khoản.
-- Schema thêm `orders.name`, `users.deleted_at`, bảng `receipt_voids` (hoàn tác
-  đợt nhận, unique theo đợt) và index tra cứu đơn theo tuần. Chạy
-  `npm run migrate` trước khi deploy API mới.
+- Schema thêm `users.deleted_at`, bảng `receipt_voids` (hoàn tác đợt nhận,
+  unique theo đợt) và index tra cứu đơn theo tuần. Chạy `npm run migrate` trước
+  khi deploy API mới.
 - Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).

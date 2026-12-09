@@ -36,7 +36,6 @@ CREATE TABLE IF NOT EXISTS xtn.orders (
   id text PRIMARY KEY,
   member_id text NOT NULL,
   member_name text NOT NULL DEFAULT '',
-  name text NOT NULL DEFAULT '',
   intended_period_id text,
   items jsonb NOT NULL DEFAULT '[]'::jsonb,
   total_amount bigint NOT NULL DEFAULT 0,
@@ -226,9 +225,8 @@ CREATE TABLE IF NOT EXISTS xtn.kpi_snapshots (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Additive migrations for databases created before these columns existed.
+-- Additive migrations for databases created before this column existed.
 ALTER TABLE xtn.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
-ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS name text NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS users_role_created_idx ON xtn.users (role, created_at, id);
 CREATE INDEX IF NOT EXISTS users_active_idx ON xtn.users (active);

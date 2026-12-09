@@ -109,13 +109,6 @@ function commerceRoutes() {
     ),
   );
   router.put(
-    "/orders/:id/details",
-    admin,
-    mutate("order.correct", s.orderDetails, (req, input, tx) =>
-      commerce.correctOrder(req.params.id, input, req.actor, tx),
-    ),
-  );
-  router.put(
     "/orders/:id/status",
     mutate("order.status", s.status, (req, input, tx) =>
       commerce.orderStatus(req.params.id, input, req.actor, tx),

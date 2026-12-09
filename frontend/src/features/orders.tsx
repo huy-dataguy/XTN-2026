@@ -41,7 +41,6 @@ export default function Orders({ user }: { user: User }) {
   const [receiving, setReceiving] = useState<Order | null>(null);
   const [undoing, setUndoing] = useState<Order | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
-  const [correcting, setCorrecting] = useState<Order | null>(null);
   const [view, setView] = useState<"orders" | "statistics">("orders");
   const query = useQuery({
     queryKey: ["orders", offset],
@@ -180,7 +179,6 @@ export default function Orders({ user }: { user: User }) {
             order={order}
             isAdmin={isAdmin}
             onEdit={() => setEditing(order)}
-            onCorrect={() => setCorrecting(order)}
             onReceive={() => setReceiving(order)}
             onUndoReceipts={() => setUndoing(order)}
             onCancel={() => setCanceling(order)}
@@ -221,13 +219,6 @@ export default function Orders({ user }: { user: User }) {
         />
       )}
 
-      {correcting && (
-        <OrderDetailsDialog
-          order={correcting}
-          onClose={() => setCorrecting(null)}
-        />
-      )}
-
       <ConfirmDialog
         open={!!canceling}
         title="Hủy phần chưa nhận?"
@@ -259,7 +250,6 @@ function OrderCard({
   order,
   isAdmin,
   onEdit,
-  onCorrect,
   onReceive,
   onUndoReceipts,
   onCancel,
@@ -267,7 +257,6 @@ function OrderCard({
   order: Order;
   isAdmin: boolean;
   onEdit: () => void;
-  onCorrect: () => void;
   onReceive: () => void;
   onUndoReceipts: () => void;
   onCancel: () => void;
@@ -295,12 +284,8 @@ function OrderCard({
       </div>
       <div className="order-main">
         <div>
-          <h2>
-            {order.name ||
-              (isAdmin ? order.memberName : "Yêu cầu cấp hàng")}
-          </h2>
+          <h2>{isAdmin ? order.memberName : "Yêu cầu cấp hàng"}</h2>
           <p>
-            {isAdmin && order.name ? `${order.memberName} · ` : ""}
             {order.items.length} sản phẩm · đã nhận {received}/{requested}
           </p>
         </div>
@@ -365,11 +350,6 @@ function OrderCard({
             Sửa yêu cầu
           </button>
         )}
-        {isAdmin && (
-          <button type="button" className="btn sm ghost" onClick={onCorrect}>
-            Sửa tên / thông tin
-          </button>
-        )}
         {canReceive && (
           <button type="button" className="btn sm primary" onClick={onReceive}>
             Xác nhận nhận hàng
@@ -390,124 +370,6 @@ function OrderCard({
         <MutationStatus pending={write.isPending} error={write.error} />
       </div>
     </article>
-  );
-}
-
-function OrderDetailsDialog({
-  order,
-  onClose,
-}: {
-  order: Order;
-  onClose: () => void;
-}) {
-  const write = useWrite();
-  const [name, setName] = useState(order.name || "");
-  const [memberName, setMemberName] = useState(order.memberName);
-  const [lineNames, setLineNames] = useState<Record<string, string>>(
-    Object.fromEntries(
-      order.items.map((item) => [item.productId, item.productName]),
-    ),
-  );
-  const [reason, setReason] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    write.mutate(
-      {
-        path: `/orders/${order.id}/details`,
-        method: "PUT",
-        body: {
-          name,
-          memberName,
-          items: order.items.map((item) => ({
-            productId: item.productId,
-            productName: lineNames[item.productId] ?? item.productName,
-          })),
-          version: order.version,
-          reason,
-        },
-      },
-      { onSuccess: onClose },
-    );
-  };
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      title={`Sửa thông tin · ${order.name || order.memberName}`}
-      wide
-      footer={
-        <>
-          <button type="button" className="btn" onClick={onClose}>
-            Hủy
-          </button>
-          <button
-            type="submit"
-            form="order-details-form"
-            className="btn primary"
-            disabled={write.isPending || !reason.trim()}
-          >
-            Lưu thông tin
-          </button>
-        </>
-      }
-    >
-      <form id="order-details-form" onSubmit={submit}>
-        <div className="form-grid">
-          <Field label="Tên đơn hàng">
-            <input
-              maxLength={120}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Để trống nếu chưa cần đặt tên"
-            />
-          </Field>
-          <Field label="Tên khách hàng trên đơn">
-            <input
-              required
-              maxLength={200}
-              value={memberName}
-              onChange={(event) => setMemberName(event.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label="Tên sản phẩm trên đơn">
-          <div className="line-list">
-            {order.items.map((item) => (
-              <div className="line-row" key={item.productId}>
-                <span>
-                  <strong>{item.productName}</strong>
-                  <small>{item.quantity} sản phẩm</small>
-                </span>
-                <input
-                  aria-label={`Tên sản phẩm ${item.productName}`}
-                  maxLength={200}
-                  value={lineNames[item.productId] ?? item.productName}
-                  onChange={(event) =>
-                    setLineNames({
-                      ...lineNames,
-                      [item.productId]: event.target.value,
-                    })
-                  }
-                />
-              </div>
-            ))}
-          </div>
-        </Field>
-        <Field label="Lý do sửa">
-          <textarea
-            required
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            placeholder="Ví dụ: nhập nhầm tên sản phẩm khi tạo đơn"
-          />
-        </Field>
-        <p className="fine-print">
-          Chỉ sửa tên hiển thị và thông tin đơn. Số lượng, giá, tồn kho và trạng
-          thái duyệt không thay đổi. Thao tác được lưu vào lịch sử.
-        </p>
-        <MutationStatus pending={write.isPending} error={write.error} />
-      </form>
-    </Dialog>
   );
 }
 
@@ -885,7 +747,6 @@ function OrderDialog({
     queryFn: fetchProducts,
   });
   const [search, setSearch] = useState("");
-  const [name, setName] = useState(editing?.name || "");
   const [week, setWeek] = useState(editing?.intendedPeriodId || monday());
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
@@ -920,8 +781,8 @@ function OrderDialog({
         path: editing ? `/orders/${editing.id}` : "/orders",
         method: editing ? "PUT" : "POST",
         body: editing
-          ? { items, name, version: editing.version }
-          : { items, name, intendedPeriodId: week },
+          ? { items, version: editing.version }
+          : { items, intendedPeriodId: week },
       },
       { onSuccess: onClose },
     );
@@ -951,14 +812,6 @@ function OrderDialog({
       }
     >
       <form id="order-form" onSubmit={submit}>
-        <Field label="Tên đơn hàng" hint="Không bắt buộc; dùng để phân biệt các đơn">
-          <input
-            maxLength={120}
-            placeholder={editing ? "Ví dụ: Đơn bổ sung tuần 49" : "Ví dụ: Đơn hàng tháng 12"}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
         <Field label="Tuần dự kiến">
           <input
             type="date"
@@ -1247,7 +1100,7 @@ function ReceiptCorrectionDialog({
     <Dialog
       open
       onClose={onClose}
-      title={`Sửa xác nhận nhận hàng · ${order.name || order.memberName}`}
+      title={`Sửa xác nhận nhận hàng · ${order.memberName}`}
       wide
       footer={
         <div className="dialog-submit">

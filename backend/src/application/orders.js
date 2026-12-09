@@ -52,7 +52,6 @@ async function createOrder(input, actor, tx) {
   const order = await repo.createOrder(tx, {
     memberId: actor.id,
     memberName: actor.name,
-    name: input.name,
     intendedPeriodId: input.intendedPeriodId,
     items,
     totalAmount: safeMoney(
@@ -73,33 +72,9 @@ async function amendOrder(id, input, actor, tx) {
       "Đơn đã duyệt/đã đổi hoặc đã nhận hàng; tạo yêu cầu bổ sung",
     );
   order.items = await reserveItems(input.items, order.items, tx);
-  if (input.name !== undefined) order.name = input.name;
   order.totalAmount = safeMoney(
     order.items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),
   );
-  order.version++;
-  return entity(await repo.saveOrder(tx, order));
-}
-async function correctOrder(id, input, actor, tx) {
-  const order = await repo.getOrderForUpdate(tx, id);
-  if (!order?.memberId)
-    fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
-  owner(actor, order.memberId);
-  if (order.version !== input.version)
-    fail(409, "STATE_CONFLICT", "Đơn đã thay đổi; tải lại trước khi sửa");
-  if (input.name !== undefined) order.name = input.name;
-  if (input.memberName !== undefined) order.memberName = input.memberName;
-  if (input.items !== undefined) {
-    const lines = new Map(
-      order.items.map((item) => [String(item.productId), item]),
-    );
-    for (const change of input.items) {
-      const line = lines.get(change.productId);
-      if (!line)
-        fail(400, "UNKNOWN_ORDER_LINE", "Sản phẩm không có trong đơn này");
-      line.productName = change.productName;
-    }
-  }
   order.version++;
   return entity(await repo.saveOrder(tx, order));
 }
@@ -330,7 +305,6 @@ module.exports = {
   scoped,
   createOrder,
   amendOrder,
-  correctOrder,
   orderStatus,
   receiveOrder,
   correctReceipts,
