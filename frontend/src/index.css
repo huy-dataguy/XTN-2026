@@ -270,6 +270,12 @@ td,
 .actions {
   margin-top: 12px;
 }
+.fundraise-tools {
+  align-items: flex-start;
+}
+.fundraise-tools .segmented {
+  margin-bottom: 0;
+}
 .section-head {
   display: flex;
   align-items: center;
@@ -868,6 +874,109 @@ input[type="datetime-local"] {
   color: var(--muted);
   font-size: 11px;
   margin-top: 2px;
+}
+.leader-list {
+  display: flex;
+  flex-direction: column;
+}
+.leader-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1.2fr) minmax(80px, 1fr) minmax(120px, auto) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid #eef1eb;
+}
+.leader-row:first-child {
+  border-top: 0;
+}
+.leader-row.is-mine,
+.member-row.is-self {
+  background: #f2f8f2;
+  border-radius: 10px;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+.leader-rank {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #f2f4f0;
+  color: #7d887f;
+  font-size: 11px;
+  font-weight: 700;
+}
+.leader-rank.gold {
+  background: #fdf2d9;
+  color: #9a6512;
+}
+.leader-rank.silver {
+  background: #eef1ef;
+  color: #59665f;
+}
+.leader-rank.bronze {
+  background: #f8ece3;
+  color: #9a5a2f;
+}
+.leader-copy {
+  min-width: 0;
+}
+.leader-copy strong {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.leader-copy small {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+.leader-bar {
+  height: 9px;
+  border-radius: 999px;
+  background: #eef1ea;
+  overflow: hidden;
+}
+.leader-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #2b7a55, #a8cf5a);
+}
+.leader-money {
+  text-align: right;
+  min-width: 0;
+}
+.leader-money strong {
+  display: block;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.leader-money small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 2px;
+}
+.you {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 9.5px;
+  font-weight: 700;
+  vertical-align: middle;
 }
 .show-all {
   margin-top: 10px;
@@ -2091,6 +2200,18 @@ td small {
   }
   .member-bar {
     display: none;
+  }
+  .leader-row {
+    grid-template-columns: 26px minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+  .leader-bar {
+    display: none;
+  }
+  .leader-row .badge,
+  .member-row.leader-member .badge {
+    grid-column: 2 / 4;
+    justify-self: start;
   }
   .member-money {
     text-align: right;

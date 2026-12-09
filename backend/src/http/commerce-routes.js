@@ -10,6 +10,7 @@ const commerce = {
   ...require("../application/reports"),
 };
 const analytics = require("../application/analytics");
+const fundraising = require("../application/fundraising");
 const orderStatistics = require("../application/order-statistics");
 function commerceRoutes() {
   const { router, admin, mutate, list } = routerKit();
@@ -183,6 +184,17 @@ function commerceRoutes() {
       actor = { ...actor, id: memberId, role: "DISTRIBUTOR" };
     }
     res.json(await snapshot((tx) => analytics.stock(actor, tx)));
+  });
+  router.get("/analytics/fundraising", async (req, res) => {
+    const input = p.parse(
+      p.z.object({ from: p.week, to: p.week }).strict(),
+      req.query,
+    );
+    res.json(
+      await snapshot((tx) =>
+        fundraising.statistics(input.from, input.to, tx),
+      ),
+    );
   });
   router.get("/analytics/weekly", async (req, res) => {
     const input = p.parse(

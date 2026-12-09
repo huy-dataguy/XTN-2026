@@ -66,6 +66,26 @@ export interface OrderStatMemberStatus {
   memberName: string;
   group: string;
 }
+export interface OrderStatUnreceivedLine {
+  productId: string;
+  productName: string;
+  quantity: number;
+  receivedQuantity: number;
+  remainingQuantity: number;
+}
+export interface OrderStatUnreceivedOrder {
+  periodId: string;
+  orderId: string;
+  memberId: string;
+  memberName: string;
+  group: string;
+  status: "APPROVED" | "PARTIALLY_RECEIVED";
+  createdAt: string;
+  orderedQuantity: number;
+  receivedQuantity: number;
+  remainingQuantity: number;
+  lines: OrderStatUnreceivedLine[];
+}
 export interface OrderStatWeek {
   periodId: string;
   orders: number;
@@ -75,6 +95,9 @@ export interface OrderStatWeek {
   eligibleMembers: number;
   orderedMembers: number;
   notOrderedMembers: OrderStatMemberStatus[];
+  unreceivedMembers: number;
+  unreceivedQuantity: number;
+  unreceivedOrders: OrderStatUnreceivedOrder[];
   products: OrderStatProduct[];
 }
 export interface OrderStatistics {
@@ -87,6 +110,8 @@ export interface OrderStatistics {
     members: number;
     quantity: number;
     amount: number;
+    unreceivedOrders: number;
+    unreceivedQuantity: number;
   };
   weeks: OrderStatWeek[];
 }
@@ -213,6 +238,73 @@ export interface Weekly {
     incompleteRows: number;
     achievement: number | null;
   };
+}
+export interface FundraisingGroup {
+  group: string;
+  revenue: number;
+  sold: number;
+  contribution: number | null;
+  targetRevenue: number;
+  achievement: number | null;
+  memberCount: number;
+  participatingMembers: number;
+  complete: boolean;
+  missingTargets: number;
+  rank: number | null;
+}
+export interface FundraisingMember {
+  memberId: string;
+  memberName: string;
+  group: string;
+  groupChanged: boolean;
+  groupSnapshotKnown: boolean;
+  revenue: number;
+  sold: number;
+  contribution: number | null;
+  targetRevenue: number;
+  achievement: number | null;
+  complete: boolean;
+  missingTargets: number;
+  eligibleWeeks: number;
+  activeWeeks: number;
+  lastActivePeriodId: string | null;
+  rank: number | null;
+}
+export interface FundraisingTotals {
+  revenue: number;
+  sold: number;
+  contribution: number | null;
+  targetRevenue: number;
+  achievement: number | null;
+  eligibleMembers: number;
+  participatingMembers: number;
+  completeMembers: number;
+  incompleteMembers: number;
+  missingTargets: number;
+}
+export interface FundraisingWeek {
+  periodId: string;
+  status: "OPEN" | "CLOSED";
+  revision: number;
+  provisional: boolean;
+  totals: FundraisingTotals;
+  groups: FundraisingGroup[];
+}
+export interface Fundraising {
+  from: string;
+  to: string;
+  asOfRecordedAt: string;
+  calculationVersion: string;
+  tiePolicy: string;
+  coverage: {
+    firstPeriodId: string | null;
+    lastPeriodId: string | null;
+  };
+  provisional: boolean;
+  totals: FundraisingTotals;
+  weeks: FundraisingWeek[];
+  groups: FundraisingGroup[];
+  members: FundraisingMember[];
 }
 export interface KpiPhase {
   id: string;

@@ -58,7 +58,14 @@ deleting the last active admin are rejected. Admins correct product names in the
 inventory screen; open order snapshots follow the new name without changing
 allocation, price or status. There is no post-placement customer-order edit surface.
 Weekly approved-order statistics are a read-only projection over orders, excluding
-fully received/cancelled/rejected orders.
+fully received/cancelled/rejected orders and exposing per-week unreceived orders
+plus active members who have not ordered. The fundraising leaderboard is a
+read-only projection for every authenticated member over approved declarations:
+weekly and whole-phase revenue/contribution totals plus team and individual
+competition rankings. Team attribution follows each week's member-period group
+snapshot, ties share rank, zero revenue is unranked, and the response contains no
+inventory, lot-cost, order or customer detail. Phase ranges are bounded to 52
+weeks.
 No impersonation until audited support can be fully validated; endpoint returns 410.
 Strict JSON validation, structured errors, admin policy for internal tasks/finance,
 request IDs, rate limiting, fail startup before listen if config/DB/topology invalid.

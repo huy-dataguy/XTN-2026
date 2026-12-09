@@ -25,6 +25,7 @@ const Dashboard = lazy(() => import("./features/dashboard"));
 const Orders = lazy(() => import("./features/orders"));
 const Reports = lazy(() => import("./features/reports"));
 const Inventory = lazy(() => import("./features/inventory"));
+const Fundraising = lazy(() => import("./features/fundraising"));
 const Members = lazy(() => import("./features/members"));
 const Finance = lazy(() =>
   import("./features/operations").then((m) => ({ default: m.Finance })),
@@ -65,6 +66,7 @@ const staffLinks: LinkItem[] = [
   { path: "/orders", label: "Orders", icon: "orders" },
   { path: "/reports", label: "Reports", icon: "reports" },
   { path: "/inventory", label: "Inventory", icon: "inventory" },
+  { path: "/fundraising", label: "Thi đua", icon: "trophy" },
 ];
 
 const adminLinks: LinkItem[] = [
@@ -147,6 +149,7 @@ function Application() {
   const links = isAdmin ? adminLinks : staffLinks;
   const tabs = links.slice(0, 4);
   const extras = links.slice(4);
+  const managementLinks = isAdmin ? adminLinks.slice(staffLinks.length) : [];
   const current =
     links.find((link) =>
       link.path === "/" ? routerLocation.pathname === "/" : routerLocation.pathname.startsWith(link.path),
@@ -162,7 +165,7 @@ function Application() {
         </div>
         <div className="nav-group">
           <span className="nav-label">Selling</span>
-          {links.slice(0, 4).map((link) => (
+          {staffLinks.map((link) => (
             <NavLink key={link.path} to={link.path} end={link.path === "/"}>
               <span className="nav-icon">
                 <Icon name={link.icon} size={18} />
@@ -171,10 +174,10 @@ function Application() {
             </NavLink>
           ))}
         </div>
-        {isAdmin && (
+        {isAdmin && managementLinks.length > 0 && (
           <div className="nav-group">
             <span className="nav-label">Management</span>
-            {extras.map((link) => (
+            {managementLinks.map((link) => (
               <NavLink key={link.path} to={link.path}>
                 <span className="nav-icon">
                   <Icon name={link.icon} size={18} />
@@ -237,6 +240,10 @@ function Application() {
                 <Route path="/orders" element={<Orders user={user} />} />
                 <Route path="/reports" element={<Reports user={user} />} />
                 <Route path="/inventory" element={<Inventory user={user} />} />
+                <Route
+                  path="/fundraising"
+                  element={<Fundraising user={user} />}
+                />
                 {isAdmin && (
                   <>
                     <Route path="/members" element={<Members />} />

@@ -590,6 +590,66 @@ async function orderMemberIdsByWeek(executor, periodIds) {
     memberId: row.member_id,
   }));
 }
+async function unreceivedOrdersByWeek(executor, periodIds) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT o.id AS order_id, o.intended_period_id AS period_id,
+              o.member_id, o.member_name, o.status, o.created_at,
+              item->>'productId' AS product_id,
+              item->>'productName' AS snapshot_name,
+              (item->>'quantity')::int AS quantity,
+              COALESCE((item->>'receivedQuantity')::int, 0) AS received_quantity
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(o.items) item
+        WHERE o.schema_version = 1
+          AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED')
+          AND o.intended_period_id = ANY($1)
+          AND jsonb_typeof(item) = 'object'
+          AND item ? 'productId'
+          AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+          AND COALESCE(item->>'receivedQuantity', '0') ~ '^[0-9]{1,9}$'
+     )
+     SELECT l.period_id, l.order_id, l.member_id,
+            COALESCE(NULLIF(l.member_name, ''), u.name, 'Khách đã xóa') AS member_name,
+            COALESCE(u.group_name, '') AS group_name,
+            l.status, l.created_at,
+            sum(l.quantity)::int AS ordered_quantity,
+            sum(l.received_quantity)::int AS received_quantity,
+            sum(GREATEST(l.quantity - l.received_quantity, 0))::int AS remaining_quantity,
+            jsonb_agg(
+              jsonb_build_object(
+                'productId', l.product_id,
+                'productName', COALESCE(p.name, NULLIF(l.snapshot_name, ''), 'Sản phẩm đã xóa'),
+                'quantity', l.quantity,
+                'receivedQuantity', l.received_quantity,
+                'remainingQuantity', GREATEST(l.quantity - l.received_quantity, 0)
+              )
+              ORDER BY COALESCE(p.name, l.snapshot_name, ''), l.product_id
+            ) AS lines
+       FROM lines l
+       LEFT JOIN products p ON p.id = l.product_id
+       LEFT JOIN users u ON u.id = l.member_id
+      GROUP BY l.period_id, l.order_id, l.member_id, u.name, u.group_name,
+               l.member_name, l.status, l.created_at
+     HAVING sum(GREATEST(l.quantity - l.received_quantity, 0)) > 0
+      ORDER BY l.period_id, member_name, l.created_at, l.order_id`,
+    [periodIds],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    orderId: row.order_id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    group: row.group_name,
+    status: row.status,
+    createdAt: row.created_at,
+    orderedQuantity: row.ordered_quantity,
+    receivedQuantity: row.received_quantity,
+    remainingQuantity: row.remaining_quantity,
+    lines: row.lines || [],
+  }));
+}
 async function syncOrderItemProductName(executor, { productId, productName }) {
   const rows = await many(
     executor,
@@ -1273,6 +1333,7 @@ module.exports = {
   countLegacyOrders,
   approvedOrderStats,
   orderMemberIdsByWeek,
+  unreceivedOrdersByWeek,
   syncOrderItemProductName,
   createReceipt,
   getReceiptForUpdate,

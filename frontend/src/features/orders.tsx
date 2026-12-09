@@ -423,6 +423,48 @@ function downloadNotOrderedMembers(data: OrderStatistics) {
   URL.revokeObjectURL(url);
 }
 
+function downloadUnreceivedOrders(data: OrderStatistics) {
+  const lines = [
+    [
+      "Tuần",
+      "Khách hàng",
+      "Nhóm",
+      "Trạng thái",
+      "Sản phẩm",
+      "Đã đặt",
+      "Đã nhận",
+      "Còn lại",
+      "Ngày đặt",
+    ].map(csvCell),
+  ];
+  for (const week of data.weeks)
+    for (const order of week.unreceivedOrders)
+      for (const line of order.lines)
+        lines.push(
+          [
+            week.periodId,
+            order.memberName,
+            order.group,
+            orderStatus[order.status]?.label || order.status,
+            line.productName,
+            line.quantity,
+            line.receivedQuantity,
+            line.remainingQuantity,
+            order.createdAt,
+          ].map(csvCell),
+        );
+  const blob = new Blob(
+    [`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `don-chua-nhan-${data.from}-${data.to}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function WeekPicker({
   from,
   to,
@@ -474,7 +516,9 @@ function WeekPicker({
 function OrderStatisticsPanel() {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
-  const [tab, setTab] = useState<"summary" | "missing">("summary");
+  const [tab, setTab] = useState<"summary" | "missing" | "unreceived">(
+    "summary",
+  );
   const [search, setSearch] = useState("");
   const query = useQuery({
     queryKey: ["order-statistics", from, to],
@@ -483,10 +527,22 @@ function OrderStatisticsPanel() {
   });
   const data = query.data;
   const hasRows = !!data?.weeks.some((week) => week.products.length);
+  const hasUnreceived = !!data?.weeks.some(
+    (week) => week.unreceivedOrders.length,
+  );
   const term = search.trim().toLowerCase();
   const missingFor = (week: OrderStatistics["weeks"][number]) =>
     week.notOrderedMembers.filter(
       (member) => !term || member.memberName.toLowerCase().includes(term),
+    );
+  const unreceivedFor = (week: OrderStatistics["weeks"][number]) =>
+    week.unreceivedOrders.filter(
+      (order) =>
+        !term ||
+        order.memberName.toLowerCase().includes(term) ||
+        order.lines.some((line) =>
+          line.productName.toLowerCase().includes(term),
+        ),
     );
   return (
     <>
@@ -497,6 +553,7 @@ function OrderStatisticsPanel() {
           items={[
             { value: "summary", label: "Tổng hợp đơn" },
             { value: "missing", label: "Thành viên chưa đặt" },
+            { value: "unreceived", label: "Chưa nhận hàng" },
           ]}
         />
       </div>
@@ -507,24 +564,32 @@ function OrderStatisticsPanel() {
             <h2>
               {tab === "summary"
                 ? "Đơn đã duyệt cần lấy"
-                : "Thành viên chưa đặt hàng"}
+                : tab === "missing"
+                  ? "Thành viên chưa đặt hàng"
+                  : "Khách chưa nhận hàng"}
             </h2>
             <small>
               {tab === "summary"
                 ? "Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ khỏi số lượng cần lấy."
-                : "Thành viên đang hoạt động chưa có đơn trong tuần; không tính đơn đã hủy hoặc bị từ chối."}
+                : tab === "missing"
+                  ? "Thành viên đang hoạt động chưa có đơn trong tuần; không tính đơn đã hủy hoặc bị từ chối."
+                  : "Đơn đã duyệt nhưng chưa nhận đủ trong tuần dự kiến; bấm vào đơn để xem sản phẩm còn lại."}
             </small>
           </div>
           <WeekPicker from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </div>
-        {tab === "missing" && (
+        {tab !== "summary" && (
           <div className="search-box compact">
             <Icon name="search" size={18} />
             <input
-              placeholder="Lọc theo tên thành viên"
+              placeholder={
+                tab === "missing"
+                  ? "Lọc theo tên thành viên"
+                  : "Lọc theo khách hàng hoặc sản phẩm"
+              }
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              aria-label="Lọc theo tên thành viên"
+              aria-label="Lọc thống kê"
             />
           </div>
         )}
@@ -574,7 +639,7 @@ function OrderStatisticsPanel() {
                   </button>
                 </div>
               </>
-            ) : (
+            ) : tab === "missing" ? (
               <>
                 <p className="muted">
                   {data.weeks.reduce(
@@ -595,6 +660,46 @@ function OrderStatisticsPanel() {
                     onClick={() => downloadNotOrderedMembers(data)}
                   >
                     Xuất CSV thành viên chưa đặt
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="stat-grid">
+                  <StatCard
+                    label="Đơn chưa nhận đủ"
+                    value={`${data.totals.unreceivedOrders} đơn`}
+                    icon="orders"
+                    tone="amber"
+                  />
+                  <StatCard
+                    label="Số lượng còn lại"
+                    value={`${data.totals.unreceivedQuantity} sản phẩm`}
+                    icon="inventory"
+                    tone="blue"
+                  />
+                  <StatCard
+                    label="Khách chưa nhận"
+                    value={`${data.weeks.reduce(
+                      (sum, week) => sum + week.unreceivedMembers,
+                      0,
+                    )} lượt khách`}
+                    icon="team"
+                    tone="gray"
+                  />
+                </div>
+                <p className="muted">
+                  Đơn đã duyệt nhưng chưa nhận đủ trong tuần dự kiến; phần đã
+                  nhận được trừ khỏi số lượng còn lại.
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!hasUnreceived}
+                    onClick={() => downloadUnreceivedOrders(data)}
+                  >
+                    Xuất CSV đơn chưa nhận
                   </button>
                 </div>
               </>
@@ -626,6 +731,9 @@ function OrderStatisticsPanel() {
                 </span>
                 <span>
                   <strong>{week.notOrderedMembers.length}</strong> chưa đặt
+                </span>
+                <span>
+                  <strong>{week.unreceivedOrders.length}</strong> chưa nhận
                 </span>
               </div>
             </div>
@@ -725,6 +833,97 @@ function OrderStatisticsPanel() {
                     : week.eligibleMembers
                       ? "Tất cả thành viên đã đặt hàng trong tuần này."
                       : "Chưa có thành viên hoạt động trong tuần này."}
+                </p>
+              )}
+            </section>
+          );
+        })}
+
+      {tab === "unreceived" &&
+        data?.weeks.map((week) => {
+          const unreceived = unreceivedFor(week);
+          return (
+            <section className="panel" key={week.periodId}>
+              <div className="section-head">
+                <div>
+                  <h2>Tuần {week.periodId}</h2>
+                  <small>{weekRange(week.periodId, week.periodId)}</small>
+                </div>
+                <div className="metric-chips">
+                  <span>
+                    <strong>{week.unreceivedOrders.length}</strong> đơn chưa
+                    nhận
+                  </span>
+                  <span>
+                    <strong>{week.unreceivedMembers}</strong> khách
+                  </span>
+                  <span>
+                    <strong>{week.unreceivedQuantity}</strong> sản phẩm còn lại
+                  </span>
+                </div>
+              </div>
+              {unreceived.length ? (
+                <div className="stock-list">
+                  {unreceived.map((order) => (
+                    <details className="stats-product" key={order.orderId}>
+                      <summary>
+                        <span className="stock-name">
+                          <strong>{order.memberName}</strong>
+                          <small>
+                            {order.group || "Chưa xếp tổ"} ·{" "}
+                            {date(order.createdAt)}
+                          </small>
+                        </span>
+                        <span className="stock-metrics">
+                          <span>
+                            <b>{order.orderedQuantity}</b>
+                            <small>Đã đặt</small>
+                          </span>
+                          <span>
+                            <b>{order.receivedQuantity}</b>
+                            <small>Đã nhận</small>
+                          </span>
+                          <span>
+                            <b>{order.remainingQuantity}</b>
+                            <small>Còn lại</small>
+                          </span>
+                          <span>
+                            <Badge
+                              tone={
+                                order.status === "PARTIALLY_RECEIVED"
+                                  ? "amber"
+                                  : "blue"
+                              }
+                            >
+                              {orderStatus[order.status]?.label || order.status}
+                            </Badge>
+                          </span>
+                        </span>
+                      </summary>
+                      <div className="line-list">
+                        {order.lines.map((line) => (
+                          <div className="line-row" key={line.productId}>
+                            <span>
+                              <strong>{line.productName}</strong>
+                              <small>
+                                Đã nhận {line.receivedQuantity}/{line.quantity}
+                              </small>
+                            </span>
+                            <span>
+                              {line.remainingQuantity}
+                              <small>còn lại</small>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  {term
+                    ? "Không có đơn phù hợp với bộ lọc."
+                    : "Tất cả đơn đã duyệt trong tuần đã nhận đủ."}
                 </p>
               )}
             </section>

@@ -58,7 +58,9 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   tuần dự kiến, sản phẩm và khách hàng. Có xuất CSV để lên đơn nhà máy.
   Mỗi tuần trả thêm `eligibleMembers`, `orderedMembers` và `notOrderedMembers`
   (thành viên đang hoạt động chưa có đơn trong tuần, không tính đơn đã hủy/từ
-  chối) để quản trị lọc và nhắc thành viên chưa đặt hàng.
+  chối) để quản trị lọc và nhắc thành viên chưa đặt hàng. Trả thêm
+  `unreceivedOrders`, `unreceivedMembers`, `unreceivedQuantity` cho các đơn đã
+  duyệt nhưng chưa nhận đủ, kèm tab “Chưa nhận hàng” và CSV đơn chưa nhận.
 - Sửa xác nhận nhận hàng: `GET /api/v1/orders/:id/receipts` liệt kê các đợt nhận;
   `POST /api/v1/orders/:id/receipts/corrections` hoàn tác đợt đã bấm nhầm (bắt
   buộc lý do, version, có audit). Hệ thống đảo bút toán kho, trả hàng về kho trung
@@ -81,6 +83,23 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 - Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
+
+### Thi đua gây quỹ (bổ sung trong source, chưa deploy)
+
+- `GET /api/v1/analytics/fundraising?from=YYYY-MM-DD&to=YYYY-MM-DD` cho mọi tài
+  khoản đã đăng nhập: tổng hợp toàn giai đoạn, từng tuần và bảng xếp hạng ban
+  lẫn cá nhân. Chỉ tính báo cáo `APPROVED` hiện hành; lãi đóng góp trả `null`
+  nếu thiếu giá vốn. Ban lấy theo snapshot nhóm của từng tuần (thành viên đổi
+  ban được tính đúng lịch sử). Xếp hạng theo doanh thu, đồng hạng khi bằng
+  nhau; doanh thu 0 không xếp hạng. Tối đa 52 tuần mỗi lần.
+- Trang web `/fundraising` ("Thi đua") cho cả quản trị và thành viên: xem theo
+  tuần hoặc toàn giai đoạn, chọn giai đoạn KPI, lọc theo ban, tìm cá nhân, làm
+  nổi ban và vị trí của mình. Không trả tồn kho, giá vốn lô, đơn hay dữ liệu
+  khách hàng.
+- Đã kiểm chứng unit test tổng hợp/xếp hạng, build/lint frontend và test tích
+  hợp trên PostgreSQL tạm (15 nhóm, gồm bảng thi đua). Chưa deploy API/web lần
+  này; trước khi deploy cần chạy lại test trên database `xtn_test*` của môi
+  trường đích.
 
 ## Giới hạn và việc tiếp theo
 
@@ -131,10 +150,10 @@ cd ../frontend && npm run build
 ```
 
 Test tích hợp Postgres chạy trên database tên `xtn_test*`, truncate bảng trước
-mỗi lần và đã pass 13 nhóm (auth, idempotency, tồn kho đồng thời, nhận hàng, báo
-cáo/sửa, thống kê đơn đã duyệt, sửa tên, xóa tài khoản, chốt/mở kỳ, KPI, thu chi,
-dry-run dọn dữ liệu). Các script `verify-*.py` và Mongo local là lịch sử, không
-còn dùng.
+mỗi lần và đã pass 15 nhóm (auth, idempotency, tồn kho đồng thời, nhận hàng, báo
+cáo/sửa, thống kê đơn đã duyệt, hoàn tác nhận, sửa tên, xóa tài khoản, chốt/mở
+kỳ, KPI, thi đua gây quỹ, thu chi, dry-run dọn dữ liệu, tên đăng nhập/migration).
+Các script `verify-*.py` và Mongo local là lịch sử, không còn dùng.
 
 Các hướng dẫn runtime cũ mô tả lần chạy trước. laptop-operations.json,
 laptop-autostart.json, credential links và ảnh chụp là lịch sử; ưu tiên trạng thái

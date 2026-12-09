@@ -10,6 +10,9 @@ const emptyWeek = (periodId) => ({
   eligibleMembers: 0,
   orderedMembers: 0,
   notOrderedMembers: [],
+  unreceivedMembers: 0,
+  unreceivedQuantity: 0,
+  unreceivedOrders: [],
   products: [],
 });
 
@@ -17,6 +20,7 @@ async function approvedWeekly(from, to, tx) {
   const keys = weeks(from, to);
   const rows = await repo.approvedOrderStats(tx, keys);
   const orderedRows = await repo.orderMemberIdsByWeek(tx, keys);
+  const unreceivedRows = await repo.unreceivedOrdersByWeek(tx, keys);
   const activeMembers = await repo.listMembers(tx, {
     createdBefore: bounds(keys[keys.length - 1]).end,
     activeOnly: true,
@@ -28,9 +32,12 @@ async function approvedWeekly(from, to, tx) {
   const productsByWeek = new Map(
     keys.map((key) => [key, new Map()]),
   );
+  const unreceivedByWeek = new Map(keys.map((key) => [key, []]));
 
   for (const row of orderedRows)
     orderedSets.get(row.periodId)?.add(row.memberId);
+  for (const row of unreceivedRows)
+    unreceivedByWeek.get(row.periodId)?.push(row);
 
   for (const row of rows) {
     const week = weeksById.get(row.periodId);
@@ -96,22 +103,47 @@ async function approvedWeekly(from, to, tx) {
         group: member.group || "",
       }))
       .sort((a, b) => a.memberName.localeCompare(b.memberName));
+    const unreceivedOrders = [...(unreceivedByWeek.get(key) || [])].sort(
+      (a, b) =>
+        a.memberName.localeCompare(b.memberName) ||
+        +new Date(a.createdAt) - +new Date(b.createdAt) ||
+        a.orderId.localeCompare(b.orderId),
+    );
     week.products = products;
     week.orders = orderSets.get(key).size;
     week.members = memberSets.get(key).size;
     week.eligibleMembers = eligible.length;
     week.orderedMembers = eligible.length - notOrderedMembers.length;
     week.notOrderedMembers = notOrderedMembers;
+    week.unreceivedOrders = unreceivedOrders;
+    week.unreceivedMembers = new Set(
+      unreceivedOrders.map((order) => order.memberId),
+    ).size;
+    week.unreceivedQuantity = unreceivedOrders.reduce(
+      (sum, order) => safeMoney(sum + order.remainingQuantity),
+      0,
+    );
   }
 
   const allOrders = new Set();
   const allMembers = new Set();
-  const totals = { orders: 0, members: 0, quantity: 0, amount: 0 };
+  const totals = {
+    orders: 0,
+    members: 0,
+    quantity: 0,
+    amount: 0,
+    unreceivedOrders: 0,
+    unreceivedQuantity: 0,
+  };
   for (const key of keys) {
     const week = weeksById.get(key);
     totals.orders += week.orders;
     totals.quantity = safeMoney(totals.quantity + week.quantity);
     totals.amount = safeMoney(totals.amount + week.amount);
+    totals.unreceivedOrders += week.unreceivedOrders.length;
+    totals.unreceivedQuantity = safeMoney(
+      totals.unreceivedQuantity + week.unreceivedQuantity,
+    );
     for (const id of orderSets.get(key)) allOrders.add(id);
     for (const id of memberSets.get(key)) allMembers.add(id);
   }

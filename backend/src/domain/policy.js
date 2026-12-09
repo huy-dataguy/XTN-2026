@@ -58,7 +58,7 @@ function bounds(key) {
     deadline: new Date(+start + 8 * 86400000 - 1),
   };
 }
-function weeks(from, to) {
+function weeks(from, to, limit = 26) {
   parse(week, from);
   parse(week, to);
   if (from > to) fail(400, "INVALID_RANGE", "Khoảng tuần không hợp lệ");
@@ -69,8 +69,8 @@ function weeks(from, to) {
     d = new Date(+d + 7 * 86400000)
   ) {
     keys.push(periodId(d));
-    if (keys.length > 26)
-      fail(400, "RANGE_TOO_LARGE", "Tối đa 26 tuần mỗi lần");
+    if (keys.length > limit)
+      fail(400, "RANGE_TOO_LARGE", `Tối đa ${limit} tuần mỗi lần`);
   }
   return keys;
 }

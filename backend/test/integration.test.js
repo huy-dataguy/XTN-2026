@@ -435,6 +435,26 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       stats.product.members.find((item) => item.memberName === "Alice").quantity,
       15,
     );
+    assert.equal(stats.week.unreceivedMembers, 1);
+    assert.equal(stats.week.unreceivedQuantity, 15);
+    assert.equal(stats.week.unreceivedOrders.length, 2);
+    assert.equal(stats.data.totals.unreceivedOrders, 2);
+    assert.equal(stats.data.totals.unreceivedQuantity, 15);
+    const firstOpen = stats.week.unreceivedOrders.find(
+      (item) => item.orderId === first.id,
+    );
+    assert.equal(firstOpen.memberName, "Alice");
+    assert.equal(firstOpen.status, "APPROVED");
+    assert.equal(firstOpen.remainingQuantity, 10);
+    assert.deepEqual(
+      firstOpen.lines.map((line) => [
+        line.productName,
+        line.quantity,
+        line.receivedQuantity,
+        line.remainingQuantity,
+      ]),
+      [["Sản phẩm thống kê", 10, 0, 10]],
+    );
 
     const received = await ok(
       `/orders/${first.id}/receipts`,
@@ -448,6 +468,13 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
     stats = await statsFor();
     assert.equal(stats.product.quantity, 11);
+    assert.equal(stats.week.unreceivedQuantity, 11);
+    const partial = stats.week.unreceivedOrders.find(
+      (item) => item.orderId === first.id,
+    );
+    assert.equal(partial.status, "PARTIALLY_RECEIVED");
+    assert.equal(partial.receivedQuantity, 4);
+    assert.equal(partial.remainingQuantity, 6);
 
     const receivedRest = await ok(
       `/orders/${first.id}/receipts`,
@@ -463,6 +490,9 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     stats = await statsFor();
     assert.equal(stats.product.quantity, 5);
     assert.equal(stats.product.orders, 1);
+    assert.equal(stats.week.unreceivedOrders.length, 1);
+    assert.equal(stats.week.unreceivedOrders[0].orderId, second.id);
+    assert.equal(stats.week.unreceivedQuantity, 5);
 
     await ok(
       `/orders/${second.id}/status`,
@@ -473,6 +503,9 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     stats = await statsFor();
     assert.equal(stats.product, undefined);
     assert.equal(stats.data.totals.quantity, 0);
+    assert.equal(stats.week.unreceivedOrders.length, 0);
+    assert.equal(stats.week.unreceivedQuantity, 0);
+    assert.equal(stats.data.totals.unreceivedOrders, 0);
     await repo.deleteUserHard(undefined, missingMember.id);
   });
 
@@ -995,6 +1028,49 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     const after = await ok(`/kpi?from=${W1}&to=${W2}`, "GET", undefined, admin);
     assert.equal(after.phases[0].weeklyTarget, 300000);
     assert.equal(after.phases[0].revision, 1);
+  });
+
+  await t.test("fundraising leaderboard is visible to members by week and phase", async () => {
+    const phase = await ok(
+      `/analytics/fundraising?from=${W1}&to=${W2}`,
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal(phase.totals.revenue, 30000);
+    assert.equal(phase.totals.sold, 3);
+    assert.equal(phase.totals.achievement, 12);
+    assert.equal(phase.members.length, 1);
+    assert.equal(phase.members[0].memberName, "Alice");
+    assert.equal(phase.members[0].revenue, 30000);
+    assert.equal(phase.members[0].rank, 1);
+    assert.equal(phase.members[0].group, "Tài Chính");
+    assert.equal(phase.members[0].activeWeeks, 1);
+    assert.equal(phase.members[0].eligibleWeeks, 2);
+    assert.equal(phase.members[0].achievement, 12);
+    const group = phase.groups.find((item) => item.group === "Tài Chính");
+    assert.equal(group.revenue, 30000);
+    assert.equal(group.memberCount, 1);
+    assert.equal(group.rank, 1);
+    const week2 = phase.weeks.find((item) => item.periodId === W2);
+    assert.equal(week2.totals.revenue, 30000);
+    assert.equal(week2.totals.achievement, 60);
+    assert.equal(week2.groups[0].group, "Tài Chính");
+
+    const weekly = await ok(
+      `/analytics/fundraising?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal(weekly.weeks.length, 1);
+    assert.equal(weekly.totals.revenue, 30000);
+    assert.equal(weekly.members[0].achievement, 60);
+    assert.equal(
+      weekly.members.some((item) => item.memberName === "Bob"),
+      false,
+    );
+    assert.equal(weekly.provisional, true);
   });
 
   await t.test("cash statements deduplicate references", async () => {

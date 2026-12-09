@@ -26,6 +26,21 @@ periodId/weeklyTarget/phaseId, immutable, frozen when a member completes the wee
 or the period closes. Effective target = member override ?? weekly snapshot ??
 phase target; `targetSource` reports which one was used. Default deadline is
 calculated from period bounds; API returns deadlineAt.
+Fundraising leaderboard: read-only projection over reports status APPROVED and
+their DECLARATION movements, never over pending/rejected/superseded reports.
+Range is one or more Vietnam weeks (max 52). It returns phase totals, per-week
+totals and team/member rankings for every authenticated user. Revenue and sold
+come from accepted declarations; contribution is nullable when any cost line is
+missing. `targetRevenue` is the member override ?? weekly KPI snapshot ?? phase
+target; missing targets make achievement null. A member-week is eligible when
+the distributor exists before the week end and was not deleted before the range
+start. Team attribution uses the `member_periods.group_name` snapshot for that
+week, falling back to the current group only when no snapshot exists; a member
+who changes group contributes to each historical team. Rank is competition
+rank by revenue descending (ties share a rank and the next rank skips); zero
+revenue is unranked. The projection must not expose inventory balances, lot
+costs, orders, customers or cash records.
+
 Product: name/price/unitCost nullable/onHand/damagedOnHand/reserved/active/inventoryVersion.
 Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version.
 Orders are not editable after placement except the existing pending amendment and
@@ -34,7 +49,10 @@ receiving workflow. Renaming a product updates productName snapshots on open ord
 quantity, price, allocation or status.
 Approved-order statistics count remaining quantity only for APPROVED and
 PARTIALLY_RECEIVED orders, grouped by intendedPeriodId and product; received
-quantity is subtracted and fully received orders do not contribute. Each week
+quantity is subtracted and fully received orders do not contribute. The same
+projection returns unreceivedOrders per week (member, order status, ordered/
+received/remaining quantity and product lines) so admins can see who still owes
+a receipt. Not-ordered members are active members with no order that week. Each week
 also reports active distributors created before the week ends as
 eligibleMembers/orderedMembers; notOrderedMembers lists those without any order
 in that intended week, excluding REJECTED and CANCELLED orders.

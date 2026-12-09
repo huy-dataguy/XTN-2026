@@ -7,6 +7,7 @@ https://volunteer-vovinam-hcmute.vercel.app. Không còn dùng MongoDB/Mongoose.
 [PostgreSQL (Neon) + Vercel](docs/production/postgres-neon.md).
 
 Hệ thống cấp hàng cho thành viên, ghi nhận bán/hư/tặng theo lô thực nhận và thống kê theo tuần Việt Nam.
+Có bảng thi đua gây quỹ theo tuần và toàn giai đoạn cho ban và cá nhân.
 
 Bản refactor đã merge vào `main`. Dữ liệu cũ cần được kiểm kê, đối soát và chuyển đổi trước khi sử dụng số liệu mới. Không chạy migration tự động khi khởi động.
 

@@ -93,7 +93,8 @@ type IconName =
   | "archive"
   | "info"
   | "wallet-in"
-  | "wallet-out";
+  | "wallet-out"
+  | "trophy";
 
 const iconPaths: Record<IconName, ReactNode> = {
   home: (
@@ -199,6 +200,13 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   "wallet-in": <path d="M12 19V5m-6 6 6-6 6 6" />,
   "wallet-out": <path d="M12 5v14m6-6-6 6-6-6" />,
+  trophy: (
+    <>
+      <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
+      <path d="M8 5H5v2a3 3 0 0 0 3 3M16 5h3v2a3 3 0 0 1-3 3" />
+      <path d="M12 13v4M9 21h6M10 17h4" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
