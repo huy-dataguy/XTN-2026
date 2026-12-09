@@ -238,7 +238,7 @@ function taskRow(r) {
     id: r.id,
     title: r.title,
     description: r.description,
-    assignee: r.assignee_id,
+    assignees: r.assignees || [],
     creator: r.creator_id,
     status: r.status,
     priority: r.priority,
@@ -305,7 +305,8 @@ async function countUserHistory(executor, id) {
        (SELECT count(*) FROM reports WHERE member_id = $1) +
        (SELECT count(*) FROM movements WHERE member_id = $1) +
        (SELECT count(*) FROM member_periods WHERE member_id = $1) +
-       (SELECT count(*) FROM tasks WHERE assignee_id = $1 OR creator_id = $1)
+       (SELECT count(*) FROM tasks WHERE assignee_id = $1 OR creator_id = $1) +
+       (SELECT count(*) FROM task_assignees WHERE user_id = $1)
      )::int AS count`,
     [id],
   );
@@ -1396,42 +1397,83 @@ async function updateGroup(executor, id, patch) {
   );
 }
 
+async function listTaskAssignees(executor, taskId) {
+  return many(
+    executor,
+    `SELECT u.id, u.name
+       FROM task_assignees ta
+       JOIN users u ON u.id = ta.user_id
+      WHERE ta.task_id = $1
+      ORDER BY u.name ASC, u.id ASC`,
+    [taskId],
+  );
+}
+async function replaceTaskAssignees(executor, taskId, userIds = []) {
+  await many(executor, "DELETE FROM task_assignees WHERE task_id = $1", [
+    taskId,
+  ]);
+  if (userIds.length) {
+    await many(
+      executor,
+      `INSERT INTO task_assignees (task_id, user_id)
+       SELECT $1, assignee_id FROM unnest($2::text[]) AS assignee(assignee_id)
+       ON CONFLICT DO NOTHING`,
+      [taskId, userIds],
+    );
+  }
+  return listTaskAssignees(executor, taskId);
+}
 async function listTasks(executor, { limit, offset }) {
   const rows = await many(
     executor,
-    "SELECT * FROM tasks WHERE active = true ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2",
+    `SELECT t.*, COALESCE((
+       SELECT jsonb_agg(jsonb_build_object('id', u.id, 'name', u.name) ORDER BY u.name ASC, u.id ASC)
+         FROM task_assignees ta
+         JOIN users u ON u.id = ta.user_id
+        WHERE ta.task_id = t.id
+     ), '[]'::jsonb) AS assignees
+       FROM tasks t
+      WHERE t.active = true
+      ORDER BY t.created_at DESC, t.id DESC OFFSET $1 LIMIT $2`,
     [offset, limit],
   );
   return rows.map(taskRow);
 }
 async function createTask(executor, data) {
-  return taskRow(
-    await one(
-      executor,
-      `INSERT INTO tasks (id, title, description, assignee_id, creator_id, status, priority, due_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [
-        objectId(),
-        data.title,
-        data.description || "",
-        data.assignee || null,
-        data.creator || null,
-        data.status || "TODO",
-        data.priority || "MEDIUM",
-        data.dueDate || null,
-      ],
-    ),
+  const row = await one(
+    executor,
+    `INSERT INTO tasks (id, title, description, creator_id, status, priority, due_date)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [
+      objectId(),
+      data.title,
+      data.description || "",
+      data.creator || null,
+      data.status || "TODO",
+      data.priority || "MEDIUM",
+      data.dueDate || null,
+    ],
   );
+  const assignees = await replaceTaskAssignees(
+    executor,
+    row.id,
+    data.assignees || [],
+  );
+  return taskRow({ ...row, assignees });
 }
 async function updateTask(executor, id, patch) {
-  return taskRow(
-    await one(
-      executor,
-      `UPDATE tasks SET status = COALESCE($2, status), active = COALESCE($3, active), updated_at = now()
-       WHERE id = $1 RETURNING *`,
-      [id, patch.status ?? null, patch.active ?? null],
-    ),
+  const row = await one(
+    executor,
+    `UPDATE tasks SET status = COALESCE($2, status), active = COALESCE($3, active), updated_at = now()
+     WHERE id = $1 RETURNING *`,
+    [id, patch.status ?? null, patch.active ?? null],
   );
+  if (!row) return null;
+  const assignees =
+    patch.assignees === undefined
+      ? await listTaskAssignees(executor, id)
+      : await replaceTaskAssignees(executor, id, patch.assignees);
+  return taskRow({ ...row, assignees });
 }
 
 async function ping(executor) {

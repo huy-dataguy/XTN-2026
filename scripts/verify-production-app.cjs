@@ -304,7 +304,7 @@ async function pool(values, fn) {
       {
         title: "Production acceptance task",
         priority: "HIGH",
-        assigneeId: login.user.id,
+        assigneeIds: [login.user.id],
       },
       token,
     );

@@ -204,6 +204,7 @@ CREATE TABLE IF NOT EXISTS xtn.tasks (
   id text PRIMARY KEY,
   title text NOT NULL,
   description text NOT NULL DEFAULT '',
+  -- Legacy single-assignee column. New assignments live in task_assignees.
   assignee_id text,
   creator_id text,
   status text NOT NULL DEFAULT 'TODO' CHECK (status IN ('TODO', 'IN_PROGRESS', 'REVIEW', 'DONE')),
@@ -212,6 +213,13 @@ CREATE TABLE IF NOT EXISTS xtn.tasks (
   active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS xtn.task_assignees (
+  task_id text NOT NULL,
+  user_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (task_id, user_id)
 );
 
 CREATE TABLE IF NOT EXISTS xtn.system_guards (
@@ -247,6 +255,14 @@ ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_by text;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS delete_reason text;
 UPDATE xtn.products SET revision = 1 WHERE revision = 0;
+
+-- Move legacy single assignees into the task_assignees join table once, then
+-- clear the old column so re-running the migration cannot re-add removed
+-- assignees.
+INSERT INTO xtn.task_assignees (task_id, user_id)
+SELECT id, assignee_id FROM xtn.tasks WHERE assignee_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+UPDATE xtn.tasks SET assignee_id = NULL WHERE assignee_id IS NOT NULL;
 
 -- Store-owner accounts (ADMIN) are not team members. Clear legacy group
 -- assignments and keep an audit trail of what was removed.
@@ -310,6 +326,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS statements_reference_idx ON xtn.statements (re
 CREATE INDEX IF NOT EXISTS statements_tags_idx ON xtn.statements USING gin (tags);
 CREATE INDEX IF NOT EXISTS tags_created_idx ON xtn.tags (created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS tasks_created_idx ON xtn.tasks (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS task_assignees_user_idx ON xtn.task_assignees (user_id, task_id);
 CREATE INDEX IF NOT EXISTS audit_created_idx ON xtn.audit_events (created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS commands_created_idx ON xtn.commands (created_at);
 CREATE INDEX IF NOT EXISTS kpi_phases_period_idx ON xtn.kpi_phases (start_period, end_period);

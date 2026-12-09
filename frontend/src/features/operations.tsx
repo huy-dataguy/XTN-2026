@@ -1,7 +1,7 @@
 import { useMemo, useState, type DragEvent, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../shared/api";
-import type { Page, Statement, Tag, Task } from "../shared/types";
+import type { Page, Statement, Tag, Task, User } from "../shared/types";
 import {
   Badge,
   ConfirmDialog,
@@ -494,6 +494,7 @@ type TaskColumn = (typeof columns)[number];
 export function Tasks() {
   const [offset, setOffset] = useOffset();
   const [creating, setCreating] = useState(false);
+  const [assigning, setAssigning] = useState<Task | null>(null);
   const [mobileStatus, setMobileStatus] = useState<TaskColumn>("TODO");
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<TaskColumn | null>(null);
@@ -501,8 +502,19 @@ export function Tasks() {
     queryKey: ["tasks", offset],
     queryFn: () => api<Page<Task>>(`/tasks?offset=${offset}`),
   });
+  const ownersQuery = useQuery({
+    queryKey: ["users", "task-owners"],
+    queryFn: () => api<Page<User>>("/users?limit=200"),
+  });
   const client = useQueryClient();
   const items = useMemo(() => query.data?.items || [], [query.data]);
+  const owners = useMemo(
+    () =>
+      (ownersQuery.data?.items || []).filter(
+        (user) => user.role === "ADMIN" && user.active,
+      ),
+    [ownersQuery.data],
+  );
   const visible = items.filter((task) => task.status === mobileStatus);
   const move = useMutation({
     mutationFn: ({ id, status }: { id: string; status: TaskColumn }) =>
@@ -622,6 +634,7 @@ export function Tasks() {
                   key={task.id}
                   task={task}
                   dragging={draggingId === task.id}
+                  onAssign={() => setAssigning(task)}
                   {...cardDragHandlers(task)}
                 />
               ))}
@@ -635,7 +648,12 @@ export function Tasks() {
 
       <div className="task-list kanban-mobile">
         {visible.map((task) => (
-          <TaskCard key={task.id} task={task} showStatusControl />
+          <TaskCard
+            key={task.id}
+            task={task}
+            showStatusControl
+            onAssign={() => setAssigning(task)}
+          />
         ))}
         {!visible.length && !query.isPending && (
           <p className="muted">Chưa có công việc trong trạng thái này.</p>
@@ -650,7 +668,21 @@ export function Tasks() {
           onChange={setOffset}
         />
       )}
-      {creating && <TaskDialog onClose={() => setCreating(false)} />}
+      {creating && (
+        <TaskDialog
+          owners={owners}
+          ownersLoading={ownersQuery.isPending}
+          onClose={() => setCreating(false)}
+        />
+      )}
+      {assigning && (
+        <TaskAssignDialog
+          task={assigning}
+          owners={owners}
+          ownersLoading={ownersQuery.isPending}
+          onClose={() => setAssigning(null)}
+        />
+      )}
       <MutationStatus pending={move.isPending} error={move.error} />
     </>
   );
@@ -661,6 +693,7 @@ function TaskCard({
   dragging = false,
   draggable = false,
   showStatusControl = false,
+  onAssign,
   onDragStart,
   onDragEnd,
 }: {
@@ -668,6 +701,7 @@ function TaskCard({
   dragging?: boolean;
   draggable?: boolean;
   showStatusControl?: boolean;
+  onAssign?: () => void;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
   onDragEnd?: () => void;
 }) {
@@ -689,6 +723,14 @@ function TaskCard({
       </div>
       <h3>{task.title}</h3>
       {task.description && <p>{task.description}</p>}
+      {!!task.assignees?.length && (
+        <p className="task-assignees" title="Chủ cửa hàng phụ trách">
+          <Icon name="team" size={13} />
+          <span>
+            Phụ trách: {task.assignees.map((assignee) => assignee.name).join(", ")}
+          </span>
+        </p>
+      )}
       <div className="task-actions">
         {showStatusControl && (
           <select
@@ -713,6 +755,16 @@ function TaskCard({
         <button
           type="button"
           className="icon-btn"
+          aria-label="Phân công công việc"
+          title="Phân công"
+          disabled={!onAssign}
+          onClick={onAssign}
+        >
+          <Icon name="team" size={16} />
+        </button>
+        <button
+          type="button"
+          className="icon-btn"
           aria-label="Lưu trữ công việc"
           title="Lưu trữ"
           disabled={write.isPending}
@@ -732,12 +784,21 @@ function TaskCard({
   );
 }
 
-function TaskDialog({ onClose }: { onClose: () => void }) {
+function TaskDialog({
+  owners,
+  ownersLoading,
+  onClose,
+}: {
+  owners: User[];
+  ownersLoading: boolean;
+  onClose: () => void;
+}) {
   const write = useWrite();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [priority, setPriority] = useState("MEDIUM");
   const [dueDate, setDueDate] = useState("");
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
   return (
     <Dialog
       open
@@ -770,6 +831,7 @@ function TaskDialog({ onClose }: { onClose: () => void }) {
                 title,
                 description,
                 priority,
+                assigneeIds,
                 dueDate: dueDate
                   ? new Date(`${dueDate}T23:59:59+07:00`).toISOString()
                   : null,
@@ -792,6 +854,12 @@ function TaskDialog({ onClose }: { onClose: () => void }) {
             onChange={(event) => setDescription(event.target.value)}
           />
         </Field>
+        <AssigneePicker
+          owners={owners}
+          loading={ownersLoading}
+          selected={assigneeIds}
+          onChange={setAssigneeIds}
+        />
         <div className="form-grid">
           <Field label="Ưu tiên">
             <select
@@ -811,6 +879,126 @@ function TaskDialog({ onClose }: { onClose: () => void }) {
             />
           </Field>
         </div>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+function AssigneePicker({
+  owners,
+  loading,
+  selected,
+  onChange,
+}: {
+  owners: User[];
+  loading: boolean;
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const toggle = (id: string) =>
+    onChange(
+      selected.includes(id)
+        ? selected.filter((current) => current !== id)
+        : [...selected, id],
+    );
+  return (
+    <Field
+      label="Chủ cửa hàng phụ trách"
+      hint="Có thể chọn một hoặc nhiều chủ cửa hàng."
+    >
+      <div
+        className="assignee-options"
+        role="group"
+        aria-label="Chủ cửa hàng phụ trách"
+      >
+        {loading && <p className="muted">Đang tải chủ cửa hàng…</p>}
+        {!loading && !owners.length && (
+          <p className="muted">Chưa có chủ cửa hàng đang hoạt động.</p>
+        )}
+        {owners.map((owner) => (
+          <label
+            key={owner.id}
+            className={`assignee-option${
+              selected.includes(owner.id) ? " selected" : ""
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={selected.includes(owner.id)}
+              onChange={() => toggle(owner.id)}
+            />
+            <span>{owner.name}</span>
+            <small>@{owner.username}</small>
+          </label>
+        ))}
+      </div>
+    </Field>
+  );
+}
+
+function TaskAssignDialog({
+  task,
+  owners,
+  ownersLoading,
+  onClose,
+}: {
+  task: Task;
+  owners: User[];
+  ownersLoading: boolean;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [selected, setSelected] = useState<string[]>(
+    (task.assignees || []).map((assignee) => assignee.id),
+  );
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Phân công công việc"
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="task-assign-form"
+            className="btn primary"
+            disabled={write.isPending || ownersLoading}
+          >
+            Lưu phân công
+          </button>
+        </>
+      }
+    >
+      <p className="dialog-task-title">{task.title}</p>
+      <form
+        id="task-assign-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/tasks/${task.id}`,
+              method: "PUT",
+              body: {
+                status: task.status,
+                assigneeIds: selected.filter((id) =>
+                  owners.some((owner) => owner.id === id),
+                ),
+              },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <AssigneePicker
+          owners={owners}
+          loading={ownersLoading}
+          selected={selected}
+          onChange={setSelected}
+        />
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>

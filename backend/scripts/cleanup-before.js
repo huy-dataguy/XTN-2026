@@ -161,6 +161,12 @@ async function deleteLedger(tx) {
 
 async function deleteOperational(tx) {
   await many(tx, "DELETE FROM statements WHERE created_at < $1", [cutoff]);
+  await many(
+    tx,
+    `DELETE FROM task_assignees
+      WHERE task_id IN (SELECT id FROM tasks WHERE created_at < $1)`,
+    [cutoff],
+  );
   await many(tx, "DELETE FROM tasks WHERE created_at < $1", [cutoff]);
   await many(tx, "DELETE FROM audit_events WHERE created_at < $1", [cutoff]);
   await many(tx, "DELETE FROM commands WHERE created_at < $1", [cutoff]);

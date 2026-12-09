@@ -7,6 +7,25 @@ const { routerKit } = require("./router-kit");
 const users = require("../application/users");
 const bcrypt = require("bcryptjs");
 
+async function validatedAssigneeIds(tx, assigneeIds) {
+  const unique = [...new Set(assigneeIds)];
+  for (const assigneeId of unique) {
+    const assignee = await repo.getUserById(tx, assigneeId);
+    if (
+      !assignee ||
+      assignee.deletedAt ||
+      assignee.role !== "ADMIN" ||
+      assignee.active === false
+    )
+      p.fail(
+        400,
+        "INVALID_ASSIGNEE",
+        "Người phụ trách phải là chủ cửa hàng đang hoạt động",
+      );
+  }
+  return unique;
+}
+
 function generatedStatementReference(transactionDate) {
   const businessDate = new Date(
     new Date(transactionDate).getTime() + 7 * 3600000,
@@ -121,15 +140,11 @@ function staffRoutes() {
     "/tasks",
     admin,
     mutate("task.create", s.task, async (req, input, tx) => {
-      if (input.assigneeId) {
-        const assignee = await repo.getUserById(tx, input.assigneeId);
-        if (!assignee || assignee.role !== "ADMIN" || assignee.active === false)
-          p.fail(400, "INVALID_ASSIGNEE", "Người nhận việc phải là quản trị");
-      }
+      const assignees = await validatedAssigneeIds(tx, input.assigneeIds);
       return entity(
         await repo.createTask(tx, {
           ...input,
-          assignee: input.assigneeId,
+          assignees,
           creator: req.actor.id,
         }),
       );
@@ -142,12 +157,18 @@ function staffRoutes() {
       "task.update",
       p.z
         .object({
-          status: p.z.enum(["TODO", "IN_PROGRESS", "REVIEW", "DONE"]),
+          status: p.z
+            .enum(["TODO", "IN_PROGRESS", "REVIEW", "DONE"])
+            .optional(),
           active: p.z.boolean().optional(),
+          assigneeIds: p.z.array(p.id).max(50).optional(),
         })
         .strict(),
       async (req, input, tx) => {
-        const task = await repo.updateTask(tx, req.params.id, input);
+        const patch = { status: input.status, active: input.active };
+        if (input.assigneeIds !== undefined)
+          patch.assignees = await validatedAssigneeIds(tx, input.assigneeIds);
+        const task = await repo.updateTask(tx, req.params.id, patch);
         if (!task) p.fail(404, "NOT_FOUND", "Không có công việc");
         return entity(task);
       },

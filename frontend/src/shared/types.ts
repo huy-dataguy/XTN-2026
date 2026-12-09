@@ -381,10 +381,15 @@ export interface KpiOverview {
   phases: KpiPhase[];
   weeks: KpiSnapshot[];
 }
+export interface TaskAssignee {
+  id: string;
+  name: string;
+}
 export interface Task {
   id: string;
   title: string;
   description: string;
+  assignees: TaskAssignee[];
   status: "TODO" | "IN_PROGRESS" | "REVIEW" | "DONE";
   priority: "LOW" | "MEDIUM" | "HIGH";
   dueDate: string | null;

@@ -86,6 +86,12 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 - Schema thêm `users.deleted_at`, bảng `receipt_voids` (hoàn tác đợt nhận,
   unique theo đợt) và index tra cứu đơn theo tuần. Chạy `npm run migrate` trước
   khi deploy API mới.
+- Công việc hỗ trợ phân công một hoặc nhiều chủ cửa hàng phụ trách. API nhận
+  `assigneeIds` khi tạo/sửa task, trả `assignees` gồm `id`/`name`; chỉ tài khoản
+  `ADMIN` đang hoạt động được gán. Schema thêm bảng `task_assignees`; migration
+  chuyển `tasks.assignee_id` cũ sang bảng mới rồi xóa giá trị cột cũ để lần chạy
+  sau không gán lại người đã bỏ. Giao diện có chọn nhiều chủ cửa hàng khi tạo và
+  nút **Phân công** trên từng thẻ công việc.
 - Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
@@ -137,6 +143,11 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   tuần hoặc toàn giai đoạn, chọn giai đoạn KPI, lọc theo ban, tìm cá nhân, làm
   nổi ban và vị trí của mình. Không trả tồn kho, giá vốn lô, đơn hay dữ liệu
   khách hàng.
+- Trang công khai chỉ đọc `/live` cho người có liên kết, không cần đăng nhập:
+  cùng dữ liệu tổng hợp/xếp hạng, không hiện thông tin cá nhân của người xem.
+  API riêng `GET /api/v1/public/fundraising?from=YYYY-MM-DD&to=YYYY-MM-DD`,
+  rate limit theo IP, cache ngắn và giới hạn 52 tuần. Nút "Link công khai" trong
+  trang `/fundraising` sao chép liên kết kèm tuần/giai đoạn đang xem.
 - Đã kiểm chứng unit test tổng hợp/xếp hạng, build/lint frontend, test tích hợp
   trên PostgreSQL tạm (16 nhóm, gồm bảng thi đua và thống kê chưa nhận hàng) và
   Chromium với dữ liệu mock ở desktop/mobile. API/web đã deploy production; đã

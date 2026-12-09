@@ -147,7 +147,7 @@ const task = z
   .object({
     title: text,
     description: z.string().max(2000).default(""),
-    assigneeId: id.nullable().default(null),
+    assigneeIds: z.array(id).max(50).default([]),
     priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM"),
     status: z.enum(["TODO", "IN_PROGRESS", "REVIEW", "DONE"]).default("TODO"),
     dueDate: z.iso.datetime({ offset: true }).nullable().default(null),

@@ -1085,6 +1085,122 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
   });
 
+await t.test("admin accounts stay outside team groups", async () => {
+    const created = await ok(
+      "/users",
+      "POST",
+      {
+        username: "admin_group_fixture",
+        name: "Chủ cửa hàng thử",
+        role: "ADMIN",
+        group: "Tài Chính",
+        password: "admin-group-2026",
+      },
+      admin,
+    );
+    assert.equal(created.role, "ADMIN");
+    assert.equal(created.group, "");
+
+    await query("UPDATE users SET group_name = $2 WHERE id = $1", [
+      created.id,
+      "Hậu Cần",
+    ]);
+    const updated = await ok(
+      `/users/${created.id}`,
+      "PUT",
+      { name: "Chủ cửa hàng đã sửa" },
+      admin,
+    );
+    assert.equal(updated.group, "");
+    const listed = (
+      await ok("/users?limit=200", "GET", undefined, admin)
+    ).items.find((item) => item.id === created.id);
+    assert.equal(listed.group, "");
+
+    const deleted = await ok(
+      `/users/${created.id}`,
+      "DELETE",
+      { reason: "Dọn tài khoản thử" },
+      admin,
+    );
+    assert.equal(deleted.mode, "HARD");
+  });
+
+await t.test("tasks can assign one or many store owners", async () => {
+      const me = await ok("/auth/me", "GET", undefined, admin);
+      const alice = await ok("/auth/me", "GET", undefined, member);
+      const owner = await ok(
+        "/users",
+      "POST",
+        {
+          username: "task_owner_fixture",
+          name: "Chủ cửa hàng phụ trách",
+          role: "ADMIN",
+          group: "",
+          password: "task-owner-2026",
+        },
+        admin,
+      );
+      const task = await ok(
+        "/tasks",
+        "POST",
+        {
+          title: "Đối soát nhiều chủ cửa hàng",
+          assigneeIds: [me.id, owner.id],
+        },
+        admin,
+      );
+      assert.deepEqual(
+        task.assignees.map((assignee) => assignee.id).sort(),
+        [me.id, owner.id].sort(),
+      );
+      const listed = (
+        await ok("/tasks?limit=200", "GET", undefined, admin)
+      ).items.find((item) => item.id === task.id);
+      assert.equal(listed.assignees.length, 2);
+
+      const updated = await ok(
+        `/tasks/${task.id}`,
+        "PUT",
+        { assigneeIds: [owner.id] },
+        admin,
+    );
+      assert.deepEqual(
+        updated.assignees.map((assignee) => assignee.id),
+        [owner.id],
+      );
+      const cleared = await ok(
+        `/tasks/${task.id}`,
+        "PUT",
+        { assigneeIds: [] },
+        admin,
+      );
+      assert.deepEqual(cleared.assignees, []);
+      assert.equal(
+        (
+          await request(
+            `/tasks/${task.id}`,
+            "PUT",
+            { assigneeIds: [alice.id] },
+            admin,
+          )
+        ).status,
+        400,
+      );
+      await ok(`/tasks/${task.id}`, "PUT", { assigneeIds: [owner.id] }, admin);
+      const archived = await ok(
+        `/users/${owner.id}`,
+        "DELETE",
+        { reason: "Chủ cửa hàng đã nghỉ" },
+        admin,
+      );
+      assert.equal(archived.mode, "ARCHIVED");
+      const retained = (
+        await ok("/tasks?limit=200", "GET", undefined, admin)
+      ).items.find((item) => item.id === task.id);
+      assert.equal(retained.assignees[0].name, "Chủ cửa hàng phụ trách");
+    });
+
   await t.test("period completion, close and reopen", async () => {
     const me = await ok("/auth/me", "GET", undefined, member);
     await ok(
@@ -1247,6 +1363,33 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
     assert.equal(weekly.provisional, true);
   });
+
+await t.test(
+      "public fundraising leaderboard is read-only without a session",
+      async () => {
+        const anonymous = await request(
+          `/public/fundraising?from=${W1}&to=${W2}`,
+          "GET",
+          undefined,
+          null,
+        );
+        assert.equal(anonymous.status, 200);
+        assert.equal(anonymous.data.totals.revenue, 30000);
+        assert.equal(anonymous.data.members[0].memberName, "Alice");
+        assert.equal(anonymous.data.members[0].rank, 1);
+        assert.equal(
+          (
+            await request(
+              `/analytics/fundraising?from=${W1}&to=${W2}`,
+              "GET",
+              undefined,
+              null,
+            )
+          ).status,
+          401,
+        );
+      },
+    );
 
   await t.test("cash statements deduplicate references", async () => {
     const tag = await ok(
