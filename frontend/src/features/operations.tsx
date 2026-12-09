@@ -635,7 +635,7 @@ export function Tasks() {
 
       <div className="task-list kanban-mobile">
         {visible.map((task) => (
-          <TaskCard key={task.id} task={task} />
+          <TaskCard key={task.id} task={task} showStatusControl />
         ))}
         {!visible.length && !query.isPending && (
           <p className="muted">Chưa có công việc trong trạng thái này.</p>
@@ -660,12 +660,14 @@ function TaskCard({
   task,
   dragging = false,
   draggable = false,
+  showStatusControl = false,
   onDragStart,
   onDragEnd,
 }: {
   task: Task;
   dragging?: boolean;
   draggable?: boolean;
+  showStatusControl?: boolean;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
   onDragEnd?: () => void;
 }) {
@@ -688,24 +690,26 @@ function TaskCard({
       <h3>{task.title}</h3>
       {task.description && <p>{task.description}</p>}
       <div className="task-actions">
-        <select
-          aria-label="Trạng thái công việc"
-          value={task.status}
-          disabled={write.isPending}
-          onChange={(event) =>
-            write.mutate({
-              path: `/tasks/${task.id}`,
-              method: "PUT",
-              body: { status: event.target.value },
-            })
-          }
-        >
-          {columns.map((status) => (
-            <option key={status} value={status}>
-              {taskStatus[status].label}
-            </option>
-          ))}
-        </select>
+        {showStatusControl && (
+          <select
+            aria-label="Trạng thái công việc"
+            value={task.status}
+            disabled={write.isPending}
+            onChange={(event) =>
+              write.mutate({
+                path: `/tasks/${task.id}`,
+                method: "PUT",
+                body: { status: event.target.value },
+              })
+            }
+          >
+            {columns.map((status) => (
+              <option key={status} value={status}>
+                {taskStatus[status].label}
+              </option>
+            ))}
+          </select>
+        )}
         <button
           type="button"
           className="icon-btn"

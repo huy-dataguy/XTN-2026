@@ -136,12 +136,22 @@ test("admin manages member targets, automatic cash reference and internal work",
   await expect(
     page.getByRole("heading", { name: "Đối soát tuần", exact: true }),
   ).toBeVisible();
-  await page
-    .getByLabel("Trạng thái công việc", { exact: true })
-    .selectOption("DONE");
+  const todo = page
+    .locator(".kanban-desktop .kanban-column")
+    .filter({ has: page.getByRole("heading", { name: "Cần làm" }) });
+  const done = page
+    .locator(".kanban-desktop .kanban-column")
+    .filter({ has: page.getByRole("heading", { name: "Hoàn tất" }) });
   await expect(
-    page.getByLabel("Trạng thái công việc", { exact: true }),
-  ).toHaveValue("DONE");
+    page.locator(".kanban-desktop").getByLabel("Trạng thái công việc"),
+  ).toHaveCount(0);
+  await todo
+    .locator(".task-card")
+    .filter({ hasText: "Đối soát tuần" })
+    .dragTo(done);
+  await expect(
+    done.locator(".task-card").filter({ hasText: "Đối soát tuần" }),
+  ).toBeVisible();
 });
 
 test("approved correction preserves history and recalculates member stock and revenue", async ({
