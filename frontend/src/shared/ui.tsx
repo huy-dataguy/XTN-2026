@@ -94,7 +94,8 @@ type IconName =
   | "info"
   | "wallet-in"
   | "wallet-out"
-  | "trophy";
+  | "trophy"
+  | "link";
 
 const iconPaths: Record<IconName, ReactNode> = {
   home: (
@@ -205,6 +206,12 @@ const iconPaths: Record<IconName, ReactNode> = {
       <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
       <path d="M8 5H5v2a3 3 0 0 0 3 3M16 5h3v2a3 3 0 0 1-3 3" />
       <path d="M12 13v4M9 21h6M10 17h4" />
+    </>
+  ),
+  link: (
+    <>
+      <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.1 5.83" />
+      <path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l2.02-2.02" />
     </>
   ),
 };

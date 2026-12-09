@@ -5,6 +5,7 @@ const { rateLimit } = require("express-rate-limit");
 const { randomUUID } = require("node:crypto");
 const { getPool } = require("../infrastructure/db");
 const { authRoutes, authentication } = require("./auth");
+const { publicRoutes } = require("./public-routes");
 const { routes } = require("./routes");
 function createApp(config) {
   const app = express();
@@ -53,6 +54,7 @@ function createApp(config) {
         message: "Quá nhiều yêu cầu; vui lòng thử lại sau",
       },
     });
+  app.use("/api/v1/public", limit(120), publicRoutes());
   app.use(["/api/v1/auth/login", "/api/v1/auth/register"], limit(20));
   app.use(
     "/api/v1/auth",

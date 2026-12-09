@@ -26,6 +26,11 @@ const Orders = lazy(() => import("./features/orders"));
 const Reports = lazy(() => import("./features/reports"));
 const Inventory = lazy(() => import("./features/inventory"));
 const Fundraising = lazy(() => import("./features/fundraising"));
+const PublicFundraising = lazy(() =>
+  import("./features/fundraising").then((module) => ({
+    default: module.PublicFundraising,
+  })),
+);
 const Members = lazy(() => import("./features/members"));
 const Finance = lazy(() =>
   import("./features/operations").then((m) => ({ default: m.Finance })),
@@ -107,6 +112,19 @@ function Application() {
       window.location.assign("/login");
     }
   };
+
+  if (routerLocation.pathname === "/live")
+    return (
+      <Suspense
+        fallback={
+          <div className="boot" role="status">
+            Đang tải bảng xếp hạng…
+          </div>
+        }
+      >
+        <PublicFundraising />
+      </Suspense>
+    );
 
   if (!session.get())
     return (

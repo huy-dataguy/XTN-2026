@@ -25,6 +25,13 @@ import {
 
 const FALLBACK_GROUP = "Chưa phân nhóm";
 const MAX_PHASE_WEEKS = 52;
+const PUBLIC_USER: User = {
+  id: "",
+  username: "public",
+  name: "Khách",
+  role: "DISTRIBUTOR",
+  active: true,
+};
 
 function normalizeWeek(value: string) {
   return monday(new Date(`${value}T00:00:00+07:00`));
@@ -675,25 +682,35 @@ function MemberBoard({
   );
 }
 
-export default function Fundraising({ user }: { user: User }) {
+export default function Fundraising({
+  user = PUBLIC_USER,
+  publicView = false,
+}: {
+  user?: User;
+  publicView?: boolean;
+}) {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") === "phase" ? "phase" : "week";
   const fromParam = params.get("from");
   const toParam = params.get("to");
   const from = fromParam ? normalizeWeek(fromParam) : monday();
-  const to =
-    view === "week" ? from : toParam ? normalizeWeek(toParam) : from;
+  const to = view === "week" ? from : toParam ? normalizeWeek(toParam) : from;
   const current = monday();
+  const [copied, setCopied] = useState(false);
 
   const query = useQuery({
-    queryKey: ["fundraising", from, to],
+    queryKey: ["fundraising", publicView ? "public" : "private", from, to],
     queryFn: () =>
-      api<Fundraising>(`/analytics/fundraising?from=${from}&to=${to}`),
+      api<Fundraising>(
+        publicView
+          ? `/public/fundraising?from=${from}&to=${to}`
+          : `/analytics/fundraising?from=${from}&to=${to}`,
+      ),
   });
   const kpiQuery = useQuery({
     queryKey: ["kpi", from, to],
     queryFn: () => api<KpiOverview>(`/kpi?from=${from}&to=${to}`),
-    enabled: view === "phase",
+    enabled: view === "phase" && !publicView,
   });
 
   const data = query.data;
@@ -791,20 +808,41 @@ export default function Fundraising({ user }: { user: User }) {
     const next = normalizeWeek(value);
     setScope({ view: "phase", from: next < from ? next : from, to: next });
   };
+  const copyPublicLink = async () => {
+    const url = `${window.location.origin}/live?view=${view}&from=${from}&to=${to}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2200);
+    } catch {
+      window.prompt("Sao chép liên kết công khai", url);
+    }
+  };
 
   return (
     <>
       <header className="page-head">
         <div>
-          <h1>Thi đua gây quỹ</h1>
+          <h1>{publicView ? "Bảng xếp hạng thi đua" : "Thi đua gây quỹ"}</h1>
           <p>
             {view === "week"
               ? `Tuần ${from} · ${weekRange(from, to)}`
               : `Giai đoạn ${weekRange(from, to)}`}
             {data?.provisional ? " · Số liệu tạm thời" : ""}
+            {publicView ? " · Chỉ đọc" : ""}
           </p>
         </div>
         <div className="page-actions fundraise-tools">
+          {!publicView && (
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => void copyPublicLink()}
+            >
+              <Icon name="link" size={15} />
+              {copied ? "Đã chép link" : "Link công khai"}
+            </button>
+          )}
           <Segmented
             value={view}
             onChange={switchView}
@@ -966,60 +1004,61 @@ export default function Fundraising({ user }: { user: User }) {
             />
           </div>
 
-          <section className="panel week-status">
-            <div>
-              <span className="eyebrow">BAN CỦA BẠN</span>
-              <h2>
-                {myGroupName}
-                {myGroup
-                  ? myGroup.rank != null
-                    ? ` · hạng ${myGroup.rank}/${groups.length}`
-                    : " · chưa có hạng"
-                  : ""}
-              </h2>
-              <p className="muted">
-                {myGroup
-                  ? myGroup.rank == null
-                    ? "Ban của bạn chưa có phát sinh được duyệt trong phạm vi này."
-                    : groupGap == null
-                      ? myGroup.rank === 1
-                        ? "Ban của bạn đang dẫn đầu bảng xếp hạng."
-                        : "Ban của bạn đang trong nhóm dẫn đầu."
-                      : `Còn ${money(groupGap)} để vượt ${aboveGroup?.group ?? "ban trên"}.`
-                  : "Ban của bạn chưa có thành viên nào phát sinh trong phạm vi này."}
-              </p>
-              <p className="muted">
-                {self == null
-                  ? "Bạn chưa có dữ liệu trong phạm vi này."
-                  : self.rank == null
-                    ? "Bạn chưa có phát sinh được duyệt trong phạm vi này."
-                    : self.rank === 1
-                      ? "Bạn đang dẫn đầu bảng xếp hạng cá nhân."
-                      : selfGap != null
-                        ? `Còn ${money(selfGap)} để vượt ${aboveSelf?.memberName ?? "người phía trên"}.`
-                        : "Bạn đang trong nhóm dẫn đầu bảng cá nhân."}
-              </p>
-              <div className="week-metrics">
-                <span>
-                  <strong>{rankLabel(myGroup?.rank ?? null)}</strong> hạng ban
-                </span>
-                <span>
-                  <strong>{rankLabel(self?.rank ?? null)}</strong> hạng cá nhân
-                </span>
-                <span>
-                  <strong>{money(self?.revenue ?? 0)}</strong> doanh thu
-                </span>
-                <span>
-                  <strong>
-                    {self
-                      ? kpiLabel(self.achievement, self.complete)
-                      : "—"}
-                  </strong>{" "}
-                  KPI
-                </span>
+          {!publicView && (
+            <section className="panel week-status">
+              <div>
+                <span className="eyebrow">BAN CỦA BẠN</span>
+                <h2>
+                  {myGroupName}
+                  {myGroup
+                    ? myGroup.rank != null
+                      ? ` · hạng ${myGroup.rank}/${groups.length}`
+                      : " · chưa có hạng"
+                    : ""}
+                </h2>
+                <p className="muted">
+                  {myGroup
+                    ? myGroup.rank == null
+                      ? "Ban của bạn chưa có phát sinh được duyệt trong phạm vi này."
+                      : groupGap == null
+                        ? myGroup.rank === 1
+                          ? "Ban của bạn đang dẫn đầu bảng xếp hạng."
+                          : "Ban của bạn đang trong nhóm dẫn đầu."
+                        : `Còn ${money(groupGap)} để vượt ${aboveGroup?.group ?? "ban trên"}.`
+                    : "Ban của bạn chưa có thành viên nào phát sinh trong phạm vi này."}
+                </p>
+                <p className="muted">
+                  {self == null
+                    ? "Bạn chưa có dữ liệu trong phạm vi này."
+                    : self.rank == null
+                      ? "Bạn chưa có phát sinh được duyệt trong phạm vi này."
+                      : self.rank === 1
+                        ? "Bạn đang dẫn đầu bảng xếp hạng cá nhân."
+                        : selfGap != null
+                          ? `Còn ${money(selfGap)} để vượt ${aboveSelf?.memberName ?? "người phía trên"}.`
+                          : "Bạn đang trong nhóm dẫn đầu bảng cá nhân."}
+                </p>
+                <div className="week-metrics">
+                  <span>
+                    <strong>{rankLabel(myGroup?.rank ?? null)}</strong> hạng ban
+                  </span>
+                  <span>
+                    <strong>{rankLabel(self?.rank ?? null)}</strong> hạng cá
+                    nhân
+                  </span>
+                  <span>
+                    <strong>{money(self?.revenue ?? 0)}</strong> doanh thu
+                  </span>
+                  <span>
+                    <strong>
+                      {self ? kpiLabel(self.achievement, self.complete) : "—"}
+                    </strong>{" "}
+                    KPI
+                  </span>
+                </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
 
           {view === "phase" && data.weeks.length > 1 && (
             <section className="panel">
@@ -1130,9 +1169,47 @@ export default function Fundraising({ user }: { user: User }) {
             ban có thể xuất hiện ở nhiều ban trong giai đoạn. Lãi đóng góp tính
             trên phần hàng thành viên đã bán/hư/tặng; chưa gồm chi phí tại kho
             trung tâm, hoa hồng và chi phí vận hành.
+            {publicView
+              ? " Trang công khai chỉ đọc; dữ liệu cập nhật theo báo cáo đã duyệt."
+              : ""}
           </p>
         </>
       )}
     </>
+  );
+}
+
+export function PublicFundraising() {
+  return (
+    <div className="public-shell">
+      <header className="public-bar">
+        <a
+          className="public-brand"
+          href="/live"
+          aria-label="Bảng xếp hạng công khai"
+        >
+          <img src="/logoclb.png" alt="" />
+          <span>
+            <strong>Bảng xếp hạng gây quỹ</strong>
+            <small>Xuân Tình Nguyện 2026</small>
+          </span>
+        </a>
+        <div className="public-bar-actions">
+          <span className="public-live">
+            <i aria-hidden="true" /> Công khai
+          </span>
+          <a className="btn sm ghost" href="/">
+            Đăng nhập
+          </a>
+        </div>
+      </header>
+      <main className="public-workspace">
+        <Fundraising publicView />
+      </main>
+      <footer className="public-foot">
+        <span>Chỉ hiển thị báo cáo đã duyệt · Trang chỉ đọc</span>
+        <a href="/">Cổng thành viên</a>
+      </footer>
+    </div>
   );
 }

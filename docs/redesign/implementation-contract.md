@@ -76,7 +76,9 @@ weekly and whole-phase revenue/contribution totals plus team and individual
 competition rankings. Team attribution follows each week's member-period group
 snapshot, ties share rank, zero revenue is unranked, and the response contains no
 inventory, lot-cost, order or customer detail. Phase ranges are bounded to 52
-weeks.
+weeks. The same projection is exposed read-only at `/api/v1/public/fundraising`
+for a shareable `/live` page without login; it is rate-limited per IP, cached
+briefly, and must never accept writes or expose the viewer identity.
 No impersonation until audited support can be fully validated; endpoint returns 410.
 Strict JSON validation, structured errors, admin policy for internal tasks/finance,
 request IDs, rate limiting, fail startup before listen if config/DB/topology invalid.
