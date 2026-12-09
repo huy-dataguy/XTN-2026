@@ -91,7 +91,10 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   `ADMIN` đang hoạt động được gán. Schema thêm bảng `task_assignees`; migration
   chuyển `tasks.assignee_id` cũ sang bảng mới rồi xóa giá trị cột cũ để lần chạy
   sau không gán lại người đã bỏ. Giao diện có chọn nhiều chủ cửa hàng khi tạo và
-  nút **Phân công** trên từng thẻ công việc.
+  nút **Phân công** trên từng thẻ công việc. Đã deploy 2026-12-09; đã kiểm chứng
+  22 nhóm tích hợp trên PostgreSQL tạm (gồm phân công nhiều người, xóa người
+  phụ trách vẫn giữ lịch sử) và smoke production cho `/live`, tab KPI đặt hàng
+  và phân công công việc.
 - Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
