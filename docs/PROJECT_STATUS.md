@@ -9,8 +9,10 @@ liên kết sang bảng đầy đủ. Component bảng xếp hạng dùng chung 
 `frontend/src/shared/leaderboard.tsx`. Không thay đổi API, schema hay nghiệp vụ
 tài chính. Đã kiểm chứng typecheck, lint, build và Playwright với API mock ở
 1440/390px: không tràn ngang, không lỗi trang; hộp thoại thêm KPI mặc định đúng
-tuần đang chọn, hộp thoại mở lại kỳ bật nút xác nhận khi có lý do; chưa deploy
-production trong lần sửa này.
+tuần đang chọn, hộp thoại mở lại kỳ bật nút xác nhận khi có lý do. Trang Đơn
+hàng → Thống kê có thêm tab **Đã nhận hàng** theo tuần dự kiến. Đã deploy
+production ngày 2026-12-10: API health/ready `ready`; web `/` và `/settings` trả
+200.
 
 Cập nhật 2026-12-09: đã deploy lên production thống kê đơn đã duyệt theo tuần,
 sửa tên sản phẩm trong kho, xóa/khôi phục sản phẩm có lịch sử phiên bản,
@@ -204,7 +206,7 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   desktop/mobile với dữ liệu mock; web production đã deploy, API health/ready trả
   `ready`.
 
-### Xem khách đã nhận hàng theo tuần (chưa deploy)
+### Xem khách đã nhận hàng theo tuần (đã deploy 2026-12-10)
 
 - `GET /api/v1/orders/statistics` trả thêm `receivedOrders`, `receivedMembers`,
   `receivedQuantity` cho từng tuần dự kiến: đơn có ít nhất một đợt nhận (không
@@ -212,6 +214,8 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   và các tuần thực nhận. `totals` cộng theo đơn và khách duy nhất.
 - Trang Đơn hàng → Thống kê đặt hàng có thêm tab “Đã nhận hàng” cạnh “Chưa nhận
   hàng”, lọc theo ban/tên khách/sản phẩm và xuất CSV đơn đã nhận.
+- Đã kiểm chứng 32/32 test backend trên PostgreSQL tạm; typecheck, lint và build
+  frontend đạt; API health/ready và web production trả 200 sau deploy.
 
 ## Giới hạn và việc tiếp theo
 
