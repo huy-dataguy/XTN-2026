@@ -1,5 +1,10 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-09: đã deploy lên production thống kê đơn đã duyệt theo tuần,
+sửa tên đơn/sản phẩm/tài khoản, xóa tài khoản và công cụ dọn dữ liệu trước mốc.
+Migration additive đã chạy trong Vercel build; API health/ready và các endpoint
+mới đã kiểm chứng trên production. Không xóa dữ liệu cũ trong lần này.
+
 Cập nhật 2026-11-14: backend đã chuyển sang **PostgreSQL (Neon)** và **đang chạy
 thật** trên Vercel: API https://xtn-api.vercel.app, web
 https://volunteer-vovinam-hcmute.vercel.app. Không còn dùng MongoDB/Mongoose.
