@@ -414,6 +414,7 @@ async function stock(actor, tx) {
         deletedAt: null,
         deletedBy: null,
         deleteReason: null,
+        receiptCount: p.receiptCount ?? 0,
       })),
       lots: [],
     };

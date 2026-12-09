@@ -14,6 +14,7 @@ const productDTO = (p) => ({
   deletedAt: p.deletedAt || null,
   deletedBy: p.deletedBy || null,
   deleteReason: p.deleteReason || null,
+  receiptCount: p.receiptCount ?? null,
 });
 const snapshot = (p) => ({
   name: p.name,
@@ -122,7 +123,7 @@ async function warehouseActivity(id, input, actor, tx) {
   return productDTO(saved);
 }
 async function deleteProduct(id, input, actor, tx) {
-  const p = await getProduct(id, tx, { includeDeleted: true });
+  let p = await getProduct(id, tx, { includeDeleted: true });
   if (p.deletedAt)
     fail(409, "PRODUCT_DELETED", "Sản phẩm đã được xóa trước đó");
   if (p.revision !== input.version)
@@ -131,17 +132,46 @@ async function deleteProduct(id, input, actor, tx) {
       "STATE_CONFLICT",
       "Sản phẩm đã thay đổi; tải lại trang trước khi xóa",
     );
-  if (p.onHand !== 0 || p.reserved !== 0)
-    fail(
-      409,
-      "PRODUCT_HAS_STOCK",
-      "Sản phẩm còn tồn kho hoặc đang giữ; chuyển tồn về 0 trước khi xóa hoặc dùng Ngừng cấp",
-    );
   if (await repo.countReceiptsByProduct(tx, id))
     fail(
       409,
       "PRODUCT_HAS_HISTORY",
       "Sản phẩm đã có đợt nhận hàng; giữ lại bằng Ngừng cấp thay vì xóa",
+    );
+  if (p.reserved !== 0)
+    fail(
+      409,
+      "PRODUCT_RESERVED",
+      "Sản phẩm đang giữ cho đơn chưa xử lý; hủy hoặc nhận đủ đơn trước khi xóa",
+    );
+  let writtenOff = null;
+  if (p.onHand !== 0) {
+    if (!input.writeOffStock)
+      fail(
+        409,
+        "PRODUCT_HAS_STOCK",
+        "Sản phẩm còn tồn kho; chọn xuất hủy tồn còn lại để xóa hoặc dùng Ngừng cấp",
+      );
+    const sellable = p.onHand - p.damagedOnHand;
+    writtenOff = { sellable, damaged: p.damagedOnHand };
+    await warehouseActivity(
+      id,
+      {
+        damaged: sellable,
+        giftGood: 0,
+        giftDamaged: p.damagedOnHand + sellable,
+        reason: `Xuất hủy tồn khi xóa sản phẩm: ${input.reason}`,
+      },
+      actor,
+      tx,
+    );
+    p = await getProduct(id, tx, { includeDeleted: true });
+  }
+  if (p.onHand !== 0 || p.damagedOnHand !== 0)
+    fail(
+      409,
+      "PRODUCT_STOCK_CONFLICT",
+      "Không thể đưa tồn về 0; tải lại và thử lại",
     );
   const saved = await repo.archiveProduct(tx, id, {
     actorId: actor.id,
@@ -149,7 +179,7 @@ async function deleteProduct(id, input, actor, tx) {
     revision: (p.revision || 0) + 1,
   });
   await recordRevision(tx, saved, "DELETE", actor, input.reason);
-  return { ...productDTO(saved), deleted: true };
+  return { ...productDTO(saved), deleted: true, writtenOff };
 }
 async function restoreProduct(id, input, actor, tx) {
   const p = await getProduct(id, tx, { includeDeleted: true });

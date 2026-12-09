@@ -569,6 +569,23 @@ input[type="datetime-local"] {
 .fine-print {
   color: var(--muted);
 }
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #405046;
+  cursor: pointer;
+}
+.check-row input {
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--brand);
+}
 
 /* Badges, chips, segmented */
 .badge {
@@ -1867,13 +1884,6 @@ input[type="datetime-local"] {
 .line-row > span:last-child {
   text-align: right;
   white-space: nowrap;
-}
-.line-row > span.week-tags {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 5px;
-  white-space: normal;
 }
 .order-actions {
   display: flex;

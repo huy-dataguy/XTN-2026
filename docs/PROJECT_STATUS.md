@@ -120,8 +120,10 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 ### Xóa và khôi phục sản phẩm (đã deploy 2026-12-09)
 
 - Trang Kho & sản phẩm có nút **Xóa sản phẩm** trong hộp thoại Quản lý, kèm lý do
-  và kiểm tra phiên bản. Chỉ xóa được sản phẩm không còn tồn/đang giữ và chưa có
-  đợt nhận hàng; trường hợp khác dùng “Ngừng cấp”. Sản phẩm bị xóa nằm trong tab
+  và kiểm tra phiên bản. Sản phẩm còn tồn nhưng chưa từng có đợt nhận hàng có thể
+  chọn **xuất hủy toàn bộ tồn còn lại rồi xóa**; hệ thống ghi bút toán kho, chi
+  phí hủy và vẫn cho khôi phục. Sản phẩm đang giữ cho đơn hoặc đã có đợt nhận hàng
+  phải xử lý đơn/giữ lại bằng “Ngừng cấp”. Sản phẩm bị xóa nằm trong tab
   “Đã xóa”, có thể **Khôi phục** về trạng thái trước khi xóa.
 - Mỗi thay đổi sản phẩm (tạo, sửa, điều chỉnh tồn, ghi hư/tặng, xóa, khôi phục)
   tạo một dòng bất biến trong `product_revisions` với revision, người thực hiện,

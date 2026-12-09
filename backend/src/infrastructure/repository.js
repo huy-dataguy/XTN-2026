@@ -39,6 +39,7 @@ function productRow(r) {
     deletedAt: r.deleted_at,
     deletedBy: r.deleted_by,
     deleteReason: r.delete_reason,
+    receiptCount: r.receipt_count == null ? null : Number(r.receipt_count),
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -431,13 +432,19 @@ async function listProducts(
   executor,
   { limit, offset, includeDeleted = false } = {},
 ) {
-  const where = includeDeleted ? "" : "WHERE deleted_at IS NULL";
+  const where = includeDeleted ? "" : "WHERE p.deleted_at IS NULL";
   const rows = await many(
     executor,
     limit == null
-      ? `SELECT * FROM products ${where} ORDER BY id`
-      : `SELECT * FROM products ${where}
-          ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2`,
+      ? `SELECT p.*, (
+           SELECT count(*)::int FROM receipts r WHERE r.product_id = p.id
+         ) AS receipt_count
+         FROM products p ${where} ORDER BY p.id`
+      : `SELECT p.*, (
+           SELECT count(*)::int FROM receipts r WHERE r.product_id = p.id
+         ) AS receipt_count
+         FROM products p ${where}
+          ORDER BY p.created_at DESC, p.id DESC OFFSET $1 LIMIT $2`,
     limit == null ? [] : [offset, limit],
   );
   return rows.map(productRow);
@@ -445,8 +452,11 @@ async function listProducts(
 async function listDeletedProducts(executor, { limit, offset } = {}) {
   const rows = await many(
     executor,
-    `SELECT * FROM products WHERE deleted_at IS NOT NULL
-      ORDER BY deleted_at DESC, id DESC OFFSET $1 LIMIT $2`,
+    `SELECT p.*, (
+       SELECT count(*)::int FROM receipts r WHERE r.product_id = p.id
+     ) AS receipt_count
+       FROM products p WHERE p.deleted_at IS NOT NULL
+      ORDER BY p.deleted_at DESC, p.id DESC OFFSET $1 LIMIT $2`,
     [offset, limit],
   );
   return rows.map(productRow);

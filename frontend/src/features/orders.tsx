@@ -36,6 +36,8 @@ import {
 
 const fetchProducts = () => api<Page<Product>>("/products?limit=200");
 
+type OrdersView = "orders" | "summary" | "missing" | "kpi" | "unreceived";
+
 export default function Orders({ user }: { user: User }) {
   const [offset, setOffset] = useOffset();
   const [creating, setCreating] = useState(false);
@@ -43,7 +45,7 @@ export default function Orders({ user }: { user: User }) {
   const [receiving, setReceiving] = useState<Order | null>(null);
   const [undoing, setUndoing] = useState<Order | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
-  const [view, setView] = useState<"orders" | "statistics">("orders");
+  const [view, setView] = useState<OrdersView>("orders");
   const query = useQuery({
     queryKey: ["orders", offset],
     queryFn: () => api<Page<Order>>(`/orders?offset=${offset}`),
@@ -67,11 +69,11 @@ export default function Orders({ user }: { user: User }) {
     <>
       <header className="page-head">
         <div>
-          <h1>{view === "statistics" ? "Thống kê đặt hàng" : "Đơn cấp hàng"}</h1>
+          <h1>{view === "orders" ? "Đơn cấp hàng" : "Thống kê đặt hàng"}</h1>
           <p>
-            {view === "statistics"
-              ? "Tổng hợp đơn đã duyệt nhưng chưa nhận đủ, theo tuần và sản phẩm."
-              : "Theo dõi yêu cầu và xác nhận hàng thực nhận."}
+            {view === "orders"
+              ? "Theo dõi yêu cầu và xác nhận hàng thực nhận."
+              : "Tổng hợp đơn đã duyệt nhưng chưa nhận đủ, theo tuần và sản phẩm."}
           </p>
         </div>
         {user.role === "DISTRIBUTOR" && (
@@ -92,13 +94,16 @@ export default function Orders({ user }: { user: User }) {
             onChange={setView}
             items={[
               { value: "orders", label: "Đơn hàng" },
-              { value: "statistics", label: "Thống kê đặt hàng" },
+              { value: "summary", label: "Tổng hợp đơn" },
+              { value: "missing", label: "Thành viên chưa đặt" },
+              { value: "kpi", label: "Chưa đạt KPI" },
+              { value: "unreceived", label: "Chưa nhận hàng" },
             ]}
           />
         </div>
       )}
 
-      {isAdmin && view === "statistics" && <OrderStatisticsPanel />}
+      {isAdmin && view !== "orders" && <OrderStatisticsPanel tab={view} />}
 
       {view === "orders" && (
         <>
@@ -576,13 +581,13 @@ function WeekPicker({
   );
 }
 
-function OrderStatisticsPanel() {
+function OrderStatisticsPanel({
+  tab,
+}: {
+  tab: Exclude<OrdersView, "orders">;
+}) {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
-  const [tab, setTab] = useState<
-    "summary" | "missing" | "kpi" | "unreceived"
-  >("summary");
-  const [mode, setMode] = useState<"week" | "name">("week");
   const [onlyBelow, setOnlyBelow] = useState(true);
   const [banFilter, setBanFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -650,38 +655,6 @@ function OrderStatisticsPanel() {
     (sum, week) => sum + week.notOrderedMembers.length,
     0,
   );
-  const missingByName = (() => {
-    const byMember = new Map<
-      string,
-      { memberId: string; memberName: string; group: string; weeks: string[] }
-    >();
-    for (const week of missingWeeks)
-      for (const member of week.notOrderedMembers) {
-        const entry = byMember.get(member.memberId);
-        if (entry) entry.weeks.push(week.periodId);
-        else
-          byMember.set(member.memberId, {
-            memberId: member.memberId,
-            memberName: member.memberName,
-            group: member.group,
-            weeks: [week.periodId],
-          });
-      }
-    return [...byMember.values()].sort(
-      (a, b) =>
-        a.memberName.localeCompare(b.memberName, "vi") ||
-        a.group.localeCompare(b.group, "vi"),
-    );
-  })();
-  const unreceivedByName = unreceivedWeeks
-    .flatMap((week) => week.unreceivedOrders)
-    .sort(
-      (a, b) =>
-        a.memberName.localeCompare(b.memberName, "vi") ||
-        a.periodId.localeCompare(b.periodId) ||
-        +new Date(a.createdAt) - +new Date(b.createdAt) ||
-        a.orderId.localeCompare(b.orderId),
-    );
   const unreceivedOrdersTotal = unreceivedWeeks.reduce(
     (sum, week) => sum + week.unreceivedOrders.length,
     0,
@@ -691,11 +664,6 @@ function OrderStatisticsPanel() {
       sum + new Set(week.unreceivedOrders.map((order) => order.memberId)).size,
     0,
   );
-  const unreceivedUniqueMembers = new Set(
-    unreceivedWeeks.flatMap((week) =>
-      week.unreceivedOrders.map((order) => order.memberId),
-    ),
-  ).size;
   const unreceivedQuantityTotal = unreceivedWeeks.reduce(
     (sum, week) =>
       sum +
@@ -758,19 +726,6 @@ function OrderStatisticsPanel() {
           : "Khách chưa nhận hàng";
   return (
     <>
-      <div className="toolbar">
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          items={[
-            { value: "summary", label: "Tổng hợp đơn" },
-            { value: "missing", label: "Thành viên chưa đặt" },
-            { value: "kpi", label: "Chưa đạt KPI" },
-            { value: "unreceived", label: "Chưa nhận hàng" },
-          ]}
-        />
-      </div>
-
       <section className="panel">
         <div className="section-head">
           <div>
@@ -786,7 +741,7 @@ function OrderStatisticsPanel() {
         </div>
         {tab !== "summary" && (
           <div className="toolbar stats-filters">
-            {tab === "kpi" ? (
+            {tab === "kpi" && (
               <label className="kpi-check-toggle">
                 <input
                   type="checkbox"
@@ -795,15 +750,6 @@ function OrderStatisticsPanel() {
                 />
                 Chỉ hiện chưa đạt
               </label>
-            ) : (
-              <Segmented
-                value={mode}
-                onChange={setMode}
-                items={[
-                  { value: "week", label: "Theo tuần" },
-                  { value: "name", label: "Theo tên" },
-                ]}
-              />
             )}
             <div className="toolbar-filters">
               <select
@@ -1070,7 +1016,6 @@ function OrderStatisticsPanel() {
         ))}
 
       {tab === "missing" &&
-        mode === "week" &&
         data?.weeks.map((week) => {
           const missing = missingFor(week);
           return (
@@ -1120,55 +1065,6 @@ function OrderStatisticsPanel() {
             </section>
           );
         })}
-
-      {tab === "missing" && mode === "name" && (
-        <section className="panel">
-          <div className="section-head">
-            <div>
-              <h2>Thành viên chưa đặt theo tên</h2>
-              <small>
-                Gộp các tuần trong khoảng đã chọn; cùng một thành viên được xếp
-                cạnh nhau.
-              </small>
-            </div>
-            <div className="metric-chips">
-              <span>
-                <strong>{missingByName.length}</strong> thành viên
-              </span>
-              <span>
-                <strong>{missingTotal}</strong> lượt chưa đặt
-              </span>
-            </div>
-          </div>
-          {missingByName.length ? (
-            <div className="line-list">
-              {missingByName.map((member) => (
-                <div className="line-row" key={member.memberId}>
-                  <span>
-                    <strong>{member.memberName}</strong>
-                    <small>{member.group || "Chưa xếp ban"}</small>
-                  </span>
-                  <span className="week-tags">
-                    {member.weeks.map((periodId) => (
-                      <Badge key={periodId} tone="amber">
-                        Tuần {periodId}
-                      </Badge>
-                    ))}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">
-              {isFiltered
-                ? "Không có thành viên phù hợp với bộ lọc."
-                : data?.weeks.some((week) => week.eligibleMembers)
-                  ? "Tất cả thành viên đã đặt hàng trong khoảng tuần đã chọn."
-                  : "Chưa có thành viên hoạt động trong khoảng tuần đã chọn."}
-            </p>
-          )}
-        </section>
-      )}
 
       {tab === "kpi" &&
         kpiWeeks.map((week) => (
@@ -1259,7 +1155,6 @@ function OrderStatisticsPanel() {
         ))}
 
       {tab === "unreceived" &&
-        mode === "week" &&
         data?.weeks.map((week) => {
           const unreceived = unreceivedFor(week);
           const weekMembers = new Set(
@@ -1355,95 +1250,6 @@ function OrderStatisticsPanel() {
             </section>
           );
         })}
-
-      {tab === "unreceived" && mode === "name" && (
-        <section className="panel">
-          <div className="section-head">
-            <div>
-              <h2>Khách chưa nhận hàng theo tên</h2>
-              <small>
-                Gộp các tuần trong khoảng đã chọn; cùng một khách được xếp cạnh
-                nhau. Bấm vào đơn để xem sản phẩm còn lại.
-              </small>
-            </div>
-            <div className="metric-chips">
-              <span>
-                <strong>{unreceivedOrdersTotal}</strong> đơn
-              </span>
-              <span>
-                <strong>{unreceivedUniqueMembers}</strong> khách
-              </span>
-              <span>
-                <strong>{unreceivedQuantityTotal}</strong> sản phẩm còn lại
-              </span>
-            </div>
-          </div>
-          {unreceivedByName.length ? (
-            <div className="stock-list">
-              {unreceivedByName.map((order) => (
-                <details className="stats-product" key={order.orderId}>
-                  <summary>
-                    <span className="stock-name">
-                      <strong>{order.memberName}</strong>
-                      <small>
-                        {order.group || "Chưa xếp ban"} · Tuần {order.periodId}{" "}
-                        · {date(order.createdAt)}
-                      </small>
-                    </span>
-                    <span className="stock-metrics">
-                      <span>
-                        <b>{order.orderedQuantity}</b>
-                        <small>Đã đặt</small>
-                      </span>
-                      <span>
-                        <b>{order.receivedQuantity}</b>
-                        <small>Đã nhận</small>
-                      </span>
-                      <span>
-                        <b>{order.remainingQuantity}</b>
-                        <small>Còn lại</small>
-                      </span>
-                      <span>
-                        <Badge
-                          tone={
-                            order.status === "PARTIALLY_RECEIVED"
-                              ? "amber"
-                              : "blue"
-                          }
-                        >
-                          {orderStatus[order.status]?.label || order.status}
-                        </Badge>
-                      </span>
-                    </span>
-                  </summary>
-                  <div className="line-list">
-                    {order.lines.map((line) => (
-                      <div className="line-row" key={line.productId}>
-                        <span>
-                          <strong>{line.productName}</strong>
-                          <small>
-                            Đã nhận {line.receivedQuantity}/{line.quantity}
-                          </small>
-                        </span>
-                        <span>
-                          {line.remainingQuantity}
-                          <small>còn lại</small>
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">
-              {isFiltered
-                ? "Không có đơn phù hợp với bộ lọc."
-                : "Tất cả đơn đã duyệt trong khoảng tuần đã chọn đã nhận đủ."}
-            </p>
-          )}
-        </section>
-      )}
     </>
   );
 }

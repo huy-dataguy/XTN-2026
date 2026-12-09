@@ -309,6 +309,7 @@ CREATE INDEX IF NOT EXISTS orders_intended_status_idx ON xtn.orders (intended_pe
 CREATE INDEX IF NOT EXISTS orders_created_idx ON xtn.orders (created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS receipts_member_effective_idx ON xtn.receipts (member_id, effective_at);
 CREATE INDEX IF NOT EXISTS receipts_order_idx ON xtn.receipts (order_id);
+CREATE INDEX IF NOT EXISTS receipts_product_idx ON xtn.receipts (product_id);
 CREATE INDEX IF NOT EXISTS receipt_voids_order_idx ON xtn.receipt_voids (order_id);
 CREATE INDEX IF NOT EXISTS reports_member_period_idx ON xtn.reports (member_id, period_id);
 CREATE INDEX IF NOT EXISTS reports_status_idx ON xtn.reports (period_id, status);

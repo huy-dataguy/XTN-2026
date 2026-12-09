@@ -24,6 +24,7 @@ export interface Product {
   deletedAt: string | null;
   deletedBy: string | null;
   deleteReason: string | null;
+  receiptCount: number | null;
 }
 export interface ProductSnapshot {
   name: string;

@@ -44,11 +44,16 @@ costs, orders, customers or cash records.
 Product: name/price/unitCost nullable/onHand/damagedOnHand/reserved/active/inventoryVersion/revision.
 Products are soft-deleted (deletedAt/deletedBy/deleteReason) so the row and its
 history remain available for restore; deleted products are excluded from warehouse
-lists and new orders. Deletion requires the expected revision, zero on-hand/reserved
-stock and no receipt history; otherwise admin must use Ngừng cấp. Every create,
-update, stock adjustment, activity, delete and restore appends an immutable
-product_revisions snapshot with actor, reason, revision and action. Restore clears
-the tombstone, increments the revision and records the restore event.
+lists and new orders. Deletion requires the expected revision and no receipt history,
+and cannot run while stock is reserved for an open order. Remaining warehouse stock
+may be written off in the same command (`writeOffStock`) through a WAREHOUSE_ACTIVITY
+movement at the current week: sellable units are marked damaged (damage cost) and
+all damaged units leave the warehouse without a second gift expense. This write-off
+is only allowed for products that never had a receipt; otherwise admin must use
+Ngừng cấp. Every create, update, stock adjustment, activity, delete and restore
+appends an immutable product_revisions snapshot with actor, reason, revision and
+action. Restore clears the tombstone, increments the revision and records the
+restore event.
 Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version.
 Orders are not editable after placement except the existing pending amendment and
 receiving workflow. Renaming a product updates productName snapshots on open orders

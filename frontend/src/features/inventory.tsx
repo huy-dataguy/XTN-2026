@@ -725,7 +725,7 @@ function ManageDialog({
           <button
             type="button"
             className="btn ghost danger-text"
-            disabled={write.isPending || hasStock}
+            disabled={write.isPending}
             onClick={onDelete}
           >
             Xóa sản phẩm
@@ -733,8 +733,8 @@ function ManageDialog({
         </div>
         {hasStock && (
           <p className="fine-print">
-            Sản phẩm còn tồn kho hoặc đang giữ nên chưa thể xóa. Chuyển tồn về
-            0 trước, hoặc dùng “Ngừng cấp” nếu chỉ muốn ngừng bán.
+            Sản phẩm còn tồn kho. Hộp thoại xóa sẽ cho phép xuất hủy toàn bộ
+            tồn còn lại trước khi xóa (nếu sản phẩm chưa có đợt nhận hàng).
           </p>
         )}
       </section>
@@ -752,6 +752,14 @@ function DeleteProductDialog({
 }) {
   const write = useWrite();
   const [reason, setReason] = useState("");
+  const [writeOff, setWriteOff] = useState(false);
+  const onHand = product.onHand ?? 0;
+  const damaged = product.damagedOnHand ?? 0;
+  const sellable = Math.max(onHand - damaged, 0);
+  const reserved = product.reserved ?? 0;
+  const receiptCount = product.receiptCount ?? 0;
+  const hasStock = onHand !== 0;
+  const blocked = receiptCount > 0 || reserved > 0;
   return (
     <Dialog
       open
@@ -766,7 +774,12 @@ function DeleteProductDialog({
             type="submit"
             form="delete-product-form"
             className="btn danger"
-            disabled={write.isPending || !reason.trim()}
+            disabled={
+              write.isPending ||
+              !reason.trim() ||
+              blocked ||
+              (hasStock && !writeOff)
+            }
           >
             Xóa sản phẩm
           </button>
@@ -781,7 +794,11 @@ function DeleteProductDialog({
             {
               path: `/products/${product.id}`,
               method: "DELETE",
-              body: { reason: reason.trim(), version: product.version },
+              body: {
+                reason: reason.trim(),
+                version: product.version,
+                writeOffStock: writeOff,
+              },
             },
             { onSuccess: onClose },
           );
@@ -790,9 +807,45 @@ function DeleteProductDialog({
         <p className="dialog-text">
           Sản phẩm sẽ bị ẩn khỏi kho và không thể dùng cho yêu cầu mới. Lịch
           sử, lô hàng và các bút toán cũ vẫn được giữ; quản trị có thể khôi
-          phục sản phẩm trong tab “Đã xóa”. Chỉ xóa được sản phẩm không còn
-          tồn/đang giữ và chưa có đợt nhận hàng.
+          phục sản phẩm trong tab “Đã xóa”.
         </p>
+        {receiptCount > 0 ? (
+          <p className="fine-print danger-text">
+            Sản phẩm đã có {receiptCount} đợt nhận hàng nên không thể xóa. Hãy
+            dùng “Ngừng cấp” để giữ lịch sử.
+          </p>
+        ) : reserved > 0 ? (
+          <p className="fine-print danger-text">
+            Sản phẩm đang giữ {reserved} cho đơn chưa xử lý. Hủy hoặc nhận đủ
+            đơn trước khi xóa.
+          </p>
+        ) : hasStock ? (
+          <>
+            <p className="fine-print">
+              Tồn hiện tại: <strong>{sellable}</strong> tốt,{" "}
+              <strong>{damaged}</strong> hư. Để xóa, cần xuất hủy toàn bộ tồn
+              còn lại.
+            </p>
+            <label className="check-row">
+              <input
+                type="checkbox"
+                checked={writeOff}
+                onChange={(event) => setWriteOff(event.target.checked)}
+              />
+              <span>
+                Xuất hủy {sellable} hàng tốt và {damaged} hàng hư rồi xóa
+              </span>
+            </label>
+            <p className="fine-print">
+              Hệ thống ghi bút toán xuất hủy vào tuần hiện tại. Hàng tốt bị
+              tính chi phí hủy; hàng hư đã ghi nhận chi phí trước đó.
+            </p>
+          </>
+        ) : (
+          <p className="fine-print">
+            Sản phẩm không còn tồn kho, có thể xóa an toàn.
+          </p>
+        )}
         <Field label="Lý do xóa">
           <textarea
             autoFocus

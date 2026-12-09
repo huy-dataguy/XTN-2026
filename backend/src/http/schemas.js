@@ -47,7 +47,13 @@ const productUpdate = z
     active: z.boolean().optional(),
   })
   .strict();
-const productDelete = z.object({ reason: text, version }).strict();
+const productDelete = z
+  .object({
+    reason: text,
+    version,
+    writeOffStock: z.boolean().default(false),
+  })
+  .strict();
 const productRestore = z
   .object({ reason: text.optional(), version })
   .strict();

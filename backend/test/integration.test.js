@@ -299,6 +299,67 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(blocked.data.code, "PRODUCT_HAS_STOCK");
   });
 
+  await t.test("deleting a product can write off remaining stock", async () => {
+    const stocked = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm xuất hủy khi xóa",
+        price: 1000,
+        unitCost: 500,
+        openingStock: 3,
+      },
+      admin,
+    );
+    const withoutWriteOff = await request(
+      `/products/${stocked.id}`,
+      "DELETE",
+      { reason: "Chưa chọn xuất hủy", version: stocked.version },
+      admin,
+    );
+    assert.equal(withoutWriteOff.status, 409);
+    assert.equal(withoutWriteOff.data.code, "PRODUCT_HAS_STOCK");
+    const deleted = await ok(
+      `/products/${stocked.id}`,
+      "DELETE",
+      {
+        reason: "Tạo nhầm, xuất hủy tồn",
+        version: stocked.version,
+        writeOffStock: true,
+      },
+      admin,
+    );
+    assert.equal(deleted.deleted, true);
+    assert.deepEqual(deleted.writtenOff, { sellable: 3, damaged: 0 });
+    assert.equal(deleted.onHand, 0);
+    assert.equal(deleted.damagedOnHand, 0);
+    const history = await ok(
+      `/products/${stocked.id}/history`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.deepEqual(
+      history.items.map((item) => item.action),
+      ["DELETE", "ACTIVITY", "CREATE"],
+    );
+    const restored = await ok(
+      `/products/${stocked.id}/restore`,
+      "POST",
+      { reason: "Khôi phục sau xuất hủy", version: deleted.version },
+      admin,
+    );
+    assert.equal(restored.onHand, 0);
+    assert.equal(restored.damagedOnHand, 0);
+    const cleaned = await ok(
+      `/products/${stocked.id}`,
+      "DELETE",
+      { reason: "Dọn sản phẩm thử", version: restored.version },
+      admin,
+    );
+    assert.equal(cleaned.deleted, true);
+  });
+
   await t.test("concurrent orders cannot oversell capacity", async () => {
     const limited = await ok(
       "/products",

@@ -25,10 +25,13 @@ no second expense; GIFT_GOOD: sellable→outside, own cost. Sales are sold units
 at lot snapshot price. Cost missing => profit=null. Refund/returns/commission and
 shipping are not invented: dashboard labels contribution before such expenses.
 Product deletion is a tombstone with required expected revision and reason; it is
-rejected while warehouse stock/reservation is nonzero or the product has receipt
-history, and those cases keep using Ngừng cấp. Deleted products leave warehouse and
-order-picker lists but retain immutable product_revisions snapshots so admin can
-audit versions and restore them from the Đã xóa tab.
+rejected while stock is reserved for an open order or the product has receipt
+history, and those cases keep using Ngừng cấp. When no receipt history exists,
+remaining stock can be written off in the same command: sellable units become
+damaged (damage cost), damaged units leave without a second expense, and the
+product is then tombstoned. Deleted products leave warehouse and order-picker
+lists but retain immutable product_revisions snapshots so admin can audit versions
+and restore them from the Đã xóa tab.
 
 Mistaken receipts may be corrected with a reason and expected order version:
 receipt lots stay immutable, reversal movements post at the original effective
