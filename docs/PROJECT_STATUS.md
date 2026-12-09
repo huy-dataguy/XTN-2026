@@ -84,7 +84,7 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
 
-### Thi đua gây quỹ (bổ sung trong source, chưa deploy)
+### Thi đua gây quỹ (đã deploy 2026-12-09)
 
 - `GET /api/v1/analytics/fundraising?from=YYYY-MM-DD&to=YYYY-MM-DD` cho mọi tài
   khoản đã đăng nhập: tổng hợp toàn giai đoạn, từng tuần và bảng xếp hạng ban
@@ -96,10 +96,11 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   tuần hoặc toàn giai đoạn, chọn giai đoạn KPI, lọc theo ban, tìm cá nhân, làm
   nổi ban và vị trí của mình. Không trả tồn kho, giá vốn lô, đơn hay dữ liệu
   khách hàng.
-- Đã kiểm chứng unit test tổng hợp/xếp hạng, build/lint frontend và test tích
-  hợp trên PostgreSQL tạm (15 nhóm, gồm bảng thi đua). Chưa deploy API/web lần
-  này; trước khi deploy cần chạy lại test trên database `xtn_test*` của môi
-  trường đích.
+- Đã kiểm chứng unit test tổng hợp/xếp hạng, build/lint frontend, test tích hợp
+  trên PostgreSQL tạm (16 nhóm, gồm bảng thi đua và thống kê chưa nhận hàng) và
+  Chromium với dữ liệu mock ở desktop/mobile. API/web đã deploy production; đã
+  kiểm chứng login, thống kê đơn, tab "Chưa nhận hàng" và bảng thi đua trên dữ
+  liệu thật.
 
 ## Giới hạn và việc tiếp theo
 
