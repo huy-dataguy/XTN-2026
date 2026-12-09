@@ -571,6 +571,14 @@ async function countReceiptsByProduct(executor, productId) {
   );
   return row.count;
 }
+async function countReceiptsByOrder(executor, orderId) {
+  const row = await one(
+    executor,
+    "SELECT count(*)::int AS count FROM receipts WHERE order_id = $1",
+    [orderId],
+  );
+  return row.count;
+}
 
 async function createOrder(executor, data) {
   const row = await one(
@@ -613,6 +621,11 @@ async function saveOrder(executor, order) {
     ],
   );
   return orderRow(row);
+}
+async function deleteOrderHard(executor, id) {
+  return orderRow(
+    await one(executor, "DELETE FROM orders WHERE id = $1 RETURNING *", [id]),
+  );
 }
 async function listOrders(executor, { memberId, limit, offset }) {
   const rows = await many(
@@ -1520,10 +1533,12 @@ module.exports = {
   createProductRevision,
   listProductRevisions,
   countReceiptsByProduct,
+  countReceiptsByOrder,
   createOrder,
   getOrder,
   getOrderForUpdate,
   saveOrder,
+  deleteOrderHard,
   listOrders,
   countLegacyOrders,
   approvedOrderStats,

@@ -58,7 +58,10 @@ Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/ve
 Orders are not editable after placement except the existing pending amendment and
 receiving workflow. Renaming a product updates productName snapshots on open orders
 (PENDING/APPROVED/PARTIALLY_RECEIVED) and bumps their version; it never changes
-quantity, price, allocation or status.
+quantity, price, allocation or status. Admin may hard-delete a CANCELLED or REJECTED
+order with a required reason when it has no receipt rows; the command audit stores
+the reason and full order snapshot. Orders with any receipt history are never
+deleted so warehouse and receipt ledgers stay traceable.
 Approved-order statistics count remaining quantity only for APPROVED and
 PARTIALLY_RECEIVED orders, grouped by intendedPeriodId and product; received
 quantity is subtracted and fully received orders do not contribute. The same

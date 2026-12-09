@@ -67,7 +67,10 @@ distributors or team members: they cannot place orders, their group is always
 empty, and create/update must not let an admin join a team group. Admins correct
 product names in the inventory screen; open order snapshots follow the new name
 without changing allocation, price or status. There is no post-placement
-customer-order edit surface.
+customer-order edit surface. Admin may delete CANCELLED/REJECTED orders only, with a
+required reason; deletion is rejected if the order has any receipt rows, and the
+command audit keeps the reason plus full order snapshot. Deleting an order does not
+bypass the product deletion guard: products with receipts still remain Ngừng cấp.
 Weekly approved-order statistics are a read-only projection over orders, excluding
 fully received/cancelled/rejected orders and exposing per-week unreceived orders
 plus active members who have not ordered. A separate kpiChecks projection sums all

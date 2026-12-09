@@ -73,6 +73,10 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   tâm, khôi phục reservation, giảm số đã nhận và tính lại trạng thái đơn. Chặn
   hoàn tác nếu đợt hàng đang được dùng trong báo cáo `PENDING`/`APPROVED` hoặc kỳ
   sau đã khóa; lô đã hoàn tác không còn xuất hiện để lập báo cáo.
+- Đơn đã hủy hoặc bị từ chối: trang Đơn cấp hàng hiện nút **Xóa** chỉ với hai
+  trạng thái này. `DELETE /api/v1/orders/:id` bắt buộc lý do, chỉ quản trị được
+  dùng, chặn nếu đơn đã có đợt nhận hàng; audit lưu lý do và snapshot đơn để đối
+  soát.
 - Quản trị sửa tên sản phẩm trong trang Kho & sản phẩm; tên mới tự cập nhật
   trên các đơn chưa nhận đủ để khách thấy đúng tên. Không có chức năng sửa đơn
   của khách sau khi đặt.

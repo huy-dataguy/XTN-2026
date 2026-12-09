@@ -45,6 +45,7 @@ export default function Orders({ user }: { user: User }) {
   const [receiving, setReceiving] = useState<Order | null>(null);
   const [undoing, setUndoing] = useState<Order | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
+  const [deleting, setDeleting] = useState<Order | null>(null);
   const [view, setView] = useState<OrdersView>("orders");
   const query = useQuery({
     queryKey: ["orders", offset],
@@ -189,6 +190,7 @@ export default function Orders({ user }: { user: User }) {
             onReceive={() => setReceiving(order)}
             onUndoReceipts={() => setUndoing(order)}
             onCancel={() => setCanceling(order)}
+            onDelete={() => setDeleting(order)}
           />
         ))}
       </div>
@@ -246,6 +248,12 @@ export default function Orders({ user }: { user: User }) {
           );
         }}
       />
+      {deleting && (
+        <DeleteOrderDialog
+          order={deleting}
+          onClose={() => setDeleting(null)}
+        />
+      )}
       <MutationStatus pending={write.isPending} error={write.error} />
         </>
       )}
@@ -260,6 +268,7 @@ function OrderCard({
   onReceive,
   onUndoReceipts,
   onCancel,
+  onDelete,
 }: {
   order: Order;
   isAdmin: boolean;
@@ -267,6 +276,7 @@ function OrderCard({
   onReceive: () => void;
   onUndoReceipts: () => void;
   onCancel: () => void;
+  onDelete: () => void;
 }) {
   const write = useWrite();
   const status = orderStatus[order.status] || {
@@ -374,9 +384,90 @@ function OrderCard({
             Hủy phần chưa nhận
           </button>
         )}
+        {isAdmin && ["CANCELLED", "REJECTED"].includes(order.status) && (
+          <button
+            type="button"
+            className="btn sm ghost danger-text"
+            onClick={onDelete}
+          >
+            Xóa
+          </button>
+        )}
         <MutationStatus pending={write.isPending} error={write.error} />
       </div>
     </article>
+  );
+}
+
+function DeleteOrderDialog({
+  order,
+  onClose,
+}: {
+  order: Order;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [reason, setReason] = useState("");
+  const status = orderStatus[order.status]?.label || order.status;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Xóa đơn · ${order.memberName || "Khách"}`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="delete-order-form"
+            className="btn danger"
+            disabled={write.isPending || !reason.trim()}
+          >
+            Xóa đơn
+          </button>
+        </>
+      }
+    >
+      <form
+        id="delete-order-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/orders/${order.id}`,
+              method: "DELETE",
+              body: { reason: reason.trim() },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <p className="dialog-text">
+          Đơn <strong>{status.toLowerCase()}</strong> của{" "}
+          <strong>{order.memberName || "khách"}</strong> sẽ bị xóa vĩnh viễn
+          khỏi danh sách. Lý do và snapshot đơn được lưu trong lịch sử thao
+          tác để đối soát.
+        </p>
+        <p className="fine-print">
+          Tuần {order.intendedPeriodId} · {order.items.length} sản phẩm ·{" "}
+          {money(order.totalAmount)}. Chỉ xóa được đơn đã hủy hoặc bị từ chối và
+          chưa có đợt nhận hàng.
+        </p>
+        <Field label="Lý do xóa">
+          <textarea
+            autoFocus
+            required
+            maxLength={200}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: đơn tạo nhầm, khách xác nhận hủy"
+          />
+        </Field>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
   );
 }
 

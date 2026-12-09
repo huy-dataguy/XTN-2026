@@ -58,6 +58,7 @@ const productRestore = z
   .object({ reason: text.optional(), version })
   .strict();
 const order = z.object({ items, intendedPeriodId: week }).strict();
+const orderDelete = z.object({ reason: text }).strict();
 const orderUpdate = z.object({ items, version }).strict();
 const receipt = z.object({ items, version, effectiveAt: timestamp }).strict();
 const receiptCorrection = z
@@ -166,6 +167,7 @@ module.exports = {
   productRestore,
   order,
   orderUpdate,
+  orderDelete,
   receipt,
   receiptCorrection,
   status,

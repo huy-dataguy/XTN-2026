@@ -1014,6 +1014,80 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
   });
 
+  await t.test("cancelled orders can be deleted by admin with a reason", async () => {
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        intendedPeriodId: W2,
+      },
+      member,
+    );
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const blocked = await request(
+      `/orders/${order.id}`,
+      "DELETE",
+      { reason: "Thử xóa đơn đã duyệt" },
+      admin,
+    );
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "ORDER_NOT_DELETABLE");
+    const cancelled = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: approved.version },
+      member,
+    );
+    assert.equal(cancelled.status, "CANCELLED");
+    assert.equal(
+      (
+        await request(
+          `/orders/${order.id}`,
+          "DELETE",
+          { reason: "Thành viên không được xóa đơn" },
+          member,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/${order.id}`,
+          "DELETE",
+          {},
+          admin,
+        )
+      ).status,
+      400,
+    );
+    const deleted = await ok(
+      `/orders/${order.id}`,
+      "DELETE",
+      { reason: "Đơn tạo nhầm" },
+      admin,
+    );
+    assert.equal(deleted.deleted, true);
+    assert.equal(deleted.order.id, order.id);
+    assert.equal(deleted.order.status, "CANCELLED");
+    const listed = await ok("/orders?limit=200", "GET", undefined, admin);
+    assert.equal(listed.items.some((item) => item.id === order.id), false);
+    const audit = await ok("/audit?limit=100", "GET", undefined, admin);
+    const event = audit.items.find(
+      (item) =>
+        item.action === `order.delete:${order.id}` &&
+        item.reason === "Đơn tạo nhầm",
+    );
+    assert.ok(event);
+    assert.equal(event.sourceId, order.id);
+  });
+
   await t.test("account deletion blocks login and keeps referenced history", async () => {
     const empty = await ok(
       "/users",

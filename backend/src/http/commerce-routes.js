@@ -141,6 +141,13 @@ function commerceRoutes() {
       commerce.amendOrder(req.params.id, input, req.actor, tx),
     ),
   );
+  router.delete(
+    "/orders/:id",
+    admin,
+    mutate("order.delete", s.orderDelete, (req, input, tx) =>
+      commerce.deleteOrder(req.params.id, input, req.actor, tx),
+    ),
+  );
   router.put(
     "/orders/:id/status",
     mutate("order.status", s.status, (req, input, tx) =>

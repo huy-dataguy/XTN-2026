@@ -301,6 +301,31 @@ async function correctReceipts(id, input, actor, tx) {
   return { id: saved.id, order: entity(saved), voids };
 }
 
+async function deleteOrder(id, input, actor, tx) {
+  const order = await repo.getOrderForUpdate(tx, id);
+  if (!order?.memberId)
+    fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
+  if (!["CANCELLED", "REJECTED"].includes(order.status))
+    fail(
+      409,
+      "ORDER_NOT_DELETABLE",
+      "Chỉ xóa được đơn đã hủy hoặc bị từ chối",
+    );
+  if (await repo.countReceiptsByOrder(tx, id))
+    fail(
+      409,
+      "ORDER_HAS_RECEIPTS",
+      "Đơn đã có đợt nhận hàng; không thể xóa để giữ lịch sử kho",
+    );
+  await repo.deleteOrderHard(tx, id);
+  return {
+    id: order.id,
+    deleted: true,
+    reason: input.reason,
+    order: entity(order),
+  };
+}
+
 module.exports = {
   scoped,
   createOrder,
@@ -308,4 +333,5 @@ module.exports = {
   orderStatus,
   receiveOrder,
   correctReceipts,
+  deleteOrder,
 };

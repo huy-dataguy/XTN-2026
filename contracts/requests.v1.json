@@ -220,6 +220,21 @@
       ],
       "additionalProperties": false
     },
+    "orderDelete": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "additionalProperties": false
+    },
     "receipt": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
