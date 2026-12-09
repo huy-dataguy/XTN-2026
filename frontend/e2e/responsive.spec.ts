@@ -34,6 +34,7 @@ test("admin and member pages reflow from small phones to desktop", async ({
             "/members",
             "/finance",
             "/tasks",
+            "/settings",
           ]
         : ["/", "/orders", "/reports", "/inventory"];
     for (const width of [320, 375, 390, 768, 1024, 1440, 1920]) {

@@ -1,24 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
-import type {
-  KpiOverview,
-  KpiPhase,
-  Order,
-  Page,
-  Weekly,
-  User,
-} from "../shared/types";
+import type { Order, Page, Weekly, User } from "../shared/types";
 import {
   Badge,
-  Dialog,
   ErrorNotice,
-  Field,
   Icon,
   MutationStatus,
   PageControls,
-  ReasonDialog,
   StatCard,
   addDays,
   money,
@@ -26,190 +16,7 @@ import {
   useWrite,
   weekRange,
 } from "../shared/ui";
-
-function KpiPanel({ from, to }: { from: string; to: string }) {
-  const write = useWrite();
-  const query = useQuery({
-    queryKey: ["kpi", from, to],
-    queryFn: () => api<KpiOverview>(`/kpi?from=${from}&to=${to}`),
-  });
-  const [editing, setEditing] = useState<KpiPhase | "new" | null>(null);
-  const [form, setForm] = useState({
-    start: from,
-    end: to,
-    amount: "",
-    reason: "",
-  });
-
-  const openCreate = () => {
-    setForm({ start: from, end: to, amount: "", reason: "" });
-    setEditing("new");
-  };
-  const openEdit = (phase: KpiPhase) => {
-    setForm({
-      start: phase.startPeriod,
-      end: phase.endPeriod,
-      amount: String(phase.weeklyTarget),
-      reason: "",
-    });
-    setEditing(phase);
-  };
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    if (!editing) return;
-    const body = {
-      startPeriod: monday(new Date(form.start)),
-      endPeriod: monday(new Date(form.end)),
-      weeklyTarget: Number(form.amount),
-      reason: form.reason,
-    };
-    write.mutate(
-      editing === "new"
-        ? { path: "/kpi/phases", body }
-        : {
-            path: `/kpi/phases/${editing.id}`,
-            method: "PATCH",
-            body: { ...body, version: editing.revision },
-          },
-      { onSuccess: () => setEditing(null) },
-    );
-  };
-
-  return (
-    <section className="panel kpi-panel">
-      <div className="section-head">
-        <h2>Cấu hình KPI doanh thu</h2>
-        <small>{weekRange(from, to)}</small>
-      </div>
-      {query.isPending && <p className="loading">Đang tải KPI…</p>}
-      {query.error && (
-        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-      )}
-      {query.data &&
-        (query.data.phases.length ? (
-          <div className="kpi-list">
-            {query.data.phases.map((phase) => (
-              <div className="kpi-row" key={phase.id}>
-                <div>
-                  <strong>{money(phase.weeklyTarget)} / tuần</strong>
-                  <small>
-                    {weekRange(phase.startPeriod, phase.endPeriod)} ·{" "}
-                    {phase.reason} · phiên bản {phase.revision}
-                  </small>
-                </div>
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => openEdit(phase)}
-                >
-                  Sửa
-                </button>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">Chưa cấu hình KPI cho giai đoạn này.</p>
-        ))}
-      {!!query.data?.weeks.length && (
-        <p className="fine-print">
-          Tuần đã chốt:{" "}
-          {query.data.weeks
-            .map((week) => `${week.periodId} ${money(week.weeklyTarget)}`)
-            .join(" · ")}
-        </p>
-      )}
-      <div className="actions">
-        <button type="button" className="btn primary" onClick={openCreate}>
-          <Icon name="plus" size={16} /> Thêm KPI giai đoạn
-        </button>
-      </div>
-      <MutationStatus pending={write.isPending} error={write.error} />
-      {editing && (
-        <Dialog
-          open
-          onClose={() => setEditing(null)}
-          title={
-            editing === "new"
-              ? "Cấu hình KPI doanh thu"
-              : "Cập nhật KPI doanh thu"
-          }
-          footer={
-            <>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setEditing(null)}
-              >
-                Hủy
-              </button>
-              <button
-                type="submit"
-                form="kpi-form"
-                className="btn primary"
-                disabled={write.isPending || !form.reason || !form.amount}
-              >
-                Lưu
-              </button>
-            </>
-          }
-        >
-          <form id="kpi-form" onSubmit={save}>
-            <div className="form-grid">
-              <Field label="Từ tuần">
-                <input
-                  type="date"
-                  required
-                  value={form.start}
-                  onChange={(event) =>
-                    setForm({ ...form, start: event.target.value })
-                  }
-                />
-              </Field>
-              <Field label="Đến tuần">
-                <input
-                  type="date"
-                  required
-                  value={form.end}
-                  onChange={(event) =>
-                    setForm({ ...form, end: event.target.value })
-                  }
-                />
-              </Field>
-              <Field label="KPI mỗi tuần (đ)">
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  required
-                  value={form.amount}
-                  onChange={(event) =>
-                    setForm({ ...form, amount: event.target.value })
-                  }
-                />
-              </Field>
-              <Field label="Lý do">
-                <input
-                  required
-                  value={form.reason}
-                  onChange={(event) =>
-                    setForm({ ...form, reason: event.target.value })
-                  }
-                />
-              </Field>
-            </div>
-            <p className="fine-print">
-              KPI áp dụng chung cho mọi thành viên trong khoảng tuần đã chọn.
-              Tuần đã chốt giữ nguyên KPI cũ; thay đổi chỉ áp dụng cho tuần chưa
-              chốt. Có thể đặt KPI riêng cho từng thành viên ở trang Thành viên.
-              Theo dõi thành viên chưa đạt KPI theo đơn ở trang Đơn hàng →
-              Thống kê đặt hàng.
-            </p>
-          </form>
-        </Dialog>
-      )}
-    </section>
-  );
-}
+import { FundraisingSpotlight } from "./fundraising-spotlight";
 
 export default function Dashboard({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
@@ -218,16 +25,12 @@ export default function Dashboard({ user }: { user: User }) {
   const offset = Number(params.get("offset") || 0);
   const isAdmin = user.role === "ADMIN";
   const [range, setRange] = useState(from !== to);
-  const [showAll, setShowAll] = useState(false);
-  const [periodAction, setPeriodAction] = useState<"close" | "reopen" | null>(
-    null,
-  );
 
   const query = useQuery({
     queryKey: ["weekly", from, to, offset],
     queryFn: () =>
       api<Weekly>(
-        `/analytics/weekly?from=${from}&to=${to}&limit=20&offset=${offset}`,
+        `/analytics/weekly?from=${from}&to=${to}&limit=50&offset=${offset}`,
       ),
   });
 
@@ -276,11 +79,6 @@ export default function Dashboard({ user }: { user: User }) {
 
   const data = query.data;
   const totals = data?.totals;
-  const memberTotals = [...(data?.memberTotals || [])].sort(
-    (a, b) => b.revenue - a.revenue,
-  );
-  const maxRevenue = Math.max(1, ...memberTotals.map((m) => m.revenue));
-  const visibleMembers = showAll ? memberTotals : memberTotals.slice(0, 5);
   const pendingReports =
     data?.rows.reduce((sum, row) => sum + row.pendingReports, 0) || 0;
   const pendingOrderCount =
@@ -477,83 +275,12 @@ export default function Dashboard({ user }: { user: User }) {
                 )}
               </section>
 
-              <section className="panel">
-                <div className="section-head">
-                  <h2>Hiệu quả theo thành viên</h2>
-                  <small>{data.pagination.total} thành viên</small>
-                </div>
-                <div className="member-list">
-                  {visibleMembers.map((row, index) => (
-                    <div className="member-row" key={row.memberId}>
-                      <span className="rank">{index + 1}</span>
-                      <div className="member-copy">
-                        <strong>{row.memberName}</strong>
-                        <small>
-                          {row.complete ? "Đã chốt" : "Chưa chốt"} ·{" "}
-                          {row.closing.sellable} tốt
-                        </small>
-                      </div>
-                      <span className="member-bar" aria-hidden="true">
-                        <i
-                          style={{
-                            width: `${Math.max(
-                              3,
-                              Math.round((row.revenue / maxRevenue) * 100),
-                            )}%`,
-                          }}
-                        />
-                      </span>
-                      <div className="member-money">
-                        <strong>{money(row.revenue)}</strong>
-                        <small>Lãi {money(row.contribution)}</small>
-                      </div>
-                      <Badge
-                        tone={
-                          row.achievement == null
-                            ? "gray"
-                            : row.achievement >= 100
-                              ? "green"
-                              : "amber"
-                        }
-                      >
-                        {row.achievement == null
-                          ? "Chưa đủ"
-                          : `${row.achievement.toFixed(0)}%`}
-                      </Badge>
-                    </div>
-                  ))}
-                  {!memberTotals.length && (
-                    <p className="muted">Chưa có thành viên trong kỳ.</p>
-                  )}
-                </div>
-                {memberTotals.length > 5 && (
-                  <button
-                    type="button"
-                    className="btn sm ghost show-all"
-                    onClick={() => setShowAll(!showAll)}
-                  >
-                    {showAll ? "Thu gọn" : `Xem tất cả ${memberTotals.length}`}
-                  </button>
-                )}
-                {showAll && (
-                  <PageControls
-                    offset={offset}
-                    hasMore={data.pagination.hasMore}
-                    onChange={(value) => {
-                      setParams((prev) => {
-                        prev.set("offset", String(value));
-                        return prev;
-                      });
-                    }}
-                    pageSize={20}
-                  />
-                )}
-              </section>
+              <FundraisingSpotlight user={user} from={from} to={to} />
 
               <details className="panel disclosure">
                 <summary>
                   <span>Chi tiết từng tuần</span>
-                  <small>{data.pagination.total} dòng</small>
+                  <small>{data.rows.length} dòng</small>
                   <Icon name="down" size={18} />
                 </summary>
                 <div className="table-wrap" tabIndex={0} role="region" aria-label="Chi tiết từng tuần">
@@ -611,56 +338,22 @@ export default function Dashboard({ user }: { user: User }) {
                   </table>
                   {!data.rows.length && <p>Chưa có dữ liệu trong kỳ.</p>}
                 </div>
+                {isAdmin && (data.pagination.hasMore || offset > 0) && (
+                  <div className="disclosure-controls">
+                    <PageControls
+                      offset={offset}
+                      hasMore={data.pagination.hasMore}
+                      onChange={(value) => {
+                        setParams((prev) => {
+                          prev.set("offset", String(value));
+                          return prev;
+                        });
+                      }}
+                      pageSize={50}
+                    />
+                  </div>
+                )}
               </details>
-
-              <section className="panel period-panel">
-                <div>
-                  <h2>Quản lý kỳ</h2>
-                  <p className="muted">
-                    Khóa tuần {from} khi mọi thành viên đã chốt và hết hạn gia hạn.
-                  </p>
-                </div>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn"
-                    disabled={write.isPending}
-                    onClick={() => setPeriodAction("close")}
-                  >
-                    Khóa kỳ
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    disabled={write.isPending}
-                    onClick={() => setPeriodAction("reopen")}
-                  >
-                    Mở lại kỳ
-                  </button>
-                </div>
-                <MutationStatus pending={write.isPending} error={write.error} />
-                <ReasonDialog
-                  key={periodAction || "closed"}
-                  open={periodAction !== null}
-                  title={periodAction === "close" ? "Khóa kỳ" : "Mở lại kỳ"}
-                  label="Lý do"
-                  confirmLabel={periodAction === "close" ? "Khóa kỳ" : "Mở lại"}
-                  pending={write.isPending}
-                  onClose={() => setPeriodAction(null)}
-                  onSubmit={(reason) => {
-                    if (!periodAction) return;
-                    write.mutate(
-                      {
-                        path: `/periods/${periodAction}`,
-                        body: { periodId: from, reason },
-                      },
-                      { onSuccess: () => setPeriodAction(null) },
-                    );
-                  }}
-                />
-              </section>
-
-              <KpiPanel from={from} to={to} />
             </>
           ) : (
             <>
@@ -726,6 +419,8 @@ export default function Dashboard({ user }: { user: User }) {
                 </div>
                 <MutationStatus pending={write.isPending} error={write.error} />
               </section>
+
+              <FundraisingSpotlight user={user} from={from} to={to} />
 
               <section className="panel">
                 <div className="section-head">

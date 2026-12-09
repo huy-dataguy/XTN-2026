@@ -1,5 +1,17 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-10: tách cấu hình kỳ/KPI khỏi trang Tổng quan sang trang
+**Cấu hình** (`/settings`, chỉ quản trị) ở cuối nhóm Management trên navbar.
+Trang này giữ thao tác khóa/mở lại kỳ kèm lý do và cấu hình KPI doanh thu theo
+giai đoạn. Tổng quan thay danh sách “Hiệu quả theo thành viên” bằng bảng thi đua
+gây quỹ (ban dẫn đầu và cá nhân dẫn đầu, có vị trí của thành viên đang xem) và
+liên kết sang bảng đầy đủ. Component bảng xếp hạng dùng chung được tách sang
+`frontend/src/shared/leaderboard.tsx`. Không thay đổi API, schema hay nghiệp vụ
+tài chính. Đã kiểm chứng typecheck, lint, build và Playwright với API mock ở
+1440/390px: không tràn ngang, không lỗi trang; hộp thoại thêm KPI mặc định đúng
+tuần đang chọn, hộp thoại mở lại kỳ bật nút xác nhận khi có lý do; chưa deploy
+production trong lần sửa này.
+
 Cập nhật 2026-12-09: đã deploy lên production thống kê đơn đã duyệt theo tuần,
 sửa tên sản phẩm trong kho, xóa/khôi phục sản phẩm có lịch sử phiên bản,
 sửa/xóa tài khoản, tách tài khoản chủ cửa hàng khỏi ban/nhóm và công cụ dọn dữ
@@ -191,6 +203,15 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 - Đã kiểm chứng typecheck/lint/build frontend, unit test backend và ảnh chụp
   desktop/mobile với dữ liệu mock; web production đã deploy, API health/ready trả
   `ready`.
+
+### Xem khách đã nhận hàng theo tuần (chưa deploy)
+
+- `GET /api/v1/orders/statistics` trả thêm `receivedOrders`, `receivedMembers`,
+  `receivedQuantity` cho từng tuần dự kiến: đơn có ít nhất một đợt nhận (không
+  tính đợt đã hoàn tác), kèm số đã đặt/đã nhận/còn lại, số đợt, lần nhận gần nhất
+  và các tuần thực nhận. `totals` cộng theo đơn và khách duy nhất.
+- Trang Đơn hàng → Thống kê đặt hàng có thêm tab “Đã nhận hàng” cạnh “Chưa nhận
+  hàng”, lọc theo ban/tên khách/sản phẩm và xuất CSV đơn đã nhận.
 
 ## Giới hạn và việc tiếp theo
 

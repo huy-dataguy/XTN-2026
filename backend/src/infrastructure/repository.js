@@ -833,6 +833,107 @@ async function unreceivedOrdersByWeek(executor, periodIds) {
     lines: row.lines || [],
   }));
 }
+async function receivedOrdersByWeek(executor, periodIds) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT o.id AS order_id, o.intended_period_id AS period_id,
+              o.member_id, o.member_name, o.status, o.created_at, o.deleted_at,
+              item->>'productId' AS product_id,
+              item->>'productName' AS snapshot_name,
+              (item->>'quantity')::int AS quantity,
+              COALESCE((item->>'receivedQuantity')::int, 0) AS received_quantity
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(o.items) item
+        WHERE o.schema_version = 1
+          AND o.intended_period_id = ANY($1)
+          AND jsonb_typeof(item) = 'object'
+          AND item ? 'productId'
+          AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+          AND COALESCE(item->>'receivedQuantity', '0') ~ '^[0-9]{1,9}$'
+     ),
+     received_orders AS (
+       SELECT l.period_id, l.order_id, l.member_id,
+              max(l.member_name) AS member_name,
+              max(l.status) AS status,
+              max(l.created_at) AS created_at,
+              max(l.deleted_at) AS deleted_at,
+              sum(l.quantity)::int AS ordered_quantity,
+              sum(l.received_quantity)::int AS received_quantity
+         FROM lines l
+        GROUP BY l.period_id, l.order_id, l.member_id
+       HAVING sum(l.received_quantity) > 0
+     ),
+     receipt_info AS (
+       SELECT r.order_id,
+              count(*)::int AS receipt_count,
+              min(r.effective_at) AS first_received_at,
+              max(r.effective_at) AS last_received_at,
+              array_agg(
+                DISTINCT to_char(
+                  date_trunc(
+                    'week',
+                    r.effective_at AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                  ),
+                  'YYYY-MM-DD'
+                )
+              ) AS received_weeks
+         FROM receipts r
+         JOIN received_orders ro ON ro.order_id = r.order_id
+        WHERE NOT EXISTS (
+                SELECT 1 FROM receipt_voids v WHERE v.receipt_id = r.id
+              )
+        GROUP BY r.order_id
+     )
+     SELECT ro.period_id, ro.order_id, ro.member_id,
+            COALESCE(NULLIF(ro.member_name, ''), u.name, 'Khách đã xóa') AS member_name,
+            COALESCE(u.group_name, '') AS group_name,
+            ro.status, ro.created_at, ro.deleted_at,
+            ro.ordered_quantity, ro.received_quantity,
+            ri.receipt_count, ri.first_received_at, ri.last_received_at,
+            ri.received_weeks,
+            jsonb_agg(
+              jsonb_build_object(
+                'productId', l.product_id,
+                'productName', COALESCE(p.name, NULLIF(l.snapshot_name, ''), 'Sản phẩm đã xóa'),
+                'quantity', l.quantity,
+                'receivedQuantity', l.received_quantity
+              )
+              ORDER BY COALESCE(p.name, l.snapshot_name, ''), l.product_id
+            ) FILTER (WHERE l.received_quantity > 0) AS lines
+       FROM received_orders ro
+       JOIN lines l ON l.order_id = ro.order_id
+       JOIN receipt_info ri ON ri.order_id = ro.order_id
+       LEFT JOIN products p ON p.id = l.product_id
+       LEFT JOIN users u ON u.id = ro.member_id
+      GROUP BY ro.period_id, ro.order_id, ro.member_id, ro.member_name,
+               ro.status, ro.created_at, ro.deleted_at, ro.ordered_quantity,
+               ro.received_quantity, u.name, u.group_name, ri.receipt_count,
+               ri.first_received_at, ri.last_received_at, ri.received_weeks
+      ORDER BY ro.period_id, member_name, ro.created_at, ro.order_id`,
+    [periodIds],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    orderId: row.order_id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    group: row.group_name,
+    status: row.status,
+    archived: !!row.deleted_at,
+    createdAt: row.created_at,
+    receiptCount: row.receipt_count,
+    firstReceivedAt: row.first_received_at,
+    lastReceivedAt: row.last_received_at,
+    receivedWeeks: (row.received_weeks || []).sort(),
+    orderedQuantity: row.ordered_quantity,
+    receivedQuantity: row.received_quantity,
+    remainingQuantity: ["APPROVED", "PARTIALLY_RECEIVED"].includes(row.status)
+      ? Math.max(row.ordered_quantity - row.received_quantity, 0)
+      : 0,
+    lines: row.lines || [],
+  }));
+}
 async function syncOrderItemProductName(executor, { productId, productName }) {
   const rows = await many(
     executor,
@@ -1569,6 +1670,7 @@ module.exports = {
   orderTotalsByWeek,
   orderMemberIdsByWeek,
   unreceivedOrdersByWeek,
+  receivedOrdersByWeek,
   syncOrderItemProductName,
   createReceipt,
   getReceiptForUpdate,

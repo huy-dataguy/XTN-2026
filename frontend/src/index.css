@@ -1612,6 +1612,38 @@ input[type="datetime-local"] {
   font-weight: 700;
   vertical-align: middle;
 }
+/* Overview fundraising spotlight */
+.spotlight-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.week-metrics.spotlight-self {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.board-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 2px 0 8px;
+}
+.board-heading small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.spotlight .podium {
+  margin-bottom: 4px;
+}
+.spotlight-board + .spotlight-board {
+  margin-top: 16px;
+  padding-top: 4px;
+}
 .show-all {
   margin-top: 10px;
 }
@@ -1646,6 +1678,12 @@ input[type="datetime-local"] {
 }
 .disclosure .table-wrap {
   padding: 0 12px 16px;
+}
+.disclosure-controls {
+  padding: 0 22px;
+}
+.disclosure-controls .page-controls {
+  margin: 0 0 16px;
 }
 .disclosure > p {
   padding: 0 22px 18px;

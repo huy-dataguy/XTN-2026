@@ -14,6 +14,9 @@ const emptyWeek = (periodId) => ({
   unreceivedMembers: 0,
   unreceivedQuantity: 0,
   unreceivedOrders: [],
+  receivedMembers: 0,
+  receivedQuantity: 0,
+  receivedOrders: [],
   products: [],
   kpiChecks: [],
   checkedKpiMembers: 0,
@@ -26,6 +29,7 @@ async function approvedWeekly(from, to, tx) {
   const orderTotals = await repo.orderTotalsByWeek(tx, keys);
   const orderedRows = await repo.orderMemberIdsByWeek(tx, keys);
   const unreceivedRows = await repo.unreceivedOrdersByWeek(tx, keys);
+  const receivedRows = await repo.receivedOrdersByWeek(tx, keys);
   const activeMembers = await repo.listMembers(tx, {
     createdBefore: bounds(keys[keys.length - 1]).end,
     activeOnly: true,
@@ -46,6 +50,7 @@ async function approvedWeekly(from, to, tx) {
     keys.map((key) => [key, new Map()]),
   );
   const unreceivedByWeek = new Map(keys.map((key) => [key, []]));
+  const receivedByWeek = new Map(keys.map((key) => [key, []]));
   const orderTotalsMap = new Map(keys.map((key) => [key, []]));
 
   for (const row of orderTotals)
@@ -55,6 +60,9 @@ async function approvedWeekly(from, to, tx) {
 
   for (const row of unreceivedRows)
     unreceivedByWeek.get(row.periodId)?.push(row);
+
+  for (const row of receivedRows)
+    receivedByWeek.get(row.periodId)?.push(row);
 
   for (const row of rows) {
     const week = weeksById.get(row.periodId);
@@ -126,6 +134,12 @@ async function approvedWeekly(from, to, tx) {
         +new Date(a.createdAt) - +new Date(b.createdAt) ||
         a.orderId.localeCompare(b.orderId),
     );
+    const receivedOrders = [...(receivedByWeek.get(key) || [])].sort(
+      (a, b) =>
+        a.memberName.localeCompare(b.memberName) ||
+        +new Date(a.createdAt) - +new Date(b.createdAt) ||
+        a.orderId.localeCompare(b.orderId),
+    );
     const kpiChecks = (orderTotalsMap.get(key) || [])
       .map((row) => {
         const memberTarget =
@@ -170,6 +184,14 @@ async function approvedWeekly(from, to, tx) {
       (sum, order) => safeMoney(sum + order.remainingQuantity),
       0,
     );
+    week.receivedOrders = receivedOrders;
+    week.receivedMembers = new Set(
+      receivedOrders.map((order) => order.memberId),
+    ).size;
+    week.receivedQuantity = receivedOrders.reduce(
+      (sum, order) => safeMoney(sum + order.receivedQuantity),
+      0,
+    );
     week.kpiChecks = kpiChecks;
     week.checkedKpiMembers = kpiChecks.filter(
       (check) => check.targetRevenue != null,
@@ -179,6 +201,8 @@ async function approvedWeekly(from, to, tx) {
 
   const allOrders = new Set();
   const allMembers = new Set();
+  const allReceivedOrders = new Set();
+  const allReceivedMembers = new Set();
   const totals = {
     orders: 0,
     members: 0,
@@ -186,6 +210,9 @@ async function approvedWeekly(from, to, tx) {
     amount: 0,
     unreceivedOrders: 0,
     unreceivedQuantity: 0,
+    receivedOrders: 0,
+    receivedMembers: 0,
+    receivedQuantity: 0,
     checkedKpiMembers: 0,
     belowKpiMembers: 0,
   };
@@ -198,6 +225,13 @@ async function approvedWeekly(from, to, tx) {
     totals.unreceivedQuantity = safeMoney(
       totals.unreceivedQuantity + week.unreceivedQuantity,
     );
+    totals.receivedQuantity = safeMoney(
+      totals.receivedQuantity + week.receivedQuantity,
+    );
+    for (const order of week.receivedOrders) {
+      allReceivedOrders.add(order.orderId);
+      allReceivedMembers.add(order.memberId);
+    }
     totals.checkedKpiMembers += week.checkedKpiMembers;
     totals.belowKpiMembers += week.belowKpiMembers;
     for (const id of orderSets.get(key)) allOrders.add(id);
@@ -205,6 +239,8 @@ async function approvedWeekly(from, to, tx) {
   }
   totals.orders = allOrders.size;
   totals.members = allMembers.size;
+  totals.receivedOrders = allReceivedOrders.size;
+  totals.receivedMembers = allReceivedMembers.size;
 
   return {
     from,

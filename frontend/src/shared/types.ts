@@ -125,6 +125,30 @@ export interface OrderStatUnreceivedOrder {
   remainingQuantity: number;
   lines: OrderStatUnreceivedLine[];
 }
+export interface OrderStatReceivedLine {
+  productId: string;
+  productName: string;
+  quantity: number;
+  receivedQuantity: number;
+}
+export interface OrderStatReceivedOrder {
+  periodId: string;
+  orderId: string;
+  memberId: string;
+  memberName: string;
+  group: string;
+  status: Order["status"];
+  archived: boolean;
+  createdAt: string;
+  receiptCount: number;
+  firstReceivedAt: string;
+  lastReceivedAt: string;
+  receivedWeeks: string[];
+  orderedQuantity: number;
+  receivedQuantity: number;
+  remainingQuantity: number;
+  lines: OrderStatReceivedLine[];
+}
 export interface OrderStatKpiCheck {
   memberId: string;
   memberName: string;
@@ -149,6 +173,9 @@ export interface OrderStatWeek {
   unreceivedMembers: number;
   unreceivedQuantity: number;
   unreceivedOrders: OrderStatUnreceivedOrder[];
+  receivedMembers: number;
+  receivedQuantity: number;
+  receivedOrders: OrderStatReceivedOrder[];
   products: OrderStatProduct[];
   kpiChecks: OrderStatKpiCheck[];
   checkedKpiMembers: number;
@@ -166,6 +193,9 @@ export interface OrderStatistics {
     amount: number;
     unreceivedOrders: number;
     unreceivedQuantity: number;
+    receivedOrders: number;
+    receivedMembers: number;
+    receivedQuantity: number;
     checkedKpiMembers: number;
     belowKpiMembers: number;
   };

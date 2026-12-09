@@ -42,7 +42,8 @@ type OrdersView =
   | "summary"
   | "missing"
   | "kpi"
-  | "unreceived";
+  | "unreceived"
+  | "received";
 
 export default function Orders({ user }: { user: User }) {
   const [offset, setOffset] = useOffset();
@@ -82,7 +83,7 @@ export default function Orders({ user }: { user: User }) {
           <p>
             {view === "orders"
               ? "Theo dõi yêu cầu và xác nhận hàng thực nhận."
-              : "Tổng hợp đơn đã duyệt nhưng chưa nhận đủ, theo tuần và sản phẩm."}
+              : "Tổng hợp đơn đã duyệt, đã nhận và còn thiếu theo tuần."}
           </p>
         </div>
         {user.role === "DISTRIBUTOR" && (
@@ -107,6 +108,7 @@ export default function Orders({ user }: { user: User }) {
               { value: "missing", label: "Thành viên chưa đặt" },
               { value: "kpi", label: "Chưa đạt KPI" },
               { value: "unreceived", label: "Chưa nhận hàng" },
+              { value: "received", label: "Đã nhận hàng" },
             ]}
           />
         </div>
@@ -267,7 +269,6 @@ export default function Orders({ user }: { user: User }) {
       <MutationStatus pending={write.isPending} error={write.error} />
         </>
       )}
-
     </>
   );
 }
@@ -580,6 +581,53 @@ function downloadUnreceivedOrders(
   URL.revokeObjectURL(url);
 }
 
+function downloadReceivedOrders(
+  data: OrderStatistics,
+  weeks: OrderStatistics["weeks"],
+) {
+  const lines = [
+    [
+      "Tuần dự kiến",
+      "Khách hàng",
+      "Ban",
+      "Trạng thái",
+      "Sản phẩm",
+      "Đã đặt",
+      "Đã nhận",
+      "Còn lại",
+      "Lần nhận gần nhất",
+      "Tuần nhận thực tế",
+    ].map(csvCell),
+  ];
+  for (const week of weeks)
+    for (const order of week.receivedOrders)
+      for (const line of order.lines)
+        lines.push(
+          [
+            week.periodId,
+            order.memberName,
+            order.group,
+            orderStatus[order.status]?.label || order.status,
+            line.productName,
+            line.quantity,
+            line.receivedQuantity,
+            Math.max(line.quantity - line.receivedQuantity, 0),
+            date(order.lastReceivedAt),
+            order.receivedWeeks.join(", "),
+          ].map(csvCell),
+        );
+  const blob = new Blob(
+    [`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `don-da-nhan-${data.from}-${data.to}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function downloadKpiChecks(
   data: OrderStatistics,
   weeks: { periodId: string; rows: OrderStatKpiCheck[] }[],
@@ -726,6 +774,8 @@ function OrderStatisticsPanel({
         if (member.group) names.add(member.group);
       for (const order of week.unreceivedOrders)
         if (order.group) names.add(order.group);
+      for (const order of week.receivedOrders)
+        if (order.group) names.add(order.group);
       for (const check of week.kpiChecks)
         if (check.group) names.add(check.group);
     }
@@ -741,6 +791,17 @@ function OrderStatisticsPanel({
     );
   const unreceivedFor = (week: OrderStatistics["weeks"][number]) =>
     week.unreceivedOrders.filter(
+      (order) =>
+        inBan(order.group) &&
+        (!term ||
+          order.memberName.toLowerCase().includes(term) ||
+          (order.group || "").toLowerCase().includes(term) ||
+          order.lines.some((line) =>
+            line.productName.toLowerCase().includes(term),
+          )),
+    );
+  const receivedFor = (week: OrderStatistics["weeks"][number]) =>
+    week.receivedOrders.filter(
       (order) =>
         inBan(order.group) &&
         (!term ||
@@ -782,6 +843,37 @@ function OrderStatisticsPanel({
         (weekSum, order) => weekSum + order.remainingQuantity,
         0,
       ),
+    0,
+  );
+  const receivedViewWeeks = data
+    ? data.weeks.map((week) => ({
+        ...week,
+        receivedOrders: receivedFor(week),
+      }))
+    : [];
+  const receivedOrderRowsTotal = receivedViewWeeks.reduce(
+    (sum, week) => sum + week.receivedOrders.length,
+    0,
+  );
+  const receivedMembersTotal = new Set(
+    receivedViewWeeks.flatMap((week) =>
+      week.receivedOrders.map((order) => order.memberId),
+    ),
+  ).size;
+  const receivedQuantityTotal = receivedViewWeeks.reduce(
+    (sum, week) =>
+      sum +
+      week.receivedOrders.reduce(
+        (weekSum, order) => weekSum + order.receivedQuantity,
+        0,
+      ),
+    0,
+  );
+  const receivedPartialTotal = receivedViewWeeks.reduce(
+    (sum, week) =>
+      sum +
+      week.receivedOrders.filter((order) => order.remainingQuantity > 0)
+        .length,
     0,
   );
   const kpiChecksFor = (week: OrderStatistics["weeks"][number]) =>
@@ -834,7 +926,9 @@ function OrderStatisticsPanel({
         ? "Thành viên chưa đặt hàng"
         : tab === "kpi"
           ? "Kiểm tra KPI đặt hàng"
-          : "Khách chưa nhận hàng";
+          : tab === "received"
+            ? "Khách đã nhận hàng"
+            : "Khách chưa nhận hàng";
   return (
     <>
       <section className="panel">
@@ -999,6 +1093,51 @@ function OrderStatisticsPanel({
                   </button>
                 </div>
               </>
+            ) : tab === "received" ? (
+              <>
+                <div className="stat-grid">
+                  <StatCard
+                    label="Lượt đơn đã nhận"
+                    value={`${receivedOrderRowsTotal} lượt`}
+                    icon="orders"
+                    tone="green"
+                  />
+                  <StatCard
+                    label="Sản phẩm đã nhận"
+                    value={`${receivedQuantityTotal} sản phẩm`}
+                    icon="inventory"
+                    tone="blue"
+                  />
+                  <StatCard
+                    label="Khách đã nhận"
+                    value={`${receivedMembersTotal} khách`}
+                    icon="team"
+                    tone="amber"
+                  />
+                  <StatCard
+                    label="Đơn còn thiếu hàng"
+                    value={`${receivedPartialTotal} đơn`}
+                    icon="alert"
+                    tone="gray"
+                  />
+                </div>
+                <p className="muted">
+                  Đơn có ít nhất một đợt nhận hàng, nhóm theo tuần dự kiến của
+                  đơn; ngày nhận thực tế có thể ở tuần sau. Số lượng đã nhận là
+                  lũy kế của đơn.
+                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!receivedOrderRowsTotal}
+                    onClick={() => data && downloadReceivedOrders(data, receivedViewWeeks)}
+                  >
+                    Xuất CSV đơn đã nhận
+                  </button>
+                </div>
+              </>
             ) : (
               <>
                 <div className="stat-grid">
@@ -1068,6 +1207,9 @@ function OrderStatisticsPanel({
                 </span>
                 <span>
                   <strong>{week.unreceivedOrders.length}</strong> chưa nhận
+                </span>
+                <span>
+                  <strong>{week.receivedOrders.length}</strong> đã nhận
                 </span>
               </div>
             </div>
@@ -1292,6 +1434,9 @@ function OrderStatisticsPanel({
                   <span>
                     <strong>{weekQuantity}</strong> sản phẩm còn lại
                   </span>
+                  <span>
+                    <strong>{receivedFor(week).length}</strong> đã nhận
+                  </span>
                 </div>
               </div>
               {unreceived.length ? (
@@ -1356,6 +1501,114 @@ function OrderStatisticsPanel({
                   {isFiltered
                     ? "Không có đơn phù hợp với bộ lọc."
                     : "Tất cả đơn đã duyệt trong tuần đã nhận đủ."}
+                </p>
+              )}
+            </section>
+          );
+        })}
+
+      {tab === "received" &&
+        receivedViewWeeks.map((week) => {
+          const weekMembers = new Set(
+            week.receivedOrders.map((order) => order.memberId),
+          ).size;
+          const weekQuantity = week.receivedOrders.reduce(
+            (sum, order) => sum + order.receivedQuantity,
+            0,
+          );
+          const weekRemaining = week.receivedOrders.reduce(
+            (sum, order) => sum + order.remainingQuantity,
+            0,
+          );
+          return (
+            <section className="panel" key={week.periodId}>
+              <div className="section-head">
+                <div>
+                  <h2>Tuần {week.periodId}</h2>
+                  <small>{weekRange(week.periodId, week.periodId)}</small>
+                </div>
+                <div className="metric-chips">
+                  <span>
+                    <strong>{week.receivedOrders.length}</strong> lượt đơn đã nhận
+                  </span>
+                  <span>
+                    <strong>{weekMembers}</strong> khách
+                  </span>
+                  <span>
+                    <strong>{weekQuantity}</strong> sản phẩm đã nhận
+                  </span>
+                  {weekRemaining > 0 && (
+                    <span>
+                      <strong>{weekRemaining}</strong> sản phẩm còn thiếu
+                    </span>
+                  )}
+                </div>
+              </div>
+              {week.receivedOrders.length ? (
+                <div className="stock-list">
+                  {week.receivedOrders.map((order) => (
+                    <details className="stats-product" key={order.orderId}>
+                      <summary>
+                        <span className="stock-name">
+                          <strong>{order.memberName}</strong>
+                          <small>
+                            {order.group || "Chưa xếp ban"} ·{" "}
+                            {order.receiptCount} đợt nhận
+                            {order.receivedWeeks.length
+                              ? ` · tuần nhận ${order.receivedWeeks.join(", ")}`
+                              : ""}
+                          </small>
+                        </span>
+                        <span className="stock-metrics">
+                          <span>
+                            <b>{order.orderedQuantity}</b>
+                            <small>Đã đặt</small>
+                          </span>
+                          <span>
+                            <b>{order.receivedQuantity}</b>
+                            <small>Đã nhận</small>
+                          </span>
+                          <span>
+                            <b>{order.remainingQuantity}</b>
+                            <small>Còn lại</small>
+                          </span>
+                          <span>
+                            <Badge
+                              tone={orderStatus[order.status]?.tone || "gray"}
+                            >
+                              {orderStatus[order.status]?.label || order.status}
+                            </Badge>
+                          </span>
+                        </span>
+                      </summary>
+                      <div className="line-list">
+                        {order.lines.map((line) => (
+                          <div className="line-row" key={line.productId}>
+                            <span>
+                              <strong>{line.productName}</strong>
+                              <small>
+                                Đã nhận {line.receivedQuantity}/{line.quantity}{" "}
+                                · lần cuối {date(order.lastReceivedAt)}
+                              </small>
+                            </span>
+                            <span>
+                              {Math.max(
+                                line.quantity - line.receivedQuantity,
+                                0,
+                              )}
+                              <small>còn lại</small>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  {isFiltered
+                    ? "Không có đơn phù hợp với bộ lọc."
+                    : "Chưa có đợt nhận hàng nào trong tuần dự kiến này."}
                 </p>
               )}
             </section>

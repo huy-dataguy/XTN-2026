@@ -68,7 +68,11 @@ PARTIALLY_RECEIVED orders, grouped by intendedPeriodId and product; received
 quantity is subtracted and fully received orders do not contribute. The same
 projection returns unreceivedOrders per week (member, order status, ordered/
 received/remaining quantity and product lines) so admins can see who still owes
-a receipt. Not-ordered members are active members with no order that week. Each week
+a receipt. The same projection also returns receivedOrders per intended week:
+orders with at least one non-voided receipt, with cumulative ordered/received/
+remaining quantities per product, receipt count, first/last receipt time and the
+distinct calendar weeks in which the goods were actually received. Voided receipt
+lots never contribute. Not-ordered members are active members with no order that week. Each week
 also reports active distributors created before the week ends as
 eligibleMembers/orderedMembers; notOrderedMembers lists those without any order
 in that intended week, excluding REJECTED and CANCELLED orders. Each week also

@@ -75,7 +75,10 @@ snapshot. Archiving an order does not bypass the product deletion guard: product
 with receipts still remain Ngừng cấp.
 Weekly approved-order statistics are a read-only projection over orders, excluding
 fully received/cancelled/rejected orders and exposing per-week unreceived orders
-plus active members who have not ordered. A separate kpiChecks projection sums all
+plus active members who have not ordered. The same projection exposes received
+orders per intended week: any order with a non-voided receipt, with cumulative
+received quantities, receipt count/times and the actual receipt weeks, so admins
+can see who has already picked up goods. A separate kpiChecks projection sums all
 non-cancelled/non-rejected order value (including pending) per member and intended
 week and compares it with the member-week or global/frozen KPI target; it does not
 change the approved-only stock projection. The fundraising leaderboard is a

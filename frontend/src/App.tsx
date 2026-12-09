@@ -38,6 +38,7 @@ const Finance = lazy(() =>
 const Tasks = lazy(() =>
   import("./features/operations").then((m) => ({ default: m.Tasks })),
 );
+const Settings = lazy(() => import("./features/settings"));
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -79,6 +80,7 @@ const adminLinks: LinkItem[] = [
   { path: "/members", label: "Team", icon: "team" },
   { path: "/finance", label: "Finance", icon: "finance" },
   { path: "/tasks", label: "Tasks", icon: "tasks" },
+  { path: "/settings", label: "Cấu hình", icon: "settings" },
 ];
 
 function Application() {
@@ -267,6 +269,7 @@ function Application() {
                     <Route path="/members" element={<Members />} />
                     <Route path="/finance" element={<Finance />} />
                     <Route path="/tasks" element={<Tasks />} />
+                    <Route path="/settings" element={<Settings />} />
                   </>
                 )}
                 <Route path="*" element={<Navigate to="/" replace />} />

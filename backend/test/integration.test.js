@@ -638,6 +638,15 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(stats.week.unreceivedMembers, 1);
     assert.equal(stats.week.unreceivedQuantity, 15);
     assert.equal(stats.week.unreceivedOrders.length, 2);
+    const receivedBaseline = stats.week.receivedOrders.length;
+    const receivedQuantityBaseline = stats.week.receivedQuantity;
+    const receivedTotalBaseline = stats.data.totals.receivedOrders;
+    assert.equal(
+      stats.week.receivedOrders.some(
+        (item) => item.orderId === first.id || item.orderId === second.id,
+      ),
+      false,
+    );
     assert.equal(stats.data.totals.unreceivedOrders, 2);
     assert.equal(stats.data.totals.unreceivedQuantity, 15);
     const firstOpen = stats.week.unreceivedOrders.find(
@@ -669,6 +678,28 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     stats = await statsFor();
     assert.equal(stats.product.quantity, 11);
     assert.equal(stats.week.unreceivedQuantity, 11);
+    assert.equal(stats.week.receivedOrders.length, receivedBaseline + 1);
+    assert.equal(stats.week.receivedQuantity, receivedQuantityBaseline + 4);
+    assert.equal(stats.data.totals.receivedOrders, receivedTotalBaseline + 1);
+    const partialReceived = stats.week.receivedOrders.find(
+      (item) => item.orderId === first.id,
+    );
+    assert.equal(partialReceived.memberName, "Alice");
+    assert.equal(partialReceived.group, "Tài Chính");
+    assert.equal(partialReceived.status, "PARTIALLY_RECEIVED");
+    assert.equal(partialReceived.orderedQuantity, 10);
+    assert.equal(partialReceived.receivedQuantity, 4);
+    assert.equal(partialReceived.remainingQuantity, 6);
+    assert.equal(partialReceived.receiptCount, 1);
+    assert.deepEqual(partialReceived.receivedWeeks, [W2]);
+    assert.deepEqual(
+      partialReceived.lines.map((line) => [
+        line.productName,
+        line.quantity,
+        line.receivedQuantity,
+      ]),
+      [["Sản phẩm thống kê", 10, 4]],
+    );
     const partial = stats.week.unreceivedOrders.find(
       (item) => item.orderId === first.id,
     );
@@ -693,6 +724,15 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(stats.week.unreceivedOrders.length, 1);
     assert.equal(stats.week.unreceivedOrders[0].orderId, second.id);
     assert.equal(stats.week.unreceivedQuantity, 5);
+    assert.equal(stats.week.receivedOrders.length, receivedBaseline + 1);
+    assert.equal(stats.week.receivedQuantity, receivedQuantityBaseline + 10);
+    const fullReceived = stats.week.receivedOrders.find(
+      (item) => item.orderId === first.id,
+    );
+    assert.equal(fullReceived.status, "RECEIVED");
+    assert.equal(fullReceived.receivedQuantity, 10);
+    assert.equal(fullReceived.remainingQuantity, 0);
+    assert.equal(fullReceived.receiptCount, 2);
 
     await ok(
       `/orders/${second.id}/status`,
@@ -819,6 +859,18 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(corrected.order.status, "APPROVED");
     assert.equal(corrected.order.items[0].receivedQuantity, 0);
     assert.equal(corrected.voids.length, 1);
+    const statsAfterVoid = await ok(
+      `/orders/statistics?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      statsAfterVoid.weeks
+        .find((week) => week.periodId === W2)
+        .receivedOrders.some((item) => item.orderId === order.id),
+      false,
+    );
 
     history = await ok(
       `/orders/${order.id}/receipts`,
@@ -874,6 +926,17 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       admin,
     );
     assert.equal(receivedAgain.order.status, "RECEIVED");
+    const statsAfterReReceipt = await ok(
+      `/orders/statistics?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const reReceived = statsAfterReReceipt.weeks
+      .find((week) => week.periodId === W2)
+      .receivedOrders.find((item) => item.orderId === order.id);
+    assert.equal(reReceived.receivedQuantity, 5);
+    assert.equal(reReceived.status, "RECEIVED");
   });
 
   await t.test("receipt correction is blocked while an active report uses the lot", async () => {
