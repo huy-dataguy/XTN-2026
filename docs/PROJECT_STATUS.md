@@ -2,10 +2,10 @@
 
 Cập nhật 2026-12-09: đã deploy lên production thống kê đơn đã duyệt theo tuần,
 sửa tên sản phẩm trong kho, xóa/khôi phục sản phẩm có lịch sử phiên bản,
-sửa/xóa tài khoản và công cụ dọn dữ liệu trước mốc. Không có màn hình sửa đơn
-của khách. Migration additive đã chạy trong Vercel build; API health/ready và
-các endpoint mới đã kiểm chứng trên production. Không xóa dữ liệu cũ trong lần
-này.
+sửa/xóa tài khoản, tách tài khoản chủ cửa hàng khỏi ban/nhóm và công cụ dọn dữ
+liệu trước mốc. Không có màn hình sửa đơn của khách. Migration additive đã chạy
+trong Vercel build; API health/ready và các endpoint mới đã kiểm chứng trên
+production. Không xóa dữ liệu cũ trong lần này.
 
 Cập nhật 2026-11-14: backend đã chuyển sang **PostgreSQL (Neon)** và **đang chạy
 thật** trên Vercel: API https://xtn-api.vercel.app, web
@@ -90,7 +90,7 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
 
-### Tài khoản chủ cửa hàng không thuộc ban (2026-12-09)
+### Tài khoản chủ cửa hàng không thuộc ban (đã deploy 2026-12-09)
 
 - Tài khoản `ADMIN` là chủ cửa hàng, chỉ quản lý vận hành/đơn hàng và không mua
   sản phẩm; tài khoản này không còn thuộc ban/nhóm thành viên. Form **Cấp tài
@@ -100,9 +100,13 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 - API chuẩn hóa `group` về chuỗi rỗng khi tạo hoặc cập nhật tài khoản `ADMIN`.
   Migration xóa `users.group_name` cũ của mọi `ADMIN` và ghi một sự kiện audit
   `user.group-clear` cho mỗi tài khoản bị xóa nhóm, giữ `previousGroup` trong
-  `after`. Chạy `npm run migrate` trước khi deploy API mới.
+  `after`; migration đã chạy trong Vercel build.
 - `GET /audit` vẫn là nơi tra cứu lịch sử thay đổi tài khoản; các lần sửa tên,
   khóa/mở, đổi mật khẩu và chuẩn hóa nhóm đều có audit trong cùng transaction.
+- Đã kiểm chứng unit test, 18 test tích hợp trên PostgreSQL tạm (gồm chuẩn hóa
+  nhóm khi tạo/sửa admin và xóa nhóm cũ khi cập nhật), build/lint frontend và
+  migration xóa nhóm admin legacy kèm audit `previousGroup`. API/web đã deploy;
+  health/ready production trả `ok`/`ready`.
 
 ### Xóa và khôi phục sản phẩm (đã deploy 2026-12-09)
 
