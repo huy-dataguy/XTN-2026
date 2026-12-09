@@ -36,11 +36,43 @@ function commerceRoutes() {
       commerce.createProduct(input, req.actor, tx),
     ),
   );
+  router.get(
+    "/products/deleted",
+    admin,
+    list(
+      (req, { limit, offset }) =>
+        repo.listDeletedProducts(getPool(), { limit, offset }),
+      commerce.productDTO,
+    ),
+  );
+  router.get("/products/:id/history", admin, async (req, res) =>
+    res.json(
+      await snapshot(async (tx) => ({
+        items: await repo.listProductRevisions(tx, req.params.id, {
+          limit: 100,
+        }),
+      })),
+    ),
+  );
   router.put(
     "/products/:id",
     admin,
     mutate("product.update", s.productUpdate, (req, input, tx) =>
-      commerce.updateProduct(req.params.id, input, tx),
+      commerce.updateProduct(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.delete(
+    "/products/:id",
+    admin,
+    mutate("product.delete", s.productDelete, (req, input, tx) =>
+      commerce.deleteProduct(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.post(
+    "/products/:id/restore",
+    admin,
+    mutate("product.restore", s.productRestore, (req, input, tx) =>
+      commerce.restoreProduct(req.params.id, input, req.actor, tx),
     ),
   );
   router.post(

@@ -20,6 +20,41 @@ export interface Product {
   needsMigration: boolean;
   category: string;
   image: string;
+  version: number;
+  deletedAt: string | null;
+  deletedBy: string | null;
+  deleteReason: string | null;
+}
+export interface ProductSnapshot {
+  name: string;
+  price: number;
+  unitCost: number | null;
+  onHand: number;
+  damagedOnHand: number;
+  reserved: number;
+  active: boolean;
+  inventoryVersion: number | null;
+  category: string;
+  image: string;
+  deletedAt: string | null;
+}
+export type ProductRevisionAction =
+  | "CREATE"
+  | "UPDATE"
+  | "ADJUST"
+  | "ACTIVITY"
+  | "DELETE"
+  | "RESTORE";
+export interface ProductRevision {
+  id: string;
+  productId: string;
+  revision: number;
+  action: ProductRevisionAction;
+  actorId: string | null;
+  actorName: string | null;
+  reason: string | null;
+  snapshot: ProductSnapshot;
+  createdAt: string;
 }
 export interface OrderLine {
   productId: string;
@@ -86,6 +121,18 @@ export interface OrderStatUnreceivedOrder {
   remainingQuantity: number;
   lines: OrderStatUnreceivedLine[];
 }
+export interface OrderStatKpiCheck {
+  memberId: string;
+  memberName: string;
+  group: string;
+  orders: number;
+  pendingOrders: number;
+  quantity: number;
+  amount: number;
+  targetRevenue: number | null;
+  achievement: number | null;
+  belowKpi: boolean;
+}
 export interface OrderStatWeek {
   periodId: string;
   orders: number;
@@ -99,6 +146,9 @@ export interface OrderStatWeek {
   unreceivedQuantity: number;
   unreceivedOrders: OrderStatUnreceivedOrder[];
   products: OrderStatProduct[];
+  kpiChecks: OrderStatKpiCheck[];
+  checkedKpiMembers: number;
+  belowKpiMembers: number;
 }
 export interface OrderStatistics {
   from: string;
@@ -112,6 +162,8 @@ export interface OrderStatistics {
     amount: number;
     unreceivedOrders: number;
     unreceivedQuantity: number;
+    checkedKpiMembers: number;
+    belowKpiMembers: number;
   };
   weeks: OrderStatWeek[];
 }

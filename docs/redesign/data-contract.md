@@ -41,7 +41,14 @@ rank by revenue descending (ties share a rank and the next rank skips); zero
 revenue is unranked. The projection must not expose inventory balances, lot
 costs, orders, customers or cash records.
 
-Product: name/price/unitCost nullable/onHand/damagedOnHand/reserved/active/inventoryVersion.
+Product: name/price/unitCost nullable/onHand/damagedOnHand/reserved/active/inventoryVersion/revision.
+Products are soft-deleted (deletedAt/deletedBy/deleteReason) so the row and its
+history remain available for restore; deleted products are excluded from warehouse
+lists and new orders. Deletion requires the expected revision, zero on-hand/reserved
+stock and no receipt history; otherwise admin must use Ngừng cấp. Every create,
+update, stock adjustment, activity, delete and restore appends an immutable
+product_revisions snapshot with actor, reason, revision and action. Restore clears
+the tombstone, increments the revision and records the restore event.
 Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version.
 Orders are not editable after placement except the existing pending amendment and
 receiving workflow. Renaming a product updates productName snapshots on open orders
@@ -55,7 +62,13 @@ received/remaining quantity and product lines) so admins can see who still owes
 a receipt. Not-ordered members are active members with no order that week. Each week
 also reports active distributors created before the week ends as
 eligibleMembers/orderedMembers; notOrderedMembers lists those without any order
-in that intended week, excluding REJECTED and CANCELLED orders.
+in that intended week, excluding REJECTED and CANCELLED orders. Each week also
+reports kpiChecks: the full ordered value (quantity × order price, including
+PENDING) of all non-REJECTED/non-CANCELLED orders for each member in the
+intended week, compared with the member-week target or the global KPI phase
+(frozen snapshot for closed weeks). belowKpi is true when a positive target
+exists and the order total is lower; the approved-only stock projection is
+not affected by this check.
 User: id/username/name/role/group/active/tokenVersion; deletedAt marks a tombstone
 (no login, hidden from team list, id retained for history). A user without business
 history may be hard-deleted; username claims are released on deletion.

@@ -1,7 +1,14 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
-import type { Inventory, Product, User, Warehouse } from "../shared/types";
+import type {
+  Inventory,
+  Page,
+  Product,
+  ProductRevision,
+  User,
+  Warehouse,
+} from "../shared/types";
 import {
   Badge,
   Dialog,
@@ -16,16 +23,38 @@ import {
   useWrite,
 } from "../shared/ui";
 
+type InventoryTab = "products" | "lots" | "deleted";
+
+const revisionActions: Record<
+  ProductRevision["action"],
+  { label: string; tone: "gray" | "green" | "amber" | "red" | "blue" }
+> = {
+  CREATE: { label: "Tạo sản phẩm", tone: "green" },
+  UPDATE: { label: "Cập nhật thông tin", tone: "blue" },
+  ADJUST: { label: "Điều chỉnh tồn", tone: "amber" },
+  ACTIVITY: { label: "Ghi hư / tặng", tone: "amber" },
+  DELETE: { label: "Xóa sản phẩm", tone: "red" },
+  RESTORE: { label: "Khôi phục", tone: "green" },
+};
+
 export default function InventoryPage({ user }: { user: User }) {
   const query = useQuery({
     queryKey: ["inventory"],
     queryFn: () => api<Inventory>("/inventory"),
   });
   const isAdmin = user.role === "ADMIN";
-  const [tab, setTab] = useState<"products" | "lots">("products");
+  const [tab, setTab] = useState<InventoryTab>("products");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<Warehouse | null>(null);
+  const [deleting, setDeleting] = useState<Product | null>(null);
+  const [restoring, setRestoring] = useState<Product | null>(null);
+  const [historyOf, setHistoryOf] = useState<Product | null>(null);
+  const deletedQuery = useQuery({
+    queryKey: ["products-deleted"],
+    queryFn: () => api<Page<Product>>("/products/deleted?limit=200"),
+    enabled: isAdmin && tab === "deleted",
+  });
   const data = query.data;
   const term = search.trim().toLowerCase();
   const products = useMemo(
@@ -42,6 +71,18 @@ export default function InventoryPage({ user }: { user: User }) {
       ),
     [data, term],
   );
+  const deleted = useMemo(
+    () =>
+      (deletedQuery.data?.items || []).filter(
+        (item) => !term || item.name.toLowerCase().includes(term),
+      ),
+    [deletedQuery.data, term],
+  );
+  const tabs: { value: InventoryTab; label: string }[] = [
+    { value: "products", label: "Sản phẩm" },
+    { value: "lots", label: "Lô nhập" },
+    ...(isAdmin ? [{ value: "deleted" as const, label: "Đã xóa" }] : []),
+  ];
   const totals = (data?.warehouse || []).reduce(
     (sum, item) => ({
       sellable: sum.sellable + (item.sellable || 0),
@@ -107,10 +148,7 @@ export default function InventoryPage({ user }: { user: User }) {
           <Segmented
             value={tab}
             onChange={setTab}
-            items={[
-              { value: "products", label: "Sản phẩm" },
-              { value: "lots", label: "Lô nhập" },
-            ]}
+            items={tabs}
           />
           <div className="search-box compact">
             <input
@@ -121,6 +159,10 @@ export default function InventoryPage({ user }: { user: User }) {
             />
           </div>
         </div>
+
+        {tab === "deleted" && deletedQuery.error && (
+          <ErrorNotice error={deletedQuery.error} />
+        )}
 
         {tab === "products" && (
           <div className="stock-list">
@@ -207,37 +249,121 @@ export default function InventoryPage({ user }: { user: User }) {
             )}
           </div>
         )}
+
+        {tab === "deleted" && (
+          <div className="stock-list">
+            {deleted.map((item) => (
+              <div className="stock-row" key={item.id}>
+                <div className="stock-name">
+                  <ProductThumb src={item.image} name={item.name} />
+                  <div>
+                    <strong>{item.name}</strong>
+                    <small>
+                      Xóa {item.deletedAt ? date(item.deletedAt) : "—"}
+                      {item.deleteReason ? ` · ${item.deleteReason}` : ""}
+                    </small>
+                  </div>
+                </div>
+                <div className="stock-metrics three">
+                  <span>
+                    <b>v{item.version}</b>
+                    <small>Phiên bản</small>
+                  </span>
+                  <span>
+                    <b>{money(item.price)}</b>
+                    <small>Giá bán</small>
+                  </span>
+                  <span>
+                    <b>{item.active ? "Đang cấp" : "Ngừng cấp"}</b>
+                    <small>Trạng thái khi xóa</small>
+                  </span>
+                </div>
+                <div className="row-actions">
+                  <button
+                    type="button"
+                    className="btn sm primary"
+                    onClick={() => setRestoring(item)}
+                  >
+                    Khôi phục
+                  </button>
+                  <button
+                    type="button"
+                    className="btn sm ghost"
+                    onClick={() => setHistoryOf(item)}
+                  >
+                    Lịch sử
+                  </button>
+                </div>
+              </div>
+            ))}
+            {deletedQuery.isPending && (
+              <p className="loading">Đang tải sản phẩm đã xóa…</p>
+            )}
+            {!deletedQuery.isPending && !deleted.length && (
+              <p className="muted">Chưa có sản phẩm đã xóa.</p>
+            )}
+          </div>
+        )}
       </section>
 
       {query.isPending && <p className="loading">Đang tải kho…</p>}
-      {!query.isPending && !data?.warehouse.length && !data?.lots.length && (
-        <EmptyState
-          icon="inventory"
-          title="Chưa có hàng trong kho"
-          description={
-            isAdmin
-              ? "Thêm sản phẩm và tồn đầu để bắt đầu cấp hàng."
-              : "Hàng sẽ xuất hiện sau khi yêu cầu cấp hàng được nhận."
-          }
-          action={
-            isAdmin ? (
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => setCreating(true)}
-              >
-                Thêm sản phẩm
-              </button>
-            ) : undefined
-          }
-        />
-      )}
+      {tab !== "deleted" &&
+        !query.isPending &&
+        !data?.warehouse.length &&
+        !data?.lots.length && (
+          <EmptyState
+            icon="inventory"
+            title="Chưa có hàng trong kho"
+            description={
+              isAdmin
+                ? "Thêm sản phẩm và tồn đầu để bắt đầu cấp hàng."
+                : "Hàng sẽ xuất hiện sau khi yêu cầu cấp hàng được nhận."
+            }
+            action={
+              isAdmin ? (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() => setCreating(true)}
+                >
+                  Thêm sản phẩm
+                </button>
+              ) : undefined
+            }
+          />
+        )}
 
       {creating && <ProductDialog onClose={() => setCreating(false)} />}
       {managing && (
         <ManageDialog
           product={managing}
           onClose={() => setManaging(null)}
+          onDelete={() => {
+            setDeleting(managing);
+            setManaging(null);
+          }}
+          onHistory={() => {
+            setHistoryOf(managing);
+            setManaging(null);
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteProductDialog
+          product={deleting}
+          onClose={() => setDeleting(null)}
+        />
+      )}
+      {restoring && (
+        <RestoreProductDialog
+          product={restoring}
+          onClose={() => setRestoring(null)}
+        />
+      )}
+      {historyOf && (
+        <ProductHistoryDialog
+          product={historyOf}
+          onClose={() => setHistoryOf(null)}
         />
       )}
     </>
@@ -387,9 +513,13 @@ function ProductDialog({ onClose }: { onClose: () => void }) {
 function ManageDialog({
   product,
   onClose,
+  onDelete,
+  onHistory,
 }: {
   product: Product;
   onClose: () => void;
+  onDelete: () => void;
+  onHistory: () => void;
 }) {
   const write = useWrite();
   const [name, setName] = useState(product.name);
@@ -401,6 +531,7 @@ function ManageDialog({
   const [damaged, setDamaged] = useState(0);
   const [giftGood, setGiftGood] = useState(0);
   const [giftDamaged, setGiftDamaged] = useState(0);
+  const hasStock = (product.onHand ?? 0) !== 0 || (product.reserved ?? 0) !== 0;
 
   return (
     <Dialog open onClose={onClose} title={product.name} wide>
@@ -575,7 +706,228 @@ function ManageDialog({
         </button>
         <p className="fine-print">Dùng chung ô lý do ở phần điều chỉnh tồn.</p>
       </section>
+
+      <section className="dialog-section">
+        <h3>Lịch sử & xóa</h3>
+        <p className="fine-print">
+          Mỗi thay đổi sản phẩm được lưu thành một phiên bản kèm người thực
+          hiện. Sản phẩm đã xóa nằm trong tab “Đã xóa” và có thể khôi phục.
+        </p>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn ghost"
+            disabled={write.isPending}
+            onClick={onHistory}
+          >
+            Xem lịch sử (v{product.version})
+          </button>
+          <button
+            type="button"
+            className="btn ghost danger-text"
+            disabled={write.isPending || hasStock}
+            onClick={onDelete}
+          >
+            Xóa sản phẩm
+          </button>
+        </div>
+        {hasStock && (
+          <p className="fine-print">
+            Sản phẩm còn tồn kho hoặc đang giữ nên chưa thể xóa. Chuyển tồn về
+            0 trước, hoặc dùng “Ngừng cấp” nếu chỉ muốn ngừng bán.
+          </p>
+        )}
+      </section>
       <MutationStatus pending={write.isPending} error={write.error} />
+    </Dialog>
+  );
+}
+
+function DeleteProductDialog({
+  product,
+  onClose,
+}: {
+  product: Product;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Xóa sản phẩm · ${product.name}`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="delete-product-form"
+            className="btn danger"
+            disabled={write.isPending || !reason.trim()}
+          >
+            Xóa sản phẩm
+          </button>
+        </>
+      }
+    >
+      <form
+        id="delete-product-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/products/${product.id}`,
+              method: "DELETE",
+              body: { reason: reason.trim(), version: product.version },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <p className="dialog-text">
+          Sản phẩm sẽ bị ẩn khỏi kho và không thể dùng cho yêu cầu mới. Lịch
+          sử, lô hàng và các bút toán cũ vẫn được giữ; quản trị có thể khôi
+          phục sản phẩm trong tab “Đã xóa”. Chỉ xóa được sản phẩm không còn
+          tồn/đang giữ và chưa có đợt nhận hàng.
+        </p>
+        <Field label="Lý do xóa">
+          <textarea
+            autoFocus
+            required
+            maxLength={200}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: tạo nhầm sản phẩm, nhập sai tên"
+          />
+        </Field>
+        <p className="fine-print">
+          Kiểm tra phiên bản v{product.version} để tránh xóa nhầm dữ liệu vừa
+          được người khác thay đổi.
+        </p>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+function RestoreProductDialog({
+  product,
+  onClose,
+}: {
+  product: Product;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Khôi phục sản phẩm · ${product.name}`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="restore-product-form"
+            className="btn primary"
+            disabled={write.isPending}
+          >
+            Khôi phục
+          </button>
+        </>
+      }
+    >
+      <form
+        id="restore-product-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/products/${product.id}/restore`,
+              body: {
+                version: product.version,
+                ...(reason.trim() ? { reason: reason.trim() } : {}),
+              },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <p className="dialog-text">
+          Sản phẩm sẽ trở lại kho với trạng thái trước khi xóa. Lần khôi phục
+          được ghi vào lịch sử thành phiên bản mới.
+        </p>
+        <Field label="Lý do khôi phục (không bắt buộc)">
+          <textarea
+            maxLength={200}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: xóa nhầm, cần bán lại"
+          />
+        </Field>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+function ProductHistoryDialog({
+  product,
+  onClose,
+}: {
+  product: Product;
+  onClose: () => void;
+}) {
+  const query = useQuery({
+    queryKey: ["product-history", product.id],
+    queryFn: () =>
+      api<{ items: ProductRevision[] }>(`/products/${product.id}/history`),
+  });
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Lịch sử sản phẩm · ${product.name}`}
+      wide
+    >
+      <p className="fine-print">
+        Mỗi dòng là một phiên bản đã lưu. Phiên bản mới nhất ở trên cùng.
+      </p>
+      {query.error && <ErrorNotice error={query.error} />}
+      {query.isPending && <p className="loading">Đang tải lịch sử…</p>}
+      {query.data && !query.data.items.length && (
+        <p className="muted">Chưa có lịch sử cho sản phẩm này.</p>
+      )}
+      <ol className="history-list">
+        {(query.data?.items || []).map((item) => (
+          <li className="history-row" key={item.id}>
+            <div className="history-head">
+              <strong>
+                v{item.revision} · {revisionActions[item.action].label}
+              </strong>
+              <Badge tone={revisionActions[item.action].tone}>
+                {item.actorName || "Hệ thống"}
+              </Badge>
+            </div>
+            <small>
+              {date(item.createdAt)}
+              {item.reason ? ` · ${item.reason}` : ""}
+            </small>
+            <p className="fine-print">
+              Giá bán {money(item.snapshot.price)} · giá vốn{" "}
+              {money(item.snapshot.unitCost)} · tồn {item.snapshot.onHand} ·
+              giữ {item.snapshot.reserved} ·{" "}
+              {item.snapshot.active ? "đang cấp" : "ngừng cấp"}
+            </p>
+          </li>
+        ))}
+      </ol>
     </Dialog>
   );
 }

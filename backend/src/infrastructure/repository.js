@@ -35,8 +35,26 @@ function productRow(r) {
     category: r.category,
     image: r.image,
     stock: r.stock,
+    revision: r.revision,
+    deletedAt: r.deleted_at,
+    deletedBy: r.deleted_by,
+    deleteReason: r.delete_reason,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+  };
+}
+function productRevisionRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    productId: r.product_id,
+    revision: r.revision,
+    action: r.action,
+    actorId: r.actor_id,
+    actorName: r.actor_name || null,
+    reason: r.reason,
+    snapshot: r.snapshot,
+    createdAt: r.created_at,
   };
 }
 function orderRow(r) {
@@ -408,28 +426,43 @@ async function getProductForUpdate(executor, id) {
     await one(executor, "SELECT * FROM products WHERE id = $1 FOR UPDATE", [id]),
   );
 }
-async function listProducts(executor, { limit, offset } = {}) {
+async function listProducts(
+  executor,
+  { limit, offset, includeDeleted = false } = {},
+) {
+  const where = includeDeleted ? "" : "WHERE deleted_at IS NULL";
   const rows = await many(
     executor,
     limit == null
-      ? "SELECT * FROM products ORDER BY id"
-      : "SELECT * FROM products ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2",
+      ? `SELECT * FROM products ${where} ORDER BY id`
+      : `SELECT * FROM products ${where}
+          ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2`,
     limit == null ? [] : [offset, limit],
+  );
+  return rows.map(productRow);
+}
+async function listDeletedProducts(executor, { limit, offset } = {}) {
+  const rows = await many(
+    executor,
+    `SELECT * FROM products WHERE deleted_at IS NOT NULL
+      ORDER BY deleted_at DESC, id DESC OFFSET $1 LIMIT $2`,
+    [offset, limit],
   );
   return rows.map(productRow);
 }
 async function countLegacyProducts(executor) {
   const row = await one(
     executor,
-    "SELECT count(*)::int AS count FROM products WHERE inventory_version IS DISTINCT FROM 1",
+    `SELECT count(*)::int AS count FROM products
+      WHERE deleted_at IS NULL AND inventory_version IS DISTINCT FROM 1`,
   );
   return row.count;
 }
 async function createProduct(executor, data) {
   const row = await one(
     executor,
-    `INSERT INTO products (id, name, price, unit_cost, on_hand, damaged_on_hand, reserved, active, inventory_version, category, image)
-     VALUES ($1, $2, $3, $4, $5, 0, 0, true, 1, $6, $7) RETURNING *`,
+    `INSERT INTO products (id, name, price, unit_cost, on_hand, damaged_on_hand, reserved, active, inventory_version, category, image, revision)
+     VALUES ($1, $2, $3, $4, $5, 0, 0, true, 1, $6, $7, 1) RETURNING *`,
     [
       objectId(),
       data.name,
@@ -447,7 +480,7 @@ async function saveProduct(executor, product) {
     executor,
     `UPDATE products SET name = $2, price = $3, unit_cost = $4, on_hand = $5,
        damaged_on_hand = $6, reserved = $7, active = $8, inventory_version = $9,
-       category = $10, image = $11, stock = $12, updated_at = now()
+       category = $10, image = $11, stock = $12, revision = $13, updated_at = now()
      WHERE id = $1 RETURNING *`,
     [
       product.id,
@@ -462,9 +495,70 @@ async function saveProduct(executor, product) {
       product.category || "",
       product.image || "",
       product.stock ?? null,
+      product.revision || 0,
     ],
   );
   return productRow(row);
+}
+async function archiveProduct(executor, id, { actorId, reason, revision }) {
+  const row = await one(
+    executor,
+    `UPDATE products
+        SET deleted_at = now(), deleted_by = $2, delete_reason = $3,
+            revision = $4, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [id, actorId || null, reason || null, revision],
+  );
+  return productRow(row);
+}
+async function restoreProduct(executor, id, { revision }) {
+  const row = await one(
+    executor,
+    `UPDATE products
+        SET deleted_at = NULL, deleted_by = NULL, delete_reason = NULL,
+            revision = $2, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [id, revision],
+  );
+  return productRow(row);
+}
+async function createProductRevision(executor, data) {
+  const row = await one(
+    executor,
+    `INSERT INTO product_revisions (id, product_id, revision, action, actor_id, reason, snapshot)
+     VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+    [
+      objectId(),
+      data.productId,
+      data.revision,
+      data.action,
+      data.actorId || null,
+      data.reason || null,
+      json(data.snapshot),
+    ],
+  );
+  return productRevisionRow(row);
+}
+async function listProductRevisions(executor, productId, { limit = 100 } = {}) {
+  const rows = await many(
+    executor,
+    `SELECT revisions.*, users.name AS actor_name
+       FROM product_revisions revisions
+       LEFT JOIN users ON users.id = revisions.actor_id
+      WHERE revisions.product_id = $1
+      ORDER BY revisions.revision DESC, revisions.id DESC
+      LIMIT $2`,
+    [productId, limit],
+  );
+  return rows.map(productRevisionRow);
+}
+async function countReceiptsByProduct(executor, productId) {
+  const row = await one(
+    executor,
+    "SELECT count(*)::int AS count FROM receipts WHERE product_id = $1",
+    [productId],
+  );
+  return row.count;
 }
 
 async function createOrder(executor, data) {
@@ -573,6 +667,48 @@ async function approvedOrderStats(executor, periodIds) {
     amount: Number(row.amount),
     orderCount: row.order_count,
     orderIds: row.order_ids || [],
+  }));
+}
+async function orderTotalsByWeek(executor, periodIds) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT o.intended_period_id AS period_id, o.id AS order_id,
+              o.member_id, o.member_name, o.status,
+              (item->>'quantity')::int AS quantity,
+              (item->>'price')::bigint AS price
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(o.items) item
+        WHERE o.schema_version = 1
+          AND o.intended_period_id = ANY($1)
+          AND o.status NOT IN ('REJECTED', 'CANCELLED')
+          AND jsonb_typeof(item) = 'object'
+          AND item ? 'productId'
+          AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+          AND (item->>'price') ~ '^[0-9]{1,15}$'
+     )
+     SELECT l.period_id, l.member_id,
+            COALESCE(NULLIF(max(l.member_name), ''), max(u.name), 'Khách đã xóa') AS member_name,
+            COALESCE(u.group_name, '') AS group_name,
+            count(DISTINCT l.order_id)::int AS order_count,
+            count(DISTINCT l.order_id) FILTER (WHERE l.status = 'PENDING')::int AS pending_order_count,
+            sum(l.quantity)::int AS quantity,
+            sum(l.quantity * l.price)::bigint AS amount
+       FROM lines l
+       LEFT JOIN users u ON u.id = l.member_id
+      GROUP BY l.period_id, l.member_id, u.group_name
+      ORDER BY l.period_id, amount DESC, member_name`,
+    [periodIds],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    group: row.group_name,
+    orderCount: row.order_count,
+    pendingOrderCount: row.pending_order_count,
+    quantity: row.quantity,
+    amount: Number(row.amount),
   }));
 }
 async function orderMemberIdsByWeek(executor, periodIds) {
@@ -1322,9 +1458,15 @@ module.exports = {
   getProduct,
   getProductForUpdate,
   listProducts,
+  listDeletedProducts,
   countLegacyProducts,
   createProduct,
   saveProduct,
+  archiveProduct,
+  restoreProduct,
+  createProductRevision,
+  listProductRevisions,
+  countReceiptsByProduct,
   createOrder,
   getOrder,
   getOrderForUpdate,
@@ -1332,6 +1474,7 @@ module.exports = {
   listOrders,
   countLegacyOrders,
   approvedOrderStats,
+  orderTotalsByWeek,
   orderMemberIdsByWeek,
   unreceivedOrdersByWeek,
   syncOrderItemProductName,

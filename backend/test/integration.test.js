@@ -51,7 +51,7 @@ async function ok(path, method, body, token, key) {
 
 before(async () => {
   if (!enabled) return;
-  await query(`TRUNCATE users, products, orders, receipts, receipt_voids, reports, movements,
+  await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
     system_guards, kpi_phases, kpi_snapshots`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
@@ -168,6 +168,135 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       409,
     );
     assert.equal((await request("/tasks", "GET", undefined, member)).status, 403);
+  });
+
+  await t.test("product deletion is versioned, logged and restorable", async () => {
+    const disposable = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm tạo nhầm",
+        price: 1000,
+        unitCost: 500,
+        openingStock: 0,
+      },
+      admin,
+    );
+    assert.equal(disposable.version, 1);
+    assert.equal(
+      (
+        await request(
+          `/products/${disposable.id}`,
+          "DELETE",
+          { reason: "Thử xóa", version: disposable.version },
+          member,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          `/products/${disposable.id}`,
+          "DELETE",
+          { reason: "Thiếu phiên bản" },
+          admin,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          `/products/${disposable.id}`,
+          "DELETE",
+          { reason: "Sai phiên bản", version: disposable.version + 5 },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    const deleted = await ok(
+      `/products/${disposable.id}`,
+      "DELETE",
+      { reason: "Tạo nhầm", version: disposable.version },
+      admin,
+    );
+    assert.equal(deleted.deleted, true);
+    assert.ok(deleted.deletedAt);
+    assert.equal(deleted.version, 2);
+    const current = await ok("/products?limit=200", "GET", undefined, admin);
+    assert.equal(current.items.some((item) => item.id === disposable.id), false);
+    const deletedList = await ok(
+      "/products/deleted?limit=200",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      deletedList.items.some((item) => item.id === disposable.id),
+      true,
+    );
+    assert.equal(
+      (
+        await request(
+          `/products/${disposable.id}`,
+          "PUT",
+          { name: "Đổi tên sau khi xóa" },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    const restored = await ok(
+      `/products/${disposable.id}/restore`,
+      "POST",
+      { reason: "Khôi phục do xóa nhầm", version: deleted.version },
+      admin,
+    );
+    assert.equal(restored.restored, true);
+    assert.equal(restored.deletedAt, null);
+    assert.equal(restored.version, 3);
+    const afterRestore = await ok(
+      "/products?limit=200",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      afterRestore.items.some((item) => item.id === disposable.id),
+      true,
+    );
+    const history = await ok(
+      `/products/${disposable.id}/history`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.deepEqual(
+      history.items.map((item) => item.action),
+      ["RESTORE", "DELETE", "CREATE"],
+    );
+    assert.deepEqual(
+      history.items.map((item) => item.revision),
+      [3, 2, 1],
+    );
+    assert.equal(history.items[1].reason, "Tạo nhầm");
+
+    const stocked = await ok(
+      "/products",
+      "POST",
+      { name: "Sản phẩm còn tồn", price: 1000, openingStock: 1 },
+      admin,
+    );
+    const blocked = await request(
+      `/products/${stocked.id}`,
+      "DELETE",
+      { reason: "Thử xóa còn tồn", version: stocked.version },
+      admin,
+    );
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "PRODUCT_HAS_STOCK");
   });
 
   await t.test("concurrent orders cannot oversell capacity", async () => {
@@ -435,6 +564,16 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       stats.product.members.find((item) => item.memberName === "Alice").quantity,
       15,
     );
+    const kpiCheck = stats.week.kpiChecks.find(
+      (item) => item.memberName === "Alice",
+    );
+    assert.equal(kpiCheck.orders, 3);
+    assert.equal(kpiCheck.pendingOrders, 0);
+    assert.equal(kpiCheck.amount, 400000);
+    assert.equal(kpiCheck.targetRevenue, 50000);
+    assert.equal(kpiCheck.belowKpi, false);
+    assert.equal(stats.week.checkedKpiMembers, 1);
+    assert.equal(stats.week.belowKpiMembers, 0);
     assert.equal(stats.week.unreceivedMembers, 1);
     assert.equal(stats.week.unreceivedQuantity, 15);
     assert.equal(stats.week.unreceivedOrders.length, 2);
@@ -506,6 +645,42 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(stats.week.unreceivedOrders.length, 0);
     assert.equal(stats.week.unreceivedQuantity, 0);
     assert.equal(stats.data.totals.unreceivedOrders, 0);
+    const afterCancel = stats.week.kpiChecks.find(
+      (item) => item.memberName === "Alice",
+    );
+    assert.equal(afterCancel.orders, 2);
+    assert.equal(afterCancel.amount, 300000);
+    const aliceId = (await ok("/auth/me", "GET", undefined, member)).id;
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: aliceId,
+        periodId: W2,
+        targetRevenue: 500000,
+        reason: "Kiểm tra KPI đặt hàng",
+      },
+      admin,
+    );
+    stats = await statsFor();
+    const belowCheck = stats.week.kpiChecks.find(
+      (item) => item.memberName === "Alice",
+    );
+    assert.equal(belowCheck.targetRevenue, 500000);
+    assert.equal(belowCheck.belowKpi, true);
+    assert.equal(stats.week.checkedKpiMembers, 1);
+    assert.equal(stats.week.belowKpiMembers, 1);
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: aliceId,
+        periodId: W2,
+        targetRevenue: 50000,
+        reason: "Khôi phục KPI kiểm thử",
+      },
+      admin,
+    );
     await repo.deleteUserHard(undefined, missingMember.id);
   });
 

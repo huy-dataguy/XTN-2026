@@ -1,5 +1,6 @@
 const repo = require("../infrastructure/repository");
 const { weeks, bounds, safeMoney } = require("../domain/policy");
+const kpi = require("./kpi");
 
 const emptyWeek = (periodId) => ({
   periodId,
@@ -14,17 +15,29 @@ const emptyWeek = (periodId) => ({
   unreceivedQuantity: 0,
   unreceivedOrders: [],
   products: [],
+  kpiChecks: [],
+  checkedKpiMembers: 0,
+  belowKpiMembers: 0,
 });
 
 async function approvedWeekly(from, to, tx) {
   const keys = weeks(from, to);
   const rows = await repo.approvedOrderStats(tx, keys);
+  const orderTotals = await repo.orderTotalsByWeek(tx, keys);
   const orderedRows = await repo.orderMemberIdsByWeek(tx, keys);
   const unreceivedRows = await repo.unreceivedOrdersByWeek(tx, keys);
   const activeMembers = await repo.listMembers(tx, {
     createdBefore: bounds(keys[keys.length - 1]).end,
     activeOnly: true,
   });
+  const orderedMemberIds = [...new Set(orderTotals.map((row) => row.memberId))];
+  const states = orderedMemberIds.length
+    ? await repo.getMemberPeriods(tx, { memberIds: orderedMemberIds, keys })
+    : [];
+  const stateBySlot = new Map(
+    states.map((state) => [`${state.memberId}:${state.periodId}`, state]),
+  );
+  const globalTargets = await kpi.targetsByWeek(tx, keys);
   const weeksById = new Map(keys.map((key) => [key, emptyWeek(key)]));
   const orderSets = new Map(keys.map((key) => [key, new Set()]));
   const memberSets = new Map(keys.map((key) => [key, new Set()]));
@@ -33,9 +46,13 @@ async function approvedWeekly(from, to, tx) {
     keys.map((key) => [key, new Map()]),
   );
   const unreceivedByWeek = new Map(keys.map((key) => [key, []]));
+  const orderTotalsMap = new Map(keys.map((key) => [key, []]));
 
+  for (const row of orderTotals)
+    orderTotalsMap.get(row.periodId)?.push(row);
   for (const row of orderedRows)
     orderedSets.get(row.periodId)?.add(row.memberId);
+
   for (const row of unreceivedRows)
     unreceivedByWeek.get(row.periodId)?.push(row);
 
@@ -109,6 +126,36 @@ async function approvedWeekly(from, to, tx) {
         +new Date(a.createdAt) - +new Date(b.createdAt) ||
         a.orderId.localeCompare(b.orderId),
     );
+    const kpiChecks = (orderTotalsMap.get(key) || [])
+      .map((row) => {
+        const memberTarget =
+          stateBySlot.get(`${row.memberId}:${key}`)?.targetRevenue ??
+          globalTargets.get(key) ??
+          null;
+        const targetRevenue =
+          memberTarget != null && memberTarget > 0 ? memberTarget : null;
+        return {
+          memberId: row.memberId,
+          memberName: row.memberName,
+          group: row.group || "",
+          orders: row.orderCount,
+          pendingOrders: row.pendingOrderCount,
+          quantity: row.quantity,
+          amount: safeMoney(row.amount),
+          targetRevenue,
+          achievement:
+            targetRevenue == null
+              ? null
+              : (row.amount / targetRevenue) * 100,
+          belowKpi: targetRevenue != null && row.amount < targetRevenue,
+        };
+      })
+      .sort(
+        (a, b) =>
+          Number(b.belowKpi) - Number(a.belowKpi) ||
+          (a.achievement ?? Infinity) - (b.achievement ?? Infinity) ||
+          a.memberName.localeCompare(b.memberName),
+      );
     week.products = products;
     week.orders = orderSets.get(key).size;
     week.members = memberSets.get(key).size;
@@ -123,6 +170,11 @@ async function approvedWeekly(from, to, tx) {
       (sum, order) => safeMoney(sum + order.remainingQuantity),
       0,
     );
+    week.kpiChecks = kpiChecks;
+    week.checkedKpiMembers = kpiChecks.filter(
+      (check) => check.targetRevenue != null,
+    ).length;
+    week.belowKpiMembers = kpiChecks.filter((check) => check.belowKpi).length;
   }
 
   const allOrders = new Set();
@@ -134,6 +186,8 @@ async function approvedWeekly(from, to, tx) {
     amount: 0,
     unreceivedOrders: 0,
     unreceivedQuantity: 0,
+    checkedKpiMembers: 0,
+    belowKpiMembers: 0,
   };
   for (const key of keys) {
     const week = weeksById.get(key);
@@ -144,6 +198,8 @@ async function approvedWeekly(from, to, tx) {
     totals.unreceivedQuantity = safeMoney(
       totals.unreceivedQuantity + week.unreceivedQuantity,
     );
+    totals.checkedKpiMembers += week.checkedKpiMembers;
+    totals.belowKpiMembers += week.belowKpiMembers;
     for (const id of orderSets.get(key)) allOrders.add(id);
     for (const id of memberSets.get(key)) allMembers.add(id);
   }

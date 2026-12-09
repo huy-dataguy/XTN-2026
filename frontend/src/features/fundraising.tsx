@@ -13,9 +13,11 @@ import type {
 import {
   Badge,
   ErrorNotice,
+  Icon,
   Segmented,
   StatCard,
   addDays,
+  initials,
   money,
   monday,
   weekRange,
@@ -60,6 +62,142 @@ function barWidth(value: number, max: number) {
   return Math.max(3, Math.round((value / max) * 100));
 }
 
+function ParticipationRing({
+  value,
+  total,
+  label,
+}: {
+  value: number;
+  total: number;
+  label: string;
+}) {
+  const ratio = total > 0 ? Math.min(1, value / total) : 0;
+  const circumference = 2 * Math.PI * 15;
+  return (
+    <div className="participation">
+      <svg
+        viewBox="0 0 40 40"
+        role="img"
+        aria-label={`${value}/${total} ${label}`}
+      >
+        <circle className="ring-track" cx="20" cy="20" r="15" />
+        {ratio > 0 && (
+          <circle
+            className="ring-value"
+            cx="20"
+            cy="20"
+            r="15"
+            strokeDasharray={`${circumference * ratio} ${circumference}`}
+            transform="rotate(-90 20 20)"
+          />
+        )}
+      </svg>
+      <span className="participation-copy">
+        <strong>
+          {value}
+          <span>/{total}</span>
+        </strong>
+        <small>{label}</small>
+      </span>
+    </div>
+  );
+}
+
+function GroupPodiumCard({
+  group,
+  place,
+  max,
+  mine,
+}: {
+  group: FundraisingGroup;
+  place: number;
+  max: number;
+  mine: boolean;
+}) {
+  return (
+    <article
+      className={`podium-card group-podium place-${place} ${mine ? "is-mine" : ""}`}
+    >
+      <div className="podium-head">
+        <span className="podium-medal">{group.rank ?? place}</span>
+        <span className="podium-kicker">
+          {group.rank === 1 ? (
+            <>
+              <Icon name="trophy" size={12} /> Dẫn đầu
+            </>
+          ) : (
+            `Hạng ${group.rank ?? place}`
+          )}
+        </span>
+        {mine && <span className="you">Bạn</span>}
+      </div>
+      <strong className="podium-name">{group.group}</strong>
+      <span className="podium-value">{money(group.revenue)}</span>
+      <span className="podium-bar" aria-hidden="true">
+        <i style={{ width: `${barWidth(group.revenue, max)}%` }} />
+      </span>
+      <span className="podium-meta">
+        {group.memberCount} thành viên · {group.participatingMembers} có phát
+        sinh
+      </span>
+      <div className="podium-foot">
+        <span>Lãi {money(group.contribution)}</span>
+        <Badge tone={kpiTone(group.achievement, group.complete)}>
+          {kpiLabel(group.achievement, group.complete)}
+        </Badge>
+      </div>
+    </article>
+  );
+}
+
+function GroupRankRow({
+  group,
+  max,
+  mine,
+}: {
+  group: FundraisingGroup;
+  max: number;
+  mine: boolean;
+}) {
+  const idle = group.rank == null;
+  return (
+    <div
+      className={`rank-row group-rank-row ${mine ? "is-mine" : ""} ${idle ? "is-idle" : ""}`}
+    >
+      <span className={`rank-chip ${rankTone(group.rank)}`}>
+        {rankLabel(group.rank)}
+      </span>
+      <div className="rank-copy">
+        <strong>
+          {group.group}
+          {mine && <span className="you">Bạn</span>}
+        </strong>
+        <small>
+          {group.memberCount} thành viên · {group.participatingMembers} có phát
+          sinh
+          {group.missingTargets > 0
+            ? ` · ${group.missingTargets} lượt thiếu KPI`
+            : ""}
+        </small>
+      </div>
+      <span className="rank-bar" aria-hidden="true">
+        <i style={{ width: `${barWidth(group.revenue, max)}%` }} />
+      </span>
+      <div className="rank-money">
+        <strong>{money(group.revenue)}</strong>
+        <small>Lãi {money(group.contribution)}</small>
+      </div>
+      {idle ? (
+        <Badge tone="gray">Chưa phát sinh</Badge>
+      ) : (
+        <Badge tone={kpiTone(group.achievement, group.complete)}>
+          {kpiLabel(group.achievement, group.complete)}
+        </Badge>
+      )}
+    </div>
+  );
+}
+
 function GroupBoard({
   groups,
   myGroup,
@@ -73,76 +211,168 @@ function GroupBoard({
     (value, group) => Math.max(value, group.revenue),
     0,
   );
+  const ranked = groups.filter((group) => group.rank != null);
+  const podium = ranked.slice(0, 3);
+  const podiumNames = new Set(podium.map((group) => group.group));
+  const rest = groups.filter((group) => !podiumNames.has(group.group));
+  const totalMembers = groups.reduce(
+    (sum, group) => sum + group.memberCount,
+    0,
+  );
+  const activeMembers = groups.reduce(
+    (sum, group) => sum + group.participatingMembers,
+    0,
+  );
+
   return (
-    <section className="panel">
-      <div className="section-head">
-        <h2>Xếp hạng ban</h2>
-        <small>
-          {periodLabel} · {groups.length} ban · theo doanh thu
-        </small>
+    <section className="panel leaderboard-panel">
+      <div className="leaderboard-head">
+        <div>
+          <span className="eyebrow">Thi đua tập thể</span>
+          <h2>Xếp hạng ban</h2>
+          <small>
+            {periodLabel} · {groups.length} ban · xếp theo doanh thu
+          </small>
+        </div>
+        <ParticipationRing
+          value={activeMembers}
+          total={totalMembers}
+          label="thành viên có phát sinh"
+        />
       </div>
-      <div className="leader-list">
-        {groups.map((group) => (
+
+      {podium.length > 0 ? (
+        <>
           <div
-            className={`leader-row ${group.group === myGroup ? "is-mine" : ""}`}
-            key={group.group}
+            className={`podium ${
+              podium.length === 1
+                ? "is-single"
+                : podium.length === 2
+                  ? "is-pair"
+                  : ""
+            }`}
           >
-            <span className={`rank leader-rank ${rankTone(group.rank)}`}>
-              {rankLabel(group.rank)}
-            </span>
-            <div className="leader-copy">
-              <strong>
-                {group.group}
-                {group.group === myGroup && <span className="you">Bạn</span>}
-              </strong>
-              <small>
-                {group.memberCount} thành viên · {group.participatingMembers} có
-                phát sinh
-                {group.missingTargets > 0
-                  ? ` · ${group.missingTargets} lượt thiếu KPI`
-                  : ""}
-              </small>
-            </div>
-            <span className="leader-bar" aria-hidden="true">
-              <i style={{ width: `${barWidth(group.revenue, max)}%` }} />
-            </span>
-            <div className="leader-money">
-              <strong>{money(group.revenue)}</strong>
-              <small>Lãi {money(group.contribution)}</small>
-            </div>
-            <Badge tone={kpiTone(group.achievement, group.complete)}>
-              {kpiLabel(group.achievement, group.complete)}
-            </Badge>
+            {podium.map((group, index) => (
+              <GroupPodiumCard
+                key={group.group}
+                group={group}
+                place={index + 1}
+                max={max}
+                mine={group.group === myGroup}
+              />
+            ))}
           </div>
-        ))}
-        {!groups.length && (
-          <p className="muted">Chưa có kết quả trong phạm vi này.</p>
-        )}
-      </div>
+          {rest.length > 0 && (
+            <div className="rank-chart">
+              {rest.map((group) => (
+                <GroupRankRow
+                  key={group.group}
+                  group={group}
+                  max={max}
+                  mine={group.group === myGroup}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      ) : (
+        <div className="standby">
+          <div className="standby-copy">
+            <span className="standby-icon">
+              <Icon name="trophy" size={22} />
+            </span>
+            <div>
+              <strong>Chưa có phát sinh trong phạm vi này</strong>
+              <p>Bảng xếp hạng sẽ cập nhật ngay khi báo cáo được duyệt.</p>
+            </div>
+          </div>
+          <div className="group-roster">
+            {groups.map((group) => (
+              <div className="group-roster-card" key={group.group}>
+                <span className="group-dot" aria-hidden="true" />
+                <strong>{group.group}</strong>
+                <small>{group.memberCount} thành viên</small>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {!groups.length && (
+        <p className="muted">Chưa có kết quả trong phạm vi này.</p>
+      )}
     </section>
   );
 }
 
-function MemberRow({
+function MemberPodiumCard({
+  member,
+  place,
+  selfId,
+  maxRevenue,
+}: {
+  member: FundraisingMember;
+  place: number;
+  selfId: string;
+  maxRevenue: number;
+}) {
+  return (
+    <article
+      className={`podium-card member-podium place-${place} ${
+        member.memberId === selfId ? "is-mine" : ""
+      }`}
+    >
+      <div className="podium-head">
+        <span className={`podium-avatar ${rankTone(member.rank)}`}>
+          {initials(member.memberName)}
+        </span>
+        <span className="podium-medal">{member.rank ?? place}</span>
+        {member.memberId === selfId && <span className="you">Bạn</span>}
+      </div>
+      <strong className="podium-name">{member.memberName}</strong>
+      <small className="podium-group">
+        {member.group}
+        {member.groupChanged ? " · đổi ban trong giai đoạn" : ""}
+      </small>
+      <span className="podium-value">{money(member.revenue)}</span>
+      <span className="podium-bar" aria-hidden="true">
+        <i style={{ width: `${barWidth(member.revenue, maxRevenue)}%` }} />
+      </span>
+      <div className="podium-foot">
+        <span>{member.sold} sản phẩm</span>
+        <Badge tone={kpiTone(member.achievement, member.complete)}>
+          {kpiLabel(member.achievement, member.complete)}
+        </Badge>
+      </div>
+    </article>
+  );
+}
+
+function MemberRankRow({
   member,
   selfId,
   view,
   maxRevenue,
+  idle = false,
 }: {
   member: FundraisingMember;
   selfId: string;
   view: "week" | "phase";
   maxRevenue: number;
+  idle?: boolean;
 }) {
   return (
     <div
-      className={`member-row leader-member ${member.memberId === selfId ? "is-self" : ""}`}
-      key={member.memberId}
+      className={`rank-row member-rank-row ${
+        member.memberId === selfId ? "is-self" : ""
+      } ${idle ? "is-idle" : ""}`}
     >
-      <span className={`rank leader-rank ${rankTone(member.rank)}`}>
+      <span className={`rank-chip ${rankTone(member.rank)}`}>
         {rankLabel(member.rank)}
       </span>
-      <div className="member-copy">
+      <span className={`rank-avatar ${rankTone(member.rank)}`}>
+        {initials(member.memberName)}
+      </span>
+      <div className="rank-copy">
         <strong>
           {member.memberName}
           {member.memberId === selfId && <span className="you">Bạn</span>}
@@ -155,19 +385,292 @@ function MemberRow({
             : ""}
         </small>
       </div>
-      <span className="member-bar" aria-hidden="true">
+      <span className="rank-bar" aria-hidden="true">
         <i style={{ width: `${barWidth(member.revenue, maxRevenue)}%` }} />
       </span>
-      <div className="member-money">
+      <div className="rank-money">
         <strong>{money(member.revenue)}</strong>
         <small>
           {member.sold} sản phẩm · lãi {money(member.contribution)}
         </small>
       </div>
-      <Badge tone={kpiTone(member.achievement, member.complete)}>
-        {kpiLabel(member.achievement, member.complete)}
-      </Badge>
+      {idle ? (
+        <Badge tone="gray">Chưa phát sinh</Badge>
+      ) : (
+        <Badge tone={kpiTone(member.achievement, member.complete)}>
+          {kpiLabel(member.achievement, member.complete)}
+        </Badge>
+      )}
     </div>
+  );
+}
+
+function RosterCard({
+  member,
+  selfId,
+}: {
+  member: FundraisingMember;
+  selfId: string;
+}) {
+  return (
+    <div
+      className={`roster-card ${member.memberId === selfId ? "is-self" : ""}`}
+    >
+      <span className="avatar roster-avatar">
+        {initials(member.memberName)}
+      </span>
+      <div className="roster-copy">
+        <strong>
+          {member.memberName}
+          {member.memberId === selfId && <span className="you">Bạn</span>}
+        </strong>
+        <small>{member.group}</small>
+      </div>
+      <span className="roster-status">Chưa phát sinh</span>
+    </div>
+  );
+}
+
+function MemberBoard({
+  members,
+  selfId,
+  view,
+  periodLabel,
+}: {
+  members: FundraisingMember[];
+  selfId: string;
+  view: "week" | "phase";
+  periodLabel: string;
+}) {
+  const [search, setSearch] = useState("");
+  const [groupFilter, setGroupFilter] = useState("ALL");
+  const [expanded, setExpanded] = useState(false);
+  const maxRevenue = members.reduce(
+    (max, member) => Math.max(max, member.revenue),
+    0,
+  );
+  const groupOptions = useMemo(
+    () =>
+      [...new Set(members.map((member) => member.group))].sort((a, b) =>
+        a.localeCompare(b, "vi"),
+      ),
+    [members],
+  );
+  const term = search.trim().toLowerCase();
+  const filtering = term.length > 0 || groupFilter !== "ALL";
+  const filteredMembers = useMemo(
+    () =>
+      members.filter(
+        (member) =>
+          (groupFilter === "ALL" || member.group === groupFilter) &&
+          (!term ||
+            member.memberName.toLowerCase().includes(term) ||
+            member.group.toLowerCase().includes(term)),
+      ),
+    [members, groupFilter, term],
+  );
+  const ranked = filteredMembers.filter((member) => member.rank != null);
+  const unranked = filteredMembers.filter((member) => member.rank == null);
+  const podium = filtering ? [] : ranked.slice(0, 3);
+  const podiumIds = new Set(podium.map((member) => member.memberId));
+  const restRanked = ranked.filter(
+    (member) => !podiumIds.has(member.memberId),
+  );
+  const visibleRanked =
+    filtering || expanded ? restRanked : restRanked.slice(0, 9);
+  const visibleRoster =
+    filtering || expanded ? unranked : unranked.slice(0, 12);
+  const activeMembers = members.filter((member) => member.revenue > 0).length;
+  const hiddenRanked = restRanked.length - visibleRanked.length;
+  const showRankedToggle = !filtering && restRanked.length > 9;
+  const showRosterToggle =
+    !filtering && ranked.length === 0 && filteredMembers.length > 12;
+
+  const reset = () => {
+    setSearch("");
+    setGroupFilter("ALL");
+    setExpanded(false);
+  };
+
+  return (
+    <section className="panel leaderboard-panel">
+      <div className="leaderboard-head">
+        <div>
+          <span className="eyebrow">Thi đua cá nhân</span>
+          <h2>Bảng xếp hạng cá nhân</h2>
+          <small>
+            {periodLabel} ·{" "}
+            {filtering
+              ? `${filteredMembers.length}/${members.length}`
+              : members.length}{" "}
+            thành viên · xếp theo doanh thu
+          </small>
+        </div>
+        <ParticipationRing
+          value={activeMembers}
+          total={members.length}
+          label="có phát sinh"
+        />
+      </div>
+
+      <div className="toolbar leader-toolbar">
+        <div className="toolbar-filters">
+          {groupOptions.length > 0 && (
+            <select
+              className="toolbar-select"
+              value={groupFilter}
+              onChange={(event) => setGroupFilter(event.target.value)}
+              aria-label="Lọc theo ban"
+            >
+              <option value="ALL">Tất cả ban</option>
+              {groupOptions.map((group) => (
+                <option key={group} value={group}>
+                  {group}
+                </option>
+              ))}
+            </select>
+          )}
+          <label className="search-box compact leader-search">
+            <Icon name="search" size={15} />
+            <input
+              placeholder="Tìm tên hoặc ban"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Tìm thành viên"
+            />
+          </label>
+        </div>
+        {filtering && (
+          <button type="button" className="btn sm ghost" onClick={reset}>
+            Xóa lọc
+          </button>
+        )}
+      </div>
+
+      {podium.length > 0 && (
+        <div
+          className={`podium ${
+            podium.length === 1
+              ? "is-single"
+              : podium.length === 2
+                ? "is-pair"
+                : ""
+          }`}
+        >
+          {podium.map((member, index) => (
+            <MemberPodiumCard
+              key={member.memberId}
+              member={member}
+              place={index + 1}
+              selfId={selfId}
+              maxRevenue={maxRevenue}
+            />
+          ))}
+        </div>
+      )}
+
+      {visibleRanked.length > 0 && (
+        <div className="rank-chart">
+          {visibleRanked.map((member) => (
+            <MemberRankRow
+              key={member.memberId}
+              member={member}
+              selfId={selfId}
+              view={view}
+              maxRevenue={maxRevenue}
+            />
+          ))}
+        </div>
+      )}
+
+      {ranked.length === 0 && filteredMembers.length > 0 && (
+        <>
+          <div className="standby compact">
+            <div className="standby-copy">
+              <span className="standby-icon">
+                <Icon name="trophy" size={20} />
+              </span>
+              <div>
+                <strong>Chưa có phát sinh trong phạm vi này</strong>
+                <p>
+                  Danh sách bên dưới sẽ được xếp hạng khi có báo cáo được duyệt.
+                </p>
+              </div>
+            </div>
+          </div>
+          <div className="roster-grid">
+            {visibleRoster.map((member) => (
+              <RosterCard
+                key={member.memberId}
+                member={member}
+                selfId={selfId}
+              />
+            ))}
+          </div>
+        </>
+      )}
+
+      {filtering && unranked.length > 0 && ranked.length > 0 && (
+        <>
+          <p className="rank-divider">Chưa có phát sinh</p>
+          {unranked.map((member) => (
+            <MemberRankRow
+              key={member.memberId}
+              member={member}
+              selfId={selfId}
+              view={view}
+              maxRevenue={maxRevenue}
+              idle
+            />
+          ))}
+        </>
+      )}
+
+      {!filtering && ranked.length > 0 && unranked.length > 0 && (
+        <details className="roster-disclosure">
+          <summary>
+            <span>{unranked.length} thành viên chưa có phát sinh</span>
+            <Icon name="down" size={15} />
+          </summary>
+          <div className="roster-grid">
+            {unranked.map((member) => (
+              <RosterCard
+                key={member.memberId}
+                member={member}
+                selfId={selfId}
+              />
+            ))}
+          </div>
+        </details>
+      )}
+
+      {showRankedToggle && (
+        <button
+          type="button"
+          className="btn sm ghost show-all"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? "Thu gọn"
+            : `Xem thêm ${hiddenRanked} thành viên`}
+        </button>
+      )}
+      {showRosterToggle && (
+        <button
+          type="button"
+          className="btn sm ghost show-all"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? "Thu gọn"
+            : `Xem tất cả ${filteredMembers.length} thành viên`}
+        </button>
+      )}
+
+      {filteredMembers.length === 0 && (
+        <p className="muted">Không có thành viên phù hợp.</p>
+      )}
+    </section>
   );
 }
 
@@ -180,9 +683,6 @@ export default function Fundraising({ user }: { user: User }) {
   const to =
     view === "week" ? from : toParam ? normalizeWeek(toParam) : from;
   const current = monday();
-  const [search, setSearch] = useState("");
-  const [groupFilter, setGroupFilter] = useState("ALL");
-  const [expanded, setExpanded] = useState(false);
 
   const query = useQuery({
     queryKey: ["fundraising", from, to],
@@ -202,30 +702,6 @@ export default function Fundraising({ user }: { user: User }) {
   const self = members.find((member) => member.memberId === user.id);
   const myGroupName = self?.group || user.group || FALLBACK_GROUP;
   const myGroup = groups.find((group) => group.group === myGroupName);
-  const groupOptions = useMemo(
-    () => groups.map((group) => group.group),
-    [groups],
-  );
-  const maxRevenue = members.reduce(
-    (max, member) => Math.max(max, member.revenue),
-    0,
-  );
-  const term = search.trim().toLowerCase();
-  const filteredMembers = useMemo(
-    () =>
-      members.filter(
-        (member) =>
-          (groupFilter === "ALL" || member.group === groupFilter) &&
-          (!term ||
-            member.memberName.toLowerCase().includes(term) ||
-            member.group.toLowerCase().includes(term)),
-      ),
-    [members, groupFilter, term],
-  );
-  const visibleMembers =
-    expanded || term || groupFilter !== "ALL"
-      ? filteredMembers
-      : filteredMembers.slice(0, 12);
 
   const phaseWindow = () => {
     const first = data?.coverage.firstPeriodId || from;
@@ -275,7 +751,6 @@ export default function Fundraising({ user }: { user: User }) {
       previous.set("to", nextTo);
       return previous;
     });
-    setExpanded(false);
   };
   const switchView = (next: "week" | "phase") => {
     if (next === view) return;
@@ -632,77 +1107,12 @@ export default function Fundraising({ user }: { user: User }) {
             }
           />
 
-          <section className="panel">
-            <div className="section-head">
-              <h2>Bảng xếp hạng cá nhân</h2>
-              <small>
-                {view === "week" ? `Tuần ${from}` : "Toàn giai đoạn"} ·{" "}
-                {members.length} thành viên
-              </small>
-            </div>
-            <div className="toolbar">
-              <div className="toolbar-filters">
-                {groupOptions.length > 0 && (
-                  <select
-                    className="toolbar-select"
-                    value={groupFilter}
-                    onChange={(event) => setGroupFilter(event.target.value)}
-                    aria-label="Lọc theo ban"
-                  >
-                    <option value="ALL">Tất cả ban</option>
-                    {groupOptions.map((group) => (
-                      <option key={group} value={group}>
-                        {group}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <div className="search-box compact">
-                  <input
-                    placeholder="Tìm tên hoặc ban"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    aria-label="Tìm thành viên"
-                  />
-                </div>
-              </div>
-            </div>
-            <div className="member-list">
-              {visibleMembers.map((member) => (
-                <MemberRow
-                  key={member.memberId}
-                  member={member}
-                  selfId={user.id}
-                  view={view}
-                  maxRevenue={maxRevenue}
-                />
-              ))}
-              {!filteredMembers.length && (
-                <p className="muted">Không có thành viên phù hợp.</p>
-              )}
-            </div>
-            {!expanded &&
-              !term &&
-              groupFilter === "ALL" &&
-              members.length > visibleMembers.length && (
-                <button
-                  type="button"
-                  className="btn sm ghost show-all"
-                  onClick={() => setExpanded(true)}
-                >
-                  Xem tất cả {members.length}
-                </button>
-              )}
-            {expanded && !term && groupFilter === "ALL" && (
-              <button
-                type="button"
-                className="btn sm ghost show-all"
-                onClick={() => setExpanded(false)}
-              >
-                Thu gọn
-              </button>
-            )}
-          </section>
+          <MemberBoard
+            members={members}
+            selfId={user.id}
+            view={view}
+            periodLabel={view === "week" ? `Tuần ${from}` : "Toàn giai đoạn"}
+          />
 
           <p className="fine-print">
             Chỉ tính báo cáo đã duyệt. Xếp hạng theo doanh thu; bằng doanh thu

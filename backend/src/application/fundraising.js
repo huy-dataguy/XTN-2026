@@ -187,7 +187,9 @@ function buildReport(records, keys, periods = new Map()) {
       periodId: key,
       status,
       revision: periods.get(key)?.revision || 0,
-      provisional: status === "OPEN" || incompleteMembers > 0,
+      provisional:
+        rows.length > 0 &&
+        (status === "OPEN" || incompleteMembers > 0),
       totals: {
         revenue: total.revenue,
         sold: total.sold,

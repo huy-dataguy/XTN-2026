@@ -61,6 +61,11 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   chối) để quản trị lọc và nhắc thành viên chưa đặt hàng. Trả thêm
   `unreceivedOrders`, `unreceivedMembers`, `unreceivedQuantity` cho các đơn đã
   duyệt nhưng chưa nhận đủ, kèm tab “Chưa nhận hàng” và CSV đơn chưa nhận.
+- Mỗi tuần trả thêm `kpiChecks`: cộng giá trị tất cả đơn chưa hủy/bị từ chối của
+  từng thành viên trong tuần (gồm đơn chờ duyệt) rồi so với KPI chung hoặc mục
+  tiêu riêng; Dashboard có mục “Kiểm tra KPI đặt hàng” để lọc thành viên chưa
+  đạt. Sửa lỗi hộp thoại KPI bị mất focus sau mỗi ký tự do focus lại modal khi
+  form render.
 - Sửa xác nhận nhận hàng: `GET /api/v1/orders/:id/receipts` liệt kê các đợt nhận;
   `POST /api/v1/orders/:id/receipts/corrections` hoàn tác đợt đã bấm nhầm (bắt
   buộc lý do, version, có audit). Hệ thống đảo bút toán kho, trả hàng về kho trung
@@ -83,6 +88,20 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 - Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
+
+### Xóa và khôi phục sản phẩm (2026-12-09)
+
+- Trang Kho & sản phẩm có nút **Xóa sản phẩm** trong hộp thoại Quản lý, kèm lý do
+  và kiểm tra phiên bản. Chỉ xóa được sản phẩm không còn tồn/đang giữ và chưa có
+  đợt nhận hàng; trường hợp khác dùng “Ngừng cấp”. Sản phẩm bị xóa nằm trong tab
+  “Đã xóa”, có thể **Khôi phục** về trạng thái trước khi xóa.
+- Mỗi thay đổi sản phẩm (tạo, sửa, điều chỉnh tồn, ghi hư/tặng, xóa, khôi phục)
+  tạo một dòng bất biến trong `product_revisions` với revision, người thực hiện,
+  lý do và snapshot số liệu. API: `DELETE /api/v1/products/:id`,
+  `POST /api/v1/products/:id/restore`, `GET /api/v1/products/deleted`,
+  `GET /api/v1/products/:id/history` (chỉ quản trị).
+- Schema thêm `products.revision`, `products.deleted_at/deleted_by/delete_reason`
+  và bảng `product_revisions`. Chạy `npm run migrate` trước khi deploy API mới.
 
 ### Thi đua gây quỹ (đã deploy 2026-12-09)
 

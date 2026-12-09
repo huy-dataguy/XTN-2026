@@ -130,6 +130,16 @@ test("fundraising report ranks teams and members by approved revenue", () => {
   assert.equal(report.members.find((member) => member.memberId === "carol").achievement, null);
 });
 
+test("empty leaderboard has no provisional rows", () => {
+  const report = buildReport([], [W1], new Map());
+  assert.equal(report.weeks[0].provisional, false);
+  assert.equal(report.provisional, false);
+  assert.deepEqual(report.members, []);
+  assert.deepEqual(report.groups, []);
+  assert.equal(report.totals.eligibleMembers, 0);
+  assert.equal(report.totals.achievement, null);
+});
+
 test("competition ranking shares ties and leaves zero revenue unranked", () => {
   const items = [
     { name: "An", revenue: 100 },

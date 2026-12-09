@@ -6,6 +6,7 @@ import type {
   KpiOverview,
   KpiPhase,
   Order,
+  OrderStatistics,
   Page,
   Weekly,
   User,
@@ -204,6 +205,172 @@ function KpiPanel({ from, to }: { from: string; to: string }) {
             </p>
           </form>
         </Dialog>
+      )}
+    </section>
+  );
+}
+
+function KpiCheckPanel({ from, to }: { from: string; to: string }) {
+  const [onlyBelow, setOnlyBelow] = useState(true);
+  const query = useQuery({
+    queryKey: ["order-statistics", from, to],
+    queryFn: () =>
+      api<OrderStatistics>(`/orders/statistics?from=${from}&to=${to}`),
+  });
+  const weeks = query.data?.weeks || [];
+  const ordered = weeks.reduce((sum, week) => sum + week.kpiChecks.length, 0);
+  const checked = weeks.reduce(
+    (sum, week) => sum + week.checkedKpiMembers,
+    0,
+  );
+  const below = weeks.reduce((sum, week) => sum + week.belowKpiMembers, 0);
+
+  return (
+    <section className="panel kpi-check-panel">
+      <div className="section-head">
+        <div>
+          <h2>Kiểm tra KPI đặt hàng</h2>
+          <small>{weekRange(from, to)}</small>
+        </div>
+        <label className="kpi-check-toggle">
+          <input
+            type="checkbox"
+            checked={onlyBelow}
+            onChange={(event) => setOnlyBelow(event.target.checked)}
+          />
+          Chỉ hiện chưa đạt
+        </label>
+      </div>
+      <p className="fine-print">
+        Cộng giá trị tất cả đơn đã đặt trong tuần (không tính đơn hủy hoặc bị
+        từ chối) rồi so với KPI tuần, gồm cả mục tiêu riêng của thành viên.
+      </p>
+      {query.isPending && <p className="loading">Đang kiểm tra KPI…</p>}
+      {query.error && (
+        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      )}
+      {query.data && (
+        <>
+          <div className="metric-chips">
+            <span>
+              <strong>{ordered}</strong> lượt đặt hàng
+            </span>
+            <span>
+              <strong>{checked}</strong> lượt có KPI
+            </span>
+            <span>
+              <strong>{below}</strong> lượt chưa đạt
+            </span>
+          </div>
+          {weeks.map((week) => {
+            const rows = week.kpiChecks.filter(
+              (check) => !onlyBelow || check.belowKpi,
+            );
+            const noKpi = week.kpiChecks.filter(
+              (check) => check.targetRevenue == null,
+            ).length;
+            return (
+              <div className="kpi-check-week" key={week.periodId}>
+                <div className="kpi-check-head">
+                  <strong>Tuần {week.periodId}</strong>
+                  <small>
+                    {week.kpiChecks.length} thành viên đặt hàng ·{" "}
+                    {week.belowKpiMembers} chưa đạt KPI
+                    {noKpi ? ` · ${noKpi} chưa có KPI` : ""}
+                  </small>
+                </div>
+                {!week.kpiChecks.length ? (
+                  <p className="muted">
+                    Chưa có thành viên nào đặt hàng trong tuần.
+                  </p>
+                ) : !rows.length ? (
+                  <p className="muted">
+                    {week.checkedKpiMembers === 0
+                      ? "Chưa cấu hình KPI cho tuần này."
+                      : "Tất cả thành viên đã đặt hàng đều đạt KPI."}
+                  </p>
+                ) : (
+                  <div
+                    className="table-wrap"
+                    tabIndex={0}
+                    role="region"
+                    aria-label={`Kiểm tra KPI tuần ${week.periodId}`}
+                  >
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Thành viên</th>
+                          <th>Đơn trong tuần</th>
+                          <th>Tổng giá trị đặt</th>
+                          <th>KPI tuần</th>
+                          <th>Kết quả</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((check) => {
+                          const gap =
+                            check.targetRevenue == null
+                              ? null
+                              : Math.max(
+                                  0,
+                                  check.targetRevenue - check.amount,
+                                );
+                          return (
+                            <tr key={check.memberId}>
+                              <td>
+                                <strong>{check.memberName}</strong>
+                                <small>
+                                  {check.group || "Chưa phân nhóm"}
+                                </small>
+                              </td>
+                              <td>
+                                {check.orders} đơn
+                                {check.pendingOrders > 0 && (
+                                  <small>{check.pendingOrders} chờ duyệt</small>
+                                )}
+                              </td>
+                              <td>{money(check.amount)}</td>
+                              <td>
+                                {check.targetRevenue == null
+                                  ? "—"
+                                  : money(check.targetRevenue)}
+                              </td>
+                              <td>
+                                <Badge
+                                  tone={
+                                    check.targetRevenue == null
+                                      ? "gray"
+                                      : check.belowKpi
+                                        ? "red"
+                                        : "green"
+                                  }
+                                >
+                                  {check.targetRevenue == null
+                                    ? "Chưa có KPI"
+                                    : check.belowKpi
+                                      ? "Chưa đạt"
+                                      : "Đạt"}
+                                </Badge>
+                                {check.achievement != null && (
+                                  <small>
+                                    {check.achievement.toFixed(1)}%
+                                    {check.belowKpi && gap
+                                      ? ` · thiếu ${money(gap)}`
+                                      : ""}
+                                  </small>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </>
       )}
     </section>
   );
@@ -659,6 +826,7 @@ export default function Dashboard({ user }: { user: User }) {
               </section>
 
               <KpiPanel from={from} to={to} />
+              <KpiCheckPanel from={from} to={to} />
             </>
           ) : (
             <>

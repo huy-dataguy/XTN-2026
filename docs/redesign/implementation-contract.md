@@ -24,6 +24,11 @@ DAMAGE: sellable→damaged, cost expense once. GIFT_DAMAGED: damaged→outside,
 no second expense; GIFT_GOOD: sellable→outside, own cost. Sales are sold units
 at lot snapshot price. Cost missing => profit=null. Refund/returns/commission and
 shipping are not invented: dashboard labels contribution before such expenses.
+Product deletion is a tombstone with required expected revision and reason; it is
+rejected while warehouse stock/reservation is nonzero or the product has receipt
+history, and those cases keep using Ngừng cấp. Deleted products leave warehouse and
+order-picker lists but retain immutable product_revisions snapshots so admin can
+audit versions and restore them from the Đã xóa tab.
 
 Mistaken receipts may be corrected with a reason and expected order version:
 receipt lots stay immutable, reversal movements post at the original effective
@@ -59,7 +64,10 @@ inventory screen; open order snapshots follow the new name without changing
 allocation, price or status. There is no post-placement customer-order edit surface.
 Weekly approved-order statistics are a read-only projection over orders, excluding
 fully received/cancelled/rejected orders and exposing per-week unreceived orders
-plus active members who have not ordered. The fundraising leaderboard is a
+plus active members who have not ordered. A separate kpiChecks projection sums all
+non-cancelled/non-rejected order value (including pending) per member and intended
+week and compares it with the member-week or global/frozen KPI target; it does not
+change the approved-only stock projection. The fundraising leaderboard is a
 read-only projection for every authenticated member over approved declarations:
 weekly and whole-phase revenue/contribution totals plus team and individual
 competition rankings. Team attribution follows each week's member-period group

@@ -28,8 +28,23 @@ CREATE TABLE IF NOT EXISTS xtn.products (
   category text NOT NULL DEFAULT '',
   image text NOT NULL DEFAULT '',
   stock integer,
+  revision integer NOT NULL DEFAULT 0,
+  deleted_at timestamptz,
+  deleted_by text,
+  delete_reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS xtn.product_revisions (
+  id text PRIMARY KEY,
+  product_id text NOT NULL,
+  revision integer NOT NULL,
+  action text NOT NULL,
+  actor_id text,
+  reason text,
+  snapshot jsonb NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS xtn.orders (
@@ -225,14 +240,22 @@ CREATE TABLE IF NOT EXISTS xtn.kpi_snapshots (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Additive migrations for databases created before this column existed.
+-- Additive migrations for databases created before these columns existed.
 ALTER TABLE xtn.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
+ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_by text;
+ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS delete_reason text;
+UPDATE xtn.products SET revision = 1 WHERE revision = 0;
 
 CREATE INDEX IF NOT EXISTS users_role_created_idx ON xtn.users (role, created_at, id);
 CREATE INDEX IF NOT EXISTS users_active_idx ON xtn.users (active);
 CREATE INDEX IF NOT EXISTS users_deleted_idx ON xtn.users (deleted_at) WHERE deleted_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS products_created_idx ON xtn.products (created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS products_inventory_version_idx ON xtn.products (inventory_version);
+CREATE INDEX IF NOT EXISTS products_deleted_idx ON xtn.products (deleted_at DESC, id DESC) WHERE deleted_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS product_revisions_product_idx ON xtn.product_revisions (product_id, revision DESC, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS product_revisions_version_idx ON xtn.product_revisions (product_id, revision);
 CREATE INDEX IF NOT EXISTS orders_member_created_idx ON xtn.orders (member_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS orders_status_idx ON xtn.orders (status);
 CREATE INDEX IF NOT EXISTS orders_intended_status_idx ON xtn.orders (intended_period_id, status);

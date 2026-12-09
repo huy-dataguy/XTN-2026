@@ -410,6 +410,10 @@ async function stock(actor, tx) {
             ? p.onHand - (p.damagedOnHand || 0) - p.reserved
             : null,
         needsMigration: p.inventoryVersion !== 1,
+        version: p.revision ?? 0,
+        deletedAt: null,
+        deletedBy: null,
+        deleteReason: null,
       })),
       lots: [],
     };

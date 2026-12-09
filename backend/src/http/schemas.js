@@ -47,6 +47,10 @@ const productUpdate = z
     active: z.boolean().optional(),
   })
   .strict();
+const productDelete = z.object({ reason: text, version }).strict();
+const productRestore = z
+  .object({ reason: text.optional(), version })
+  .strict();
 const order = z.object({ items, intendedPeriodId: week }).strict();
 const orderUpdate = z.object({ items, version }).strict();
 const receipt = z.object({ items, version, effectiveAt: timestamp }).strict();
@@ -152,6 +156,8 @@ const task = z
 module.exports = {
   product,
   productUpdate,
+  productDelete,
+  productRestore,
   order,
   orderUpdate,
   receipt,
