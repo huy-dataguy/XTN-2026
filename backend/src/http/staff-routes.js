@@ -54,7 +54,9 @@ function staffRoutes() {
         if (!user || user.deletedAt)
           p.fail(404, "NOT_FOUND", "Không có tài khoản");
         if (input.name !== undefined) user.name = input.name;
-        if (input.group !== undefined) user.group = input.group;
+        if (user.role !== "ADMIN" && input.group !== undefined)
+          user.group = input.group;
+        if (user.role === "ADMIN") user.group = "";
         if (input.active !== undefined) {
           user.active = input.active;
           user.tokenVersion = (user.tokenVersion || 0) + 1;

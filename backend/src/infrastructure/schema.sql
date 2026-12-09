@@ -248,6 +248,37 @@ ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_by text;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS delete_reason text;
 UPDATE xtn.products SET revision = 1 WHERE revision = 0;
 
+-- Store-owner accounts (ADMIN) are not team members. Clear legacy group
+-- assignments and keep an audit trail of what was removed.
+WITH targets AS (
+  SELECT id, username, name, group_name
+    FROM xtn.users
+   WHERE role = 'ADMIN' AND group_name <> ''
+),
+cleared AS (
+  UPDATE xtn.users u
+     SET group_name = '', updated_at = now()
+    FROM targets t
+   WHERE u.id = t.id
+   RETURNING u.id
+)
+INSERT INTO xtn.audit_events (id, actor_id, action, source_id, reason, after)
+SELECT md5('admin-group-clear:' || c.id || ':' || clock_timestamp()::text),
+       NULL,
+       'user.group-clear',
+       c.id,
+       'Tài khoản chủ cửa hàng không thuộc ban/nhóm',
+       jsonb_build_object(
+         'id', t.id,
+         'username', t.username,
+         'name', t.name,
+         'role', 'ADMIN',
+         'group', '',
+         'previousGroup', t.group_name
+       )
+  FROM cleared c
+  JOIN targets t ON t.id = c.id;
+
 CREATE INDEX IF NOT EXISTS users_role_created_idx ON xtn.users (role, created_at, id);
 CREATE INDEX IF NOT EXISTS users_active_idx ON xtn.users (active);
 CREATE INDEX IF NOT EXISTS users_deleted_idx ON xtn.users (deleted_at) WHERE deleted_at IS NOT NULL;

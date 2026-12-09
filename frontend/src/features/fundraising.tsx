@@ -700,7 +700,10 @@ export default function Fundraising({ user }: { user: User }) {
   const groups = useMemo(() => data?.groups || [], [data]);
   const members = useMemo(() => data?.members || [], [data]);
   const self = members.find((member) => member.memberId === user.id);
-  const myGroupName = self?.group || user.group || FALLBACK_GROUP;
+  const myGroupName =
+    self?.group ||
+    (user.role === "DISTRIBUTOR" ? user.group : "") ||
+    FALLBACK_GROUP;
   const myGroup = groups.find((group) => group.group === myGroupName);
 
   const phaseWindow = () => {

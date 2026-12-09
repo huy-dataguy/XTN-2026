@@ -193,7 +193,7 @@ function Application() {
             <strong>{user.name}</strong>
             <small>
               {roleLabel}
-              {user.group ? ` · ${user.group}` : ""}
+              {!isAdmin && user.group ? ` · ${user.group}` : ""}
             </small>
           </div>
           <button
@@ -282,7 +282,7 @@ function Application() {
           <div>
             <strong>{user.name}</strong>
             <small>@{user.username}</small>
-            {user.group && <small>{user.group}</small>}
+            {!isAdmin && user.group && <small>{user.group}</small>}
           </div>
         </div>
         {extras.length > 0 && (

@@ -46,7 +46,7 @@ export default function Members() {
     const names = new Set<string>();
     for (const group of groupsQuery.data?.items || []) names.add(group.name);
     for (const user of query.data?.items || [])
-      if (user.group) names.add(user.group);
+      if (user.role !== "ADMIN" && user.group) names.add(user.group);
     return [...names].sort((a, b) => a.localeCompare(b, "vi"));
   }, [groupsQuery.data, query.data]);
   const users = useMemo(
@@ -54,14 +54,18 @@ export default function Members() {
       (query.data?.items || []).filter(
         (user) =>
           (filter === "ALL" || user.role === filter) &&
-          (groupFilter === "ALL" ||
-            (groupFilter === "NONE"
-              ? !user.group
-              : user.group === groupFilter)) &&
+          (filter === "ADMIN" ||
+            groupFilter === "ALL" ||
+            (user.role === "ADMIN"
+              ? false
+              : groupFilter === "NONE"
+                ? !user.group
+                : user.group === groupFilter)) &&
           (!term ||
             user.name.toLowerCase().includes(term) ||
             user.username.toLowerCase().includes(term) ||
-            (user.group || "").toLowerCase().includes(term)),
+            (user.role !== "ADMIN" &&
+              (user.group || "").toLowerCase().includes(term))),
       ),
     [query.data, term, filter, groupFilter],
   );
@@ -104,7 +108,7 @@ export default function Members() {
             ]}
           />
           <div className="toolbar-filters">
-            {groupOptions.length > 0 && (
+            {filter !== "ADMIN" && groupOptions.length > 0 && (
               <select
                 className="toolbar-select"
                 value={groupFilter}
@@ -139,7 +143,9 @@ export default function Members() {
                 <strong>{user.name}</strong>
                 <small>
                   @{user.username}
-                  {user.group ? ` · ${user.group}` : ""}
+                  {user.role !== "ADMIN" && user.group
+                    ? ` · ${user.group}`
+                    : ""}
                 </small>
               </div>
               <div className="team-tags">
@@ -288,6 +294,13 @@ function CreateDialog({
     role: "DISTRIBUTOR",
     group: groups[0]?.name || "",
   });
+  const changeRole = (role: string) =>
+    setForm((current) => ({
+      ...current,
+      role,
+      group:
+        role === "ADMIN" ? "" : current.group || groups[0]?.name || "",
+    }));
   return (
     <Dialog
       open
@@ -313,7 +326,16 @@ function CreateDialog({
         id="account-form"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
-          write.mutate({ path: "/users", body: form }, { onSuccess: onClose });
+          write.mutate(
+            {
+              path: "/users",
+              body: {
+                ...form,
+                group: form.role === "ADMIN" ? "" : form.group,
+              },
+            },
+            { onSuccess: onClose },
+          );
         }}
       >
         <div className="form-grid">
@@ -346,28 +368,32 @@ function CreateDialog({
               }
             />
           </Field>
-          <Field label="Nhóm">
-            <select
-              value={form.group}
-              onChange={(event) => setForm({ ...form, group: event.target.value })}
-            >
-              <option value="">Chưa phân nhóm</option>
-              {groups.map((group) => (
-                <option key={group.id} value={group.name}>
-                  {group.name}
-                </option>
-              ))}
-            </select>
-          </Field>
           <Field label="Vai trò">
             <select
               value={form.role}
-              onChange={(event) => setForm({ ...form, role: event.target.value })}
+              onChange={(event) => changeRole(event.target.value)}
             >
               <option value="DISTRIBUTOR">Nhân viên</option>
               <option value="ADMIN">Chủ cửa hàng</option>
             </select>
           </Field>
+          {form.role !== "ADMIN" && (
+            <Field label="Nhóm">
+              <select
+                value={form.group}
+                onChange={(event) =>
+                  setForm({ ...form, group: event.target.value })
+                }
+              >
+                <option value="">Chưa phân nhóm</option>
+                {groups.map((group) => (
+                  <option key={group.id} value={group.name}>
+                    {group.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
         </div>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
@@ -576,6 +602,7 @@ function EditUserDialog({
   const write = useWrite();
   const [name, setName] = useState(user.name);
   const [group, setGroup] = useState(user.group || "");
+  const isAdmin = user.role === "ADMIN";
   return (
     <Dialog
       open
@@ -605,7 +632,7 @@ function EditUserDialog({
             {
               path: `/users/${user.id}`,
               method: "PUT",
-              body: { name, group },
+              body: isAdmin ? { name } : { name, group },
             },
             { onSuccess: onClose },
           );
@@ -619,17 +646,23 @@ function EditUserDialog({
             onChange={(event) => setName(event.target.value)}
           />
         </Field>
-        <Field label="Nhóm">
-          <select value={group} onChange={(event) => setGroup(event.target.value)}>
-            <option value="">Chưa phân nhóm</option>
-            {groups.map((item) => (
-              <option key={item.id} value={item.name}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+        {!isAdmin && (
+          <Field label="Nhóm">
+            <select
+              value={group}
+              onChange={(event) => setGroup(event.target.value)}
+            >
+              <option value="">Chưa phân nhóm</option>
+              {groups.map((item) => (
+                <option key={item.id} value={item.name}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <p className="fine-print">
+          {isAdmin ? "Tài khoản chủ cửa hàng không thuộc ban/nhóm. " : ""}
           Tên mới áp dụng cho tài khoản và các báo cáo phân tích. Tên khách hàng
           đã lưu trên đơn cũ có thể sửa riêng ở trang Đơn cấp hàng.
         </p>

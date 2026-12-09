@@ -1085,6 +1085,47 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
   });
 
+  await t.test("admin accounts stay outside team groups", async () => {
+    const created = await ok(
+      "/users",
+      "POST",
+      {
+        username: "admin_group_fixture",
+        name: "Chủ cửa hàng thử",
+        role: "ADMIN",
+        group: "Tài Chính",
+        password: "admin-group-2026",
+      },
+      admin,
+    );
+    assert.equal(created.role, "ADMIN");
+    assert.equal(created.group, "");
+
+    await query("UPDATE users SET group_name = $2 WHERE id = $1", [
+      created.id,
+      "Hậu Cần",
+    ]);
+    const updated = await ok(
+      `/users/${created.id}`,
+      "PUT",
+      { name: "Chủ cửa hàng đã sửa" },
+      admin,
+    );
+    assert.equal(updated.group, "");
+    const listed = (
+      await ok("/users?limit=200", "GET", undefined, admin)
+    ).items.find((item) => item.id === created.id);
+    assert.equal(listed.group, "");
+
+    const deleted = await ok(
+      `/users/${created.id}`,
+      "DELETE",
+      { reason: "Dọn tài khoản thử" },
+      admin,
+    );
+    assert.equal(deleted.mode, "HARD");
+  });
+
   await t.test("period completion, close and reopen", async () => {
     const me = await ok("/auth/me", "GET", undefined, member);
     await ok(

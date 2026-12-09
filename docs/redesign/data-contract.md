@@ -71,7 +71,10 @@ exists and the order total is lower; the approved-only stock projection is
 not affected by this check.
 User: id/username/name/role/group/active/tokenVersion; deletedAt marks a tombstone
 (no login, hidden from team list, id retained for history). A user without business
-history may be hard-deleted; username claims are released on deletion.
+history may be hard-deleted; username claims are released on deletion. ADMIN
+accounts are store owners, never distributors or team members: their group is
+always empty, create/update ignores or clears a supplied group, and migration
+clears legacy admin group assignments with an audit event.
 Command: actor+operation+key identity, requestHash, response (no secrets).
 Audit: actor/action/source/reason/after/time; no password/hash/token in returned DTOs.
 

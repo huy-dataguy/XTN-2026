@@ -59,9 +59,12 @@ Server resolves active user and tokenVersion from DB per request. Password reset
 logout and disabling invalidate sessions. Admin-created passwords explicit >=12.
 Account deletion revokes tokens, releases the username claim, and either hard-deletes
 a user with no business records or keeps a tombstone id for history; self-delete and
-deleting the last active admin are rejected. Admins correct product names in the
-inventory screen; open order snapshots follow the new name without changing
-allocation, price or status. There is no post-placement customer-order edit surface.
+deleting the last active admin are rejected. Admin accounts are store owners, not
+distributors or team members: they cannot place orders, their group is always
+empty, and create/update must not let an admin join a team group. Admins correct
+product names in the inventory screen; open order snapshots follow the new name
+without changing allocation, price or status. There is no post-placement
+customer-order edit surface.
 Weekly approved-order statistics are a read-only projection over orders, excluding
 fully received/cancelled/rejected orders and exposing per-week unreceived orders
 plus active members who have not ordered. A separate kpiChecks projection sums all

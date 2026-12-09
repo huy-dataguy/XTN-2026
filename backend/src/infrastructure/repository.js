@@ -330,7 +330,7 @@ async function createUser(executor, data) {
       data.password,
       data.name,
       data.role,
-      data.group || "",
+      data.role === "ADMIN" ? "" : data.group || "",
       data.active !== false,
       data.inventoryRevision || 0,
       data.tokenVersion || 0,
