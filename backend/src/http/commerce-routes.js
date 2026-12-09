@@ -104,12 +104,23 @@ function commerceRoutes() {
   );
   router.get(
     "/orders",
-    list((req, { limit, offset }) =>
-      repo.listOrders(getPool(), {
-        memberId: commerce.scoped(req.actor),
-        limit,
-        offset,
-      }),
+    list(
+      (req, { limit, offset }) =>
+        repo.listOrders(getPool(), {
+          memberId: commerce.scoped(req.actor),
+          limit,
+          offset,
+        }),
+      commerce.orderDTO,
+    ),
+  );
+  router.get(
+    "/orders/archived",
+    admin,
+    list(
+      (req, { limit, offset }) =>
+        repo.listArchivedOrders(getPool(), { limit, offset }),
+      commerce.orderDTO,
     ),
   );
   router.get(
@@ -146,6 +157,13 @@ function commerceRoutes() {
     admin,
     mutate("order.delete", s.orderDelete, (req, input, tx) =>
       commerce.deleteOrder(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.post(
+    "/orders/:id/restore",
+    admin,
+    mutate("order.restore", s.orderRestore, (req, input, tx) =>
+      commerce.restoreOrder(req.params.id, input, req.actor, tx),
     ),
   );
   router.put(

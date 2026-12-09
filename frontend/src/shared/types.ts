@@ -80,6 +80,9 @@ export interface Order {
     | "RECEIVED"
     | "REJECTED"
     | "CANCELLED";
+  deletedAt?: string | null;
+  deletedBy?: string | null;
+  deleteReason?: string | null;
   createdAt: string;
 }
 export interface OrderStatMember {

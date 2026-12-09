@@ -12,6 +12,12 @@ const { openPeriod, incomplete, invalidateDownstream } = require("./periods");
 const { movement, getProduct } = require("./inventory-shared");
 const scoped = (actor) =>
   actor.role === "ADMIN" ? null : actor.id;
+const orderDTO = (order) => ({
+  ...entity(order),
+  deletedAt: order?.deletedAt || null,
+  deletedBy: order?.deletedBy || null,
+  deleteReason: order?.deleteReason || null,
+});
 function normalizeItems(items) {
   const map = new Map();
   for (const item of items)
@@ -305,33 +311,50 @@ async function deleteOrder(id, input, actor, tx) {
   const order = await repo.getOrderForUpdate(tx, id);
   if (!order?.memberId)
     fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
+  if (order.deletedAt)
+    fail(409, "ORDER_ALREADY_ARCHIVED", "Đơn đã được ẩn trước đó");
   if (!["CANCELLED", "REJECTED"].includes(order.status))
     fail(
       409,
       "ORDER_NOT_DELETABLE",
       "Chỉ xóa được đơn đã hủy hoặc bị từ chối",
     );
-  if (await repo.countReceiptsByOrder(tx, id))
-    fail(
-      409,
-      "ORDER_HAS_RECEIPTS",
-      "Đơn đã có đợt nhận hàng; không thể xóa để giữ lịch sử kho",
-    );
-  await repo.deleteOrderHard(tx, id);
+  const archived = await repo.archiveOrder(tx, id, {
+    actorId: actor.id,
+    reason: input.reason,
+  });
   return {
     id: order.id,
     deleted: true,
+    mode: "ARCHIVED",
     reason: input.reason,
-    order: entity(order),
+    order: orderDTO(archived),
+  };
+}
+
+async function restoreOrder(id, input, actor, tx) {
+  const order = await repo.getOrderForUpdate(tx, id);
+  if (!order?.memberId)
+    fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
+  if (!order.deletedAt)
+    fail(409, "ORDER_NOT_ARCHIVED", "Đơn hiện không bị ẩn");
+  const restored = await repo.restoreOrder(tx, id);
+  return {
+    id: order.id,
+    restored: true,
+    reason: input.reason || "Khôi phục đơn",
+    order: orderDTO(restored),
   };
 }
 
 module.exports = {
   scoped,
+  orderDTO,
   createOrder,
   amendOrder,
   orderStatus,
   receiveOrder,
   correctReceipts,
   deleteOrder,
+  restoreOrder,
 };

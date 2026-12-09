@@ -75,9 +75,10 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   sau đã khóa; lô đã hoàn tác không còn xuất hiện để lập báo cáo.
 - Đơn đã hủy hoặc bị từ chối: trang Đơn cấp hàng hiện nút **Xóa** chỉ với hai
   trạng thái này. `DELETE /api/v1/orders/:id` bắt buộc lý do, chỉ quản trị được
-  dùng, chặn nếu đơn đã có đợt nhận hàng; audit lưu lý do và snapshot đơn để đối
-  soát. Đã deploy 2026-12-09; đã kiểm chứng 24 nhóm tích hợp (xóa đơn hủy, chặn
-  đơn đã duyệt) và kiểm tra production chỉ đọc.
+  dùng và **ẩn đơn** thay vì xóa cứng: đợt nhận hàng, bút toán kho vẫn giữ; đơn
+  chuyển sang tab “Đã ẩn” và có thể khôi phục. Audit lưu lý do và snapshot đơn.
+  Đã deploy 2026-12-09; đã kiểm chứng 25 nhóm tích hợp (ẩn đơn có đợt nhận, khôi
+  phục, chặn đơn đã duyệt) và kiểm tra production chỉ đọc.
 - Quản trị sửa tên sản phẩm trong trang Kho & sản phẩm; tên mới tự cập nhật
   trên các đơn chưa nhận đủ để khách thấy đúng tên. Không có chức năng sửa đơn
   của khách sau khi đặt.

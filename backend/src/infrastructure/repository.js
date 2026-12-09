@@ -70,6 +70,9 @@ function orderRow(r) {
     status: r.status,
     version: r.version,
     schemaVersion: r.schema_version,
+    deletedAt: r.deleted_at,
+    deletedBy: r.deleted_by,
+    deleteReason: r.delete_reason,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -571,14 +574,6 @@ async function countReceiptsByProduct(executor, productId) {
   );
   return row.count;
 }
-async function countReceiptsByOrder(executor, orderId) {
-  const row = await one(
-    executor,
-    "SELECT count(*)::int AS count FROM receipts WHERE order_id = $1",
-    [orderId],
-  );
-  return row.count;
-}
 
 async function createOrder(executor, data) {
   const row = await one(
@@ -622,17 +617,45 @@ async function saveOrder(executor, order) {
   );
   return orderRow(row);
 }
-async function deleteOrderHard(executor, id) {
+async function archiveOrder(executor, id, { actorId, reason }) {
   return orderRow(
-    await one(executor, "DELETE FROM orders WHERE id = $1 RETURNING *", [id]),
+    await one(
+      executor,
+      `UPDATE orders
+          SET deleted_at = now(), deleted_by = $2, delete_reason = $3,
+              updated_at = now()
+        WHERE id = $1 RETURNING *`,
+      [id, actorId || null, reason || null],
+    ),
+  );
+}
+async function restoreOrder(executor, id) {
+  return orderRow(
+    await one(
+      executor,
+      `UPDATE orders
+          SET deleted_at = NULL, deleted_by = NULL, delete_reason = NULL,
+              updated_at = now()
+        WHERE id = $1 RETURNING *`,
+      [id],
+    ),
   );
 }
 async function listOrders(executor, { memberId, limit, offset }) {
   const rows = await many(
     executor,
-    `SELECT * FROM orders WHERE schema_version = 1 ${memberId ? "AND member_id = $3" : ""}
+    `SELECT * FROM orders WHERE schema_version = 1 AND deleted_at IS NULL ${memberId ? "AND member_id = $3" : ""}
      ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2`,
     memberId ? [offset, limit, memberId] : [offset, limit],
+  );
+  return rows.map(orderRow);
+}
+async function listArchivedOrders(executor, { limit, offset }) {
+  const rows = await many(
+    executor,
+    `SELECT * FROM orders WHERE schema_version = 1 AND deleted_at IS NOT NULL
+     ORDER BY deleted_at DESC, id DESC OFFSET $1 LIMIT $2`,
+    [offset, limit],
   );
   return rows.map(orderRow);
 }
@@ -1533,13 +1556,14 @@ module.exports = {
   createProductRevision,
   listProductRevisions,
   countReceiptsByProduct,
-  countReceiptsByOrder,
   createOrder,
   getOrder,
   getOrderForUpdate,
   saveOrder,
-  deleteOrderHard,
+  archiveOrder,
+  restoreOrder,
   listOrders,
+  listArchivedOrders,
   countLegacyOrders,
   approvedOrderStats,
   orderTotalsByWeek,

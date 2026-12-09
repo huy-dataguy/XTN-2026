@@ -57,6 +57,9 @@ CREATE TABLE IF NOT EXISTS xtn.orders (
   status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'REJECTED', 'CANCELLED')),
   version integer NOT NULL DEFAULT 0,
   schema_version integer NOT NULL DEFAULT 1,
+  deleted_at timestamptz,
+  deleted_by text,
+  delete_reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -255,6 +258,9 @@ ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS deleted_by text;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS delete_reason text;
 UPDATE xtn.products SET revision = 1 WHERE revision = 0;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS deleted_by text;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS delete_reason text;
 
 -- Move legacy single assignees into the task_assignees join table once, then
 -- clear the old column so re-running the migration cannot re-add removed
@@ -307,6 +313,7 @@ CREATE INDEX IF NOT EXISTS orders_member_created_idx ON xtn.orders (member_id, c
 CREATE INDEX IF NOT EXISTS orders_status_idx ON xtn.orders (status);
 CREATE INDEX IF NOT EXISTS orders_intended_status_idx ON xtn.orders (intended_period_id, status);
 CREATE INDEX IF NOT EXISTS orders_created_idx ON xtn.orders (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS orders_deleted_idx ON xtn.orders (deleted_at DESC, id DESC) WHERE deleted_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS receipts_member_effective_idx ON xtn.receipts (member_id, effective_at);
 CREATE INDEX IF NOT EXISTS receipts_order_idx ON xtn.receipts (order_id);
 CREATE INDEX IF NOT EXISTS receipts_product_idx ON xtn.receipts (product_id);

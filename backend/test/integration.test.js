@@ -1074,10 +1074,37 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       admin,
     );
     assert.equal(deleted.deleted, true);
+    assert.equal(deleted.mode, "ARCHIVED");
     assert.equal(deleted.order.id, order.id);
     assert.equal(deleted.order.status, "CANCELLED");
+    assert.ok(deleted.order.deletedAt);
     const listed = await ok("/orders?limit=200", "GET", undefined, admin);
     assert.equal(listed.items.some((item) => item.id === order.id), false);
+    const archived = await ok(
+      "/orders/archived?limit=200",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(archived.items.some((item) => item.id === order.id), true);
+    const restored = await ok(
+      `/orders/${order.id}/restore`,
+      "POST",
+      { reason: "Khôi phục đơn thử" },
+      admin,
+    );
+    assert.equal(restored.restored, true);
+    assert.equal(restored.order.deletedAt, null);
+    const afterRestore = await ok(
+      "/orders?limit=200",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      afterRestore.items.some((item) => item.id === order.id),
+      true,
+    );
     const audit = await ok("/audit?limit=100", "GET", undefined, admin);
     const event = audit.items.find(
       (item) =>
@@ -1666,5 +1693,92 @@ await t.test(
     );
     const migration = await ok("/migration/status", "GET", undefined, admin);
     assert.deepEqual(migration, { products: 0, orders: 0, reports: 0 });
+  });
+
+  await t.test("orders with receipts are archived, not destroyed", async () => {
+    const stocked = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm đơn có nhận",
+        price: 2000,
+        unitCost: 1000,
+        openingStock: 5,
+      },
+      admin,
+    );
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: stocked.id, quantity: 2 }],
+        intendedPeriodId: W2,
+      },
+      member,
+    );
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const received = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: stocked.id, quantity: 1 }],
+        version: approved.version,
+        effectiveAt: time(W2, 3),
+      },
+      admin,
+    );
+    const cancelled = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: received.order.version },
+      member,
+    );
+    assert.equal(cancelled.status, "CANCELLED");
+    const archived = await ok(
+      `/orders/${order.id}`,
+      "DELETE",
+      { reason: "Đơn cũ có phát sinh nhận hàng" },
+      admin,
+    );
+    assert.equal(archived.mode, "ARCHIVED");
+    assert.ok(archived.order.deletedAt);
+    const receipts = await ok(
+      `/orders/${order.id}/receipts`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(receipts.items.length, 1);
+    const listed = await ok("/orders?limit=200", "GET", undefined, admin);
+    assert.equal(listed.items.some((item) => item.id === order.id), false);
+    const archivedList = await ok(
+      "/orders/archived?limit=200",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      archivedList.items.some((item) => item.id === order.id),
+      true,
+    );
+    const restored = await ok(
+      `/orders/${order.id}/restore`,
+      "POST",
+      { reason: "Đối soát xong" },
+      admin,
+    );
+    assert.equal(restored.order.deletedAt, null);
+    const afterRestore = await ok(
+      `/orders/${order.id}/receipts`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(afterRestore.items.length, 1);
   });
 });
