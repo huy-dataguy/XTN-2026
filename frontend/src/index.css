@@ -281,12 +281,18 @@ td,
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 12px;
+}
+.section-head > div {
+  min-width: 0;
 }
 .section-head h2 {
   margin: 0;
 }
 .section-head small {
+  display: block;
+  margin-top: 3px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -1956,6 +1962,11 @@ input[type="datetime-local"] {
   gap: 8px;
   flex-wrap: wrap;
 }
+.stats-filters .toolbar-filters {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+}
 .toolbar-select {
   width: auto;
   min-width: 160px;
@@ -1988,7 +1999,7 @@ input[type="datetime-local"] {
 }
 .search-box.compact {
   margin: 0;
-  min-width: min(280px, 100%);
+  min-width: min(300px, 100%);
 }
 .stock-list,
 .team-list,
@@ -3255,6 +3266,17 @@ td small {
   .leader-toolbar .toolbar-filters {
     flex-direction: column;
     align-items: stretch;
+  }
+  .stats-filters .toolbar-filters {
+    flex-direction: column;
+    align-items: stretch;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .stats-filters .toolbar-select,
+  .stats-filters .search-box {
+    width: 100%;
+    min-width: 0;
   }
   .leader-toolbar .toolbar-select {
     width: 100%;

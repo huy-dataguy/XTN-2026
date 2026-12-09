@@ -756,14 +756,6 @@ function OrderStatisticsPanel() {
         : tab === "kpi"
           ? "Kiểm tra KPI đặt hàng"
           : "Khách chưa nhận hàng";
-  const tabHint =
-    tab === "summary"
-      ? "Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ khỏi số lượng cần lấy."
-      : tab === "missing"
-        ? "Thành viên đang hoạt động chưa có đơn trong tuần; không tính đơn đã hủy hoặc bị từ chối."
-        : tab === "kpi"
-          ? "Cộng tất cả đơn đã đặt trong tuần (không tính đơn hủy/bị từ chối) rồi so với KPI tuần, gồm mục tiêu riêng của thành viên."
-          : "Đơn đã duyệt nhưng chưa nhận đủ trong tuần dự kiến; bấm vào đơn để xem sản phẩm còn lại.";
   return (
     <>
       <div className="toolbar">
@@ -783,7 +775,12 @@ function OrderStatisticsPanel() {
         <div className="section-head">
           <div>
             <h2>{tabTitle}</h2>
-            <small>{tabHint}</small>
+            {data && (
+              <small>
+                {weekRange(data.from, data.to)} · cập nhật{" "}
+                {date(data.asOfRecordedAt)}
+              </small>
+            )}
           </div>
           <WeekPicker from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </div>
@@ -843,10 +840,6 @@ function OrderStatisticsPanel() {
         {query.isPending && <p className="loading">Đang tổng hợp đơn…</p>}
         {data && (
           <>
-            <p className="muted">
-              {weekRange(data.from, data.to)} · cập nhật{" "}
-              {date(data.asOfRecordedAt)}
-            </p>
             {tab === "summary" ? (
               <>
                 <div className="stat-grid">
