@@ -1,10 +1,11 @@
 # Trạng thái và bàn giao XTN
 
 Cập nhật 2026-12-09: đã deploy lên production thống kê đơn đã duyệt theo tuần,
-sửa tên sản phẩm trong kho, sửa/xóa tài khoản và công cụ dọn dữ liệu trước mốc.
-Không có màn hình sửa đơn của khách. Migration additive đã chạy trong Vercel
-build; API health/ready và các endpoint mới đã kiểm chứng trên production.
-Không xóa dữ liệu cũ trong lần này.
+sửa tên sản phẩm trong kho, xóa/khôi phục sản phẩm có lịch sử phiên bản,
+sửa/xóa tài khoản và công cụ dọn dữ liệu trước mốc. Không có màn hình sửa đơn
+của khách. Migration additive đã chạy trong Vercel build; API health/ready và
+các endpoint mới đã kiểm chứng trên production. Không xóa dữ liệu cũ trong lần
+này.
 
 Cập nhật 2026-11-14: backend đã chuyển sang **PostgreSQL (Neon)** và **đang chạy
 thật** trên Vercel: API https://xtn-api.vercel.app, web
@@ -89,7 +90,21 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).
 
-### Xóa và khôi phục sản phẩm (2026-12-09)
+### Tài khoản chủ cửa hàng không thuộc ban (2026-12-09)
+
+- Tài khoản `ADMIN` là chủ cửa hàng, chỉ quản lý vận hành/đơn hàng và không mua
+  sản phẩm; tài khoản này không còn thuộc ban/nhóm thành viên. Form **Cấp tài
+  khoản** ẩn trường Nhóm khi chọn vai trò Chủ cửa hàng; form **Sửa tài khoản**
+  không hiển thị Nhóm cho tài khoản chủ cửa hàng; danh sách đội ngũ không hiển
+  thị nhóm của chủ cửa hàng và bộ lọc ban chỉ áp dụng cho nhân viên.
+- API chuẩn hóa `group` về chuỗi rỗng khi tạo hoặc cập nhật tài khoản `ADMIN`.
+  Migration xóa `users.group_name` cũ của mọi `ADMIN` và ghi một sự kiện audit
+  `user.group-clear` cho mỗi tài khoản bị xóa nhóm, giữ `previousGroup` trong
+  `after`. Chạy `npm run migrate` trước khi deploy API mới.
+- `GET /audit` vẫn là nơi tra cứu lịch sử thay đổi tài khoản; các lần sửa tên,
+  khóa/mở, đổi mật khẩu và chuẩn hóa nhóm đều có audit trong cùng transaction.
+
+### Xóa và khôi phục sản phẩm (đã deploy 2026-12-09)
 
 - Trang Kho & sản phẩm có nút **Xóa sản phẩm** trong hộp thoại Quản lý, kèm lý do
   và kiểm tra phiên bản. Chỉ xóa được sản phẩm không còn tồn/đang giữ và chưa có
@@ -101,7 +116,10 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   `POST /api/v1/products/:id/restore`, `GET /api/v1/products/deleted`,
   `GET /api/v1/products/:id/history` (chỉ quản trị).
 - Schema thêm `products.revision`, `products.deleted_at/deleted_by/delete_reason`
-  và bảng `product_revisions`. Chạy `npm run migrate` trước khi deploy API mới.
+  và bảng `product_revisions`; migration đã chạy trong Vercel build.
+- Đã kiểm chứng unit test/17 nhóm tích hợp trên PostgreSQL tạm, build/lint frontend,
+  Chromium cho tạo/xóa/lịch sử/khôi phục và smoke test production. API/web đã
+  deploy; đã kiểm chứng login, tab “Đã xóa” và hộp thoại lịch sử trên dữ liệu thật.
 
 ### Thi đua gây quỹ (đã deploy 2026-12-09)
 
