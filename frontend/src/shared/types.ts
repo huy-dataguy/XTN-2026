@@ -33,6 +33,7 @@ export interface Order {
   id: string;
   memberId: string;
   memberName: string;
+  name: string;
   intendedPeriodId: string;
   items: OrderLine[];
   totalAmount: number;
@@ -45,6 +46,42 @@ export interface Order {
     | "REJECTED"
     | "CANCELLED";
   createdAt: string;
+}
+export interface OrderStatMember {
+  memberId: string;
+  memberName: string;
+  quantity: number;
+  amount: number;
+  orders: number;
+}
+export interface OrderStatProduct {
+  productId: string;
+  productName: string;
+  quantity: number;
+  amount: number;
+  orders: number;
+  members: OrderStatMember[];
+}
+export interface OrderStatWeek {
+  periodId: string;
+  orders: number;
+  members: number;
+  quantity: number;
+  amount: number;
+  products: OrderStatProduct[];
+}
+export interface OrderStatistics {
+  from: string;
+  to: string;
+  asOfRecordedAt: string;
+  policy: string;
+  totals: {
+    orders: number;
+    members: number;
+    quantity: number;
+    amount: number;
+  };
+  weeks: OrderStatWeek[];
 }
 export interface Activity {
   lotId: string;

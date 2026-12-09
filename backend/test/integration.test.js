@@ -2,6 +2,8 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const bcrypt = require("bcryptjs");
 const { randomUUID } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
+const path = require("node:path");
 
 const TEST = process.env.TEST_DATABASE_URL;
 const enabled =
@@ -339,6 +341,344 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(inventory.lots[0].physical, 7);
   });
 
+  await t.test("approved order statistics count only remaining quantities", async () => {
+    const statProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm thống kê",
+        price: 20000,
+        unitCost: 12000,
+        openingStock: 100,
+      },
+      admin,
+    );
+    const first = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: statProduct.id, quantity: 10 }],
+        intendedPeriodId: W2,
+        name: "Đơn thống kê A",
+      },
+      member,
+    );
+    assert.equal(first.name, "Đơn thống kê A");
+    const renamed = await ok(
+      `/orders/${first.id}`,
+      "PUT",
+      {
+        items: [{ productId: statProduct.id, quantity: 10 }],
+        name: "Đơn thống kê A - sửa",
+        version: 0,
+      },
+      member,
+    );
+    assert.equal(renamed.name, "Đơn thống kê A - sửa");
+    const approvedFirst = await ok(
+      `/orders/${first.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 1 },
+      admin,
+    );
+    const second = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: statProduct.id, quantity: 5 }],
+        intendedPeriodId: W2,
+        name: "Đơn thống kê B",
+      },
+      member,
+    );
+    const approvedSecond = await ok(
+      `/orders/${second.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/statistics?from=${W2}&to=${W2}`,
+          "GET",
+          undefined,
+          member,
+        )
+      ).status,
+      403,
+    );
+    const statsFor = async () => {
+      const data = await ok(
+        `/orders/statistics?from=${W2}&to=${W2}`,
+        "GET",
+        undefined,
+        admin,
+      );
+      const week = data.weeks.find((item) => item.periodId === W2);
+      return {
+        data,
+        product: week.products.find(
+          (item) => item.productId === statProduct.id,
+        ),
+      };
+    };
+    let stats = await statsFor();
+    assert.equal(stats.product.quantity, 15);
+    assert.equal(stats.product.orders, 2);
+    assert.equal(
+      stats.product.members.find((item) => item.memberName === "Alice").quantity,
+      15,
+    );
+
+    const received = await ok(
+      `/orders/${first.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: statProduct.id, quantity: 4 }],
+        version: approvedFirst.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    stats = await statsFor();
+    assert.equal(stats.product.quantity, 11);
+
+    const receivedRest = await ok(
+      `/orders/${first.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: statProduct.id, quantity: 6 }],
+        version: received.order.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    assert.equal(receivedRest.order.status, "RECEIVED");
+    stats = await statsFor();
+    assert.equal(stats.product.quantity, 5);
+    assert.equal(stats.product.orders, 1);
+
+    await ok(
+      `/orders/${second.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: approvedSecond.version },
+      admin,
+    );
+    stats = await statsFor();
+    assert.equal(stats.product, undefined);
+    assert.equal(stats.data.totals.quantity, 0);
+  });
+
+  await t.test("order and product name corrections are audited without changing stock", async () => {
+    const typoProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Tên sản phẩm nhập nhầm",
+        price: 1000,
+        unitCost: 500,
+        openingStock: 10,
+      },
+      admin,
+    );
+    const typoOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: typoProduct.id, quantity: 2 }],
+        intendedPeriodId: W2,
+        name: "Đơn nhập nhầm",
+      },
+      member,
+    );
+    const approved = await ok(
+      `/orders/${typoOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const renamedProduct = await ok(
+      `/products/${typoProduct.id}`,
+      "PUT",
+      { name: "Tên sản phẩm đã sửa" },
+      admin,
+    );
+    assert.ok(renamedProduct.renamedOrders >= 1);
+    let list = await ok("/orders?limit=200", "GET", undefined, admin);
+    let current = list.items.find((item) => item.id === typoOrder.id);
+    assert.equal(current.items[0].productName, "Tên sản phẩm đã sửa");
+    assert.equal(current.version, approved.version + 1);
+    const reservedBefore = (await ok("/inventory", "GET", undefined, admin))
+      .warehouse.find((item) => item.id === typoProduct.id).reserved;
+    const corrected = await ok(
+      `/orders/${typoOrder.id}/details`,
+      "PUT",
+      {
+        name: "Đơn đã sửa tên",
+        memberName: "Alice đã sửa",
+        items: [
+          {
+            productId: typoProduct.id,
+            productName: "Tên hiển thị trên đơn đã sửa",
+          },
+        ],
+        version: current.version,
+        reason: "Sửa tên nhập nhầm sau khi khách đã đặt",
+      },
+      admin,
+    );
+    assert.equal(corrected.name, "Đơn đã sửa tên");
+    assert.equal(corrected.memberName, "Alice đã sửa");
+    assert.equal(
+      corrected.items[0].productName,
+      "Tên hiển thị trên đơn đã sửa",
+    );
+    assert.equal(corrected.version, current.version + 1);
+    const reservedAfter = (await ok("/inventory", "GET", undefined, admin))
+      .warehouse.find((item) => item.id === typoProduct.id).reserved;
+    assert.equal(reservedAfter, reservedBefore);
+    await ok(
+      `/orders/${typoOrder.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: corrected.version },
+      admin,
+    );
+  });
+
+  await t.test("account deletion blocks login and keeps referenced history", async () => {
+    const empty = await ok(
+      "/users",
+      "POST",
+      {
+        username: "delete_empty",
+        name: "Tài khoản trống",
+        role: "DISTRIBUTOR",
+        group: "",
+        password: "delete-empty-2026",
+      },
+      admin,
+    );
+    const emptyDelete = await ok(
+      `/users/${empty.id}`,
+      "DELETE",
+      { reason: "Tài khoản tạo thử" },
+      admin,
+    );
+    assert.equal(emptyDelete.mode, "HARD");
+    assert.equal(
+      (
+        await request(
+          "/auth/login",
+          "POST",
+          { username: "delete_empty", password: "delete-empty-2026" },
+          null,
+        )
+      ).status,
+      401,
+    );
+    let users = await ok("/users?limit=200", "GET", undefined, admin);
+    assert.equal(users.items.some((item) => item.id === empty.id), false);
+    const reused = await ok(
+      "/users",
+      "POST",
+      {
+        username: "delete_empty",
+        name: "Tài khoản dùng lại tên",
+        role: "DISTRIBUTOR",
+        group: "",
+        password: "reuse-empty-2026",
+      },
+      admin,
+    );
+    assert.notEqual(reused.id, empty.id);
+    await ok(
+      `/users/${reused.id}`,
+      "DELETE",
+      { reason: "Dọn tài khoản thử" },
+      admin,
+    );
+
+    const historyUser = await ok(
+      "/users",
+      "POST",
+      {
+        username: "delete_history",
+        name: "Tài khoản có lịch sử",
+        role: "DISTRIBUTOR",
+        group: "",
+        password: "delete-history-2026",
+      },
+      admin,
+    );
+    const historyToken = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "delete_history", password: "delete-history-2026" },
+        null,
+      )
+    ).token;
+    const historyOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        intendedPeriodId: W2,
+        name: "Đơn của tài khoản bị xóa",
+      },
+      historyToken,
+    );
+    const archived = await ok(
+      `/users/${historyUser.id}`,
+      "DELETE",
+      { reason: "Nhân viên đã nghỉ" },
+      admin,
+    );
+    assert.equal(archived.mode, "ARCHIVED");
+    assert.ok(archived.retainedRecords >= 1);
+    assert.equal(
+      (await request("/auth/me", "GET", undefined, historyToken)).status,
+      401,
+    );
+    users = await ok("/users?limit=200", "GET", undefined, admin);
+    assert.equal(users.items.some((item) => item.id === historyUser.id), false);
+    await query("UPDATE users SET deleted_at = $2 WHERE id = $1", [
+      historyUser.id,
+      time(W1, 0),
+    ]);
+    const analytics = await ok(
+      `/analytics/weekly?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      analytics.rows.some((item) => item.memberId === historyUser.id),
+      false,
+    );
+    const current = (await ok("/orders?limit=200", "GET", undefined, admin))
+      .items.find((item) => item.id === historyOrder.id);
+    await ok(
+      `/orders/${historyOrder.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: current.version },
+      admin,
+    );
+    const self = await ok("/auth/me", "GET", undefined, admin);
+    assert.equal(
+      (
+        await request(
+          `/users/${self.id}`,
+          "DELETE",
+          { reason: "Tự xóa" },
+          admin,
+        )
+      ).status,
+      409,
+    );
+  });
+
   await t.test("period completion, close and reopen", async () => {
     const me = await ok("/auth/me", "GET", undefined, member);
     await ok(
@@ -483,6 +823,26 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     const summary = await ok("/cash/summary", "GET", undefined, admin);
     assert.equal(summary.cashIn, 20000);
     assert.equal(summary.netCashFlow, 20000);
+  });
+
+  await t.test("cleanup utility is dry-run by default", async () => {
+    const output = execFileSync(
+      process.execPath,
+      [
+        "scripts/cleanup-before.js",
+        "--before=2099-01-01",
+        "--scope=operational",
+      ],
+      {
+        cwd: path.join(__dirname, ".."),
+        env: { ...process.env, DATABASE_URL: TEST },
+        encoding: "utf8",
+      },
+    );
+    const report = JSON.parse(output);
+    assert.equal(report.event, "cleanup-before");
+    assert.equal(report.dryRun, true);
+    assert.ok(report.before.statements.total >= 1);
   });
 
   await t.test("username uniqueness and migration status", async () => {

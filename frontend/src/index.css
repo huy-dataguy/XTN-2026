@@ -1275,6 +1275,30 @@ input[type="datetime-local"] {
 .stock-name > div {
   min-width: 0;
 }
+.stats-product {
+  border-top: 1px solid #eef1eb;
+}
+.stats-product:first-child {
+  border-top: 0;
+}
+.stats-product > summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.75fr);
+  gap: 14px;
+  align-items: center;
+  padding: 12px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.stats-product > summary::-webkit-details-marker {
+  display: none;
+}
+.stats-product .line-list {
+  padding-bottom: 10px;
+}
+.stats-product .line-row input {
+  max-width: 280px;
+}
 .product-thumb {
   width: 44px;
   height: 44px;
@@ -2089,6 +2113,14 @@ td small {
   }
   .stock-name {
     grid-column: 1;
+  }
+  .stats-product > summary {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .stats-product .stock-metrics {
+    grid-column: 1;
+    grid-row: auto;
   }
   .stock-row > .btn {
     grid-column: 2;

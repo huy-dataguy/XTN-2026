@@ -25,6 +25,7 @@ function authentication(config) {
       if (
         !user ||
         user.active === false ||
+        user.deletedAt ||
         (user.tokenVersion || 0) !== decoded.version
       )
         fail(401, "SESSION_EXPIRED", "Phiên đã bị thu hồi");
@@ -51,6 +52,7 @@ function authRoutes(config, authenticatedLimit) {
     if (
       !user ||
       user.active === false ||
+      user.deletedAt ||
       !(await bcrypt.compare(input.password, user.password))
     )
       fail(

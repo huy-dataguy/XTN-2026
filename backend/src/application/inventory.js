@@ -28,8 +28,17 @@ async function createProduct(input, actor, tx) {
 }
 async function updateProduct(id, input, tx) {
   const p = await getProduct(id, tx);
+  const previousName = p.name;
   Object.assign(p, input);
-  return productDTO(await repo.saveProduct(tx, p));
+  const saved = await repo.saveProduct(tx, p);
+  const renamedOrders =
+    input.name !== undefined && saved.name !== previousName
+      ? await repo.syncOrderItemProductName(tx, {
+          productId: saved.id,
+          productName: saved.name,
+        })
+      : 0;
+  return { ...productDTO(saved), renamedOrders };
 }
 async function adjustProduct(id, input, actor, tx) {
   const p = await getProduct(id, tx);

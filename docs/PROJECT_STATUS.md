@@ -45,6 +45,26 @@ Benchmark local: 1.000 thành viên, 52.100 báo cáo, 104.400 biến động l�
 hợp + giao dịch HTTP/Chromium thực; xem [scale-verification.md](redesign/scale-verification.md).
 Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật lý/OS reboot.
 
+## Bổ sung 2026-12-09
+
+- Thống kê đơn đặt theo tuần cho quản trị: `GET /api/v1/orders/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD`.
+  Chỉ tính đơn `APPROVED`/`PARTIALLY_RECEIVED` và trừ phần đã nhận; nhóm theo
+  tuần dự kiến, sản phẩm và khách hàng. Có xuất CSV để lên đơn nhà máy.
+- Sửa tên sau khi khách đã đặt: tên đơn, tên khách hàng trên đơn và tên sản phẩm
+  trên từng dòng đơn qua `PUT /api/v1/orders/:id/details` (bắt buộc lý do,
+  version, có audit; không đổi số lượng/giá/tồn/trạng thái). Đổi tên sản phẩm
+  tự động cập nhật tên trên các đơn chưa nhận đủ.
+- Sửa tên tài khoản trong trang Đội ngũ. Xóa tài khoản qua
+  `DELETE /api/v1/users/:id`: tài khoản chưa có giao dịch được xóa hẳn; tài khoản
+  đã có đơn/báo cáo/kho được lưu dạng tombstone (không đăng nhập, ẩn khỏi đội
+  ngũ, giữ mã tham chiếu để thống kê không sai). Không cho tự xóa hoặc xóa quản
+  trị viên hoạt động cuối cùng.
+- Schema thêm `orders.name`, `users.deleted_at`, index tra cứu đơn theo tuần.
+  Chạy `npm run migrate` trước khi deploy API mới.
+- Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
+  dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
+  mốc. Xem [data-cleanup.md](production/data-cleanup.md).
+
 ## Giới hạn và việc tiếp theo
 
 Lãi đóng góp chưa trừ hoa hồng, chi phí vận hành và thuế. Chưa có quy trình trả
@@ -94,9 +114,10 @@ cd ../frontend && npm run build
 ```
 
 Test tích hợp Postgres chạy trên database tên `xtn_test*`, truncate bảng trước
-mỗi lần và đã pass 8 nhóm (auth, idempotency, tồn kho đồng thời, nhận hàng, báo
-cáo/sửa, chốt/mở kỳ, thu chi). Các script `verify-*.py` và Mongo local là lịch
-sử, không còn dùng.
+mỗi lần và đã pass 13 nhóm (auth, idempotency, tồn kho đồng thời, nhận hàng, báo
+cáo/sửa, thống kê đơn đã duyệt, sửa tên, xóa tài khoản, chốt/mở kỳ, KPI, thu chi,
+dry-run dọn dữ liệu). Các script `verify-*.py` và Mongo local là lịch sử, không
+còn dùng.
 
 Các hướng dẫn runtime cũ mô tả lần chạy trước. laptop-operations.json,
 laptop-autostart.json, credential links và ảnh chụp là lịch sử; ưu tiên trạng thái

@@ -22,6 +22,17 @@ or the period closes. Effective target = member override ?? weekly snapshot ??
 phase target; `targetSource` reports which one was used. Default deadline is
 calculated from period bounds; API returns deadlineAt.
 Product: name/price/unitCost nullable/onHand/damagedOnHand/reserved/active/inventoryVersion.
+Order: id/memberId/memberName snapshot/name optional/intendedPeriodId/items snapshot/status/version.
+Order name is a display label, not a business key; admin may correct it and line
+productName snapshots with a reason, version check and audit, without changing
+quantity, price, allocation or status. Renaming a product updates productName on
+open orders (PENDING/APPROVED/PARTIALLY_RECEIVED) and bumps their version.
+Approved-order statistics count remaining quantity only for APPROVED and
+PARTIALLY_RECEIVED orders, grouped by intendedPeriodId and product; received
+quantity is subtracted and fully received orders do not contribute.
+User: id/username/name/role/group/active/tokenVersion; deletedAt marks a tombstone
+(no login, hidden from team list, id retained for history). A user without business
+history may be hard-deleted; username claims are released on deletion.
 Command: actor+operation+key identity, requestHash, response (no secrets).
 Audit: actor/action/source/reason/after/time; no password/hash/token in returned DTOs.
 

@@ -56,6 +56,7 @@ function entity(doc) {
   delete data.password;
   delete data.tokenVersion;
   delete data.inventoryRevision;
+  delete data.deletedAt;
   delete data._id;
   delete data.__v;
   if (data.role) data.active = data.active !== false;

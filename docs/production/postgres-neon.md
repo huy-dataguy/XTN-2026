@@ -31,7 +31,7 @@ khóa chính; version/optimistic vẫn kiểm tra trong transaction.
 ```bash
 cd backend
 npm ci
-DATABASE_URL=... npm run migrate        # idempotent, tạo schema + index
+DATABASE_URL=... npm run migrate        # idempotent, tạo schema + index + cột mới
 BOOTSTRAP_ADMIN=true ADMIN_USERNAME=... ADMIN_PASSWORD=... npm run bootstrap:admin
 npm test                                # domain; integration cần TEST_DATABASE_URL
 ```
@@ -41,6 +41,13 @@ Test tích hợp chỉ chấp nhận database có tên `xtn_test*`:
 ```bash
 TEST_DATABASE_URL=postgresql://.../xtn_test?sslmode=require npm run test:integration
 ```
+
+Khi code có cột/index mới, chạy `npm run migrate` trên database đích **trước**
+khi deploy API. Migration hiện tại là additive (`ADD COLUMN IF NOT EXISTS`,
+`CREATE INDEX IF NOT EXISTS`) và đã được kiểm chứng trên schema cũ. Backend có
+script `vercel-build` chạy cùng migration trong lúc Vercel build, dùng
+`DATABASE_URL` của môi trường, nên deploy qua Vercel sẽ áp dụng cột/index trước
+khi function nhận traffic; vẫn có thể chạy tay khi cần kiểm soát riêng.
 
 Triển khai lại API (từ `backend/`):
 

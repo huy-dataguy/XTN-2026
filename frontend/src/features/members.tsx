@@ -35,8 +35,10 @@ export default function Members() {
   const [creating, setCreating] = useState(false);
   const [managingGroups, setManagingGroups] = useState(false);
   const [targeting, setTargeting] = useState<User | null>(null);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
   const [locking, setLocking] = useState<User | null>(null);
+  const [deletingUser, setDeletingUser] = useState<User | null>(null);
   const write = useWrite();
   const term = search.trim().toLowerCase();
   const users = useMemo(
@@ -130,12 +132,17 @@ export default function Members() {
                 )}
                 <button
                   type="button"
-                  className="icon-btn"
-                  aria-label={`Đổi mật khẩu ${user.name}`}
-                  title="Đổi mật khẩu"
+                  className="btn sm ghost"
+                  onClick={() => setEditingUser(user)}
+                >
+                  Sửa
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost"
                   onClick={() => setResetting(user)}
                 >
-                  <Icon name="edit" size={17} />
+                  Mật khẩu
                 </button>
                 <button
                   type="button"
@@ -143,6 +150,13 @@ export default function Members() {
                   onClick={() => setLocking(user)}
                 >
                   {user.active ? "Khóa" : "Mở"}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost danger-text"
+                  onClick={() => setDeletingUser(user)}
+                >
+                  Xóa
                 </button>
               </div>
             </div>
@@ -185,6 +199,19 @@ export default function Members() {
       )}
       {resetting && (
         <PasswordDialog user={resetting} onClose={() => setResetting(null)} />
+      )}
+      {editingUser && (
+        <EditUserDialog
+          user={editingUser}
+          groups={groupsQuery.data?.items || []}
+          onClose={() => setEditingUser(null)}
+        />
+      )}
+      {deletingUser && (
+        <DeleteUserDialog
+          user={deletingUser}
+          onClose={() => setDeletingUser(null)}
+        />
       )}
 
       <ConfirmDialog
@@ -501,6 +528,145 @@ function TargetDialog({ user, onClose }: { user: User; onClose: () => void }) {
           riêng cho thành viên này. Có thể nhập gia hạn, mục tiêu hoặc cả hai.
           Thao tác được lưu vào lịch sử kỳ.
         </p>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+function EditUserDialog({
+  user,
+  groups,
+  onClose,
+}: {
+  user: User;
+  groups: Group[];
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [name, setName] = useState(user.name);
+  const [group, setGroup] = useState(user.group || "");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Sửa tài khoản · ${user.username}`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="edit-user-form"
+            className="btn primary"
+            disabled={write.isPending || !name.trim()}
+          >
+            Lưu thay đổi
+          </button>
+        </>
+      }
+    >
+      <form
+        id="edit-user-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/users/${user.id}`,
+              method: "PUT",
+              body: { name, group },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <Field label="Tên hiển thị">
+          <input
+            required
+            maxLength={200}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field label="Nhóm">
+          <select value={group} onChange={(event) => setGroup(event.target.value)}>
+            <option value="">Chưa phân nhóm</option>
+            {groups.map((item) => (
+              <option key={item.id} value={item.name}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <p className="fine-print">
+          Tên mới áp dụng cho tài khoản và các báo cáo phân tích. Tên khách hàng
+          đã lưu trên đơn cũ có thể sửa riêng ở trang Đơn cấp hàng.
+        </p>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+function DeleteUserDialog({
+  user,
+  onClose,
+}: {
+  user: User;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Xóa tài khoản · ${user.name}`}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="delete-user-form"
+            className="btn danger"
+            disabled={write.isPending || !reason.trim()}
+          >
+            Xóa tài khoản
+          </button>
+        </>
+      }
+    >
+      <form
+        id="delete-user-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/users/${user.id}`,
+              method: "DELETE",
+              body: { reason },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <p className="dialog-text">
+          Tài khoản <strong>@{user.username}</strong> sẽ không thể đăng nhập và
+          không còn hiển thị trong đội ngũ. Nếu tài khoản đã có đơn, báo cáo
+          hoặc lịch sử kho, hệ thống giữ lại mã tham chiếu để không làm sai số
+          liệu thống kê.
+        </p>
+        <Field label="Lý do xóa">
+          <textarea
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: tài khoản tạo thử, nhân viên đã nghỉ"
+          />
+        </Field>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>

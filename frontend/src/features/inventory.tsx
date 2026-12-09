@@ -392,6 +392,7 @@ function ManageDialog({
   onClose: () => void;
 }) {
   const write = useWrite();
+  const [name, setName] = useState(product.name);
   const [price, setPrice] = useState(product.price);
   const [cost, setCost] = useState(product.unitCost?.toString() || "");
   const [image, setImage] = useState(product.image || "");
@@ -418,6 +419,7 @@ function ManageDialog({
                 path: `/products/${product.id}`,
                 method: "PUT",
                 body: {
+                  name,
                   price,
                   unitCost: cost === "" ? null : Number(cost),
                   image,
@@ -427,6 +429,14 @@ function ManageDialog({
             );
           }}
         >
+          <Field label="Tên sản phẩm">
+            <input
+              required
+              maxLength={200}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
           <div className="form-grid">
             <Field label="Giá bán cho yêu cầu mới">
               <input
@@ -460,8 +470,11 @@ function ManageDialog({
             <ProductThumb src={image} name={product.name} large />
           </div>
           <div className="actions">
-            <button className="btn primary" disabled={write.isPending}>
-              Lưu giá
+            <button
+              className="btn primary"
+              disabled={write.isPending || !name.trim()}
+            >
+              Lưu thay đổi
             </button>
             <button
               type="button"

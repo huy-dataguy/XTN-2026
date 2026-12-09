@@ -1,7 +1,13 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
-import type { Order, Page, Product, User } from "../shared/types";
+import type {
+  Order,
+  OrderStatistics,
+  Page,
+  Product,
+  User,
+} from "../shared/types";
 import {
   Badge,
   ConfirmDialog,
@@ -12,6 +18,8 @@ import {
   Icon,
   MutationStatus,
   PageControls,
+  Segmented,
+  StatCard,
   date,
   effective,
   money,
@@ -20,6 +28,7 @@ import {
   orderStatus,
   useOffset,
   useWrite,
+  weekRange,
 } from "../shared/ui";
 
 const fetchProducts = () => api<Page<Product>>("/products?limit=200");
@@ -30,6 +39,8 @@ export default function Orders({ user }: { user: User }) {
   const [editing, setEditing] = useState<Order | null>(null);
   const [receiving, setReceiving] = useState<Order | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
+  const [correcting, setCorrecting] = useState<Order | null>(null);
+  const [view, setView] = useState<"orders" | "statistics">("orders");
   const query = useQuery({
     queryKey: ["orders", offset],
     queryFn: () => api<Page<Order>>(`/orders?offset=${offset}`),
@@ -53,8 +64,12 @@ export default function Orders({ user }: { user: User }) {
     <>
       <header className="page-head">
         <div>
-          <h1>Đơn cấp hàng</h1>
-          <p>Theo dõi yêu cầu và xác nhận hàng thực nhận.</p>
+          <h1>{view === "statistics" ? "Thống kê đặt hàng" : "Đơn cấp hàng"}</h1>
+          <p>
+            {view === "statistics"
+              ? "Tổng hợp đơn đã duyệt nhưng chưa nhận đủ, theo tuần và sản phẩm."
+              : "Theo dõi yêu cầu và xác nhận hàng thực nhận."}
+          </p>
         </div>
         {user.role === "DISTRIBUTOR" && (
           <button
@@ -67,7 +82,24 @@ export default function Orders({ user }: { user: User }) {
         )}
       </header>
 
-      {query.error && <ErrorNotice error={query.error} />}
+      {isAdmin && (
+        <div className="toolbar">
+          <Segmented
+            value={view}
+            onChange={setView}
+            items={[
+              { value: "orders", label: "Đơn hàng" },
+              { value: "statistics", label: "Thống kê đặt hàng" },
+            ]}
+          />
+        </div>
+      )}
+
+      {isAdmin && view === "statistics" && <OrderStatisticsPanel />}
+
+      {view === "orders" && (
+        <>
+          {query.error && <ErrorNotice error={query.error} />}
       {query.isPending && <p className="loading">Đang tải đơn hàng…</p>}
 
       {!isAdmin && (
@@ -146,6 +178,7 @@ export default function Orders({ user }: { user: User }) {
             order={order}
             isAdmin={isAdmin}
             onEdit={() => setEditing(order)}
+            onCorrect={() => setCorrecting(order)}
             onReceive={() => setReceiving(order)}
             onCancel={() => setCanceling(order)}
           />
@@ -178,6 +211,13 @@ export default function Orders({ user }: { user: User }) {
         />
       )}
 
+      {correcting && (
+        <OrderDetailsDialog
+          order={correcting}
+          onClose={() => setCorrecting(null)}
+        />
+      )}
+
       <ConfirmDialog
         open={!!canceling}
         title="Hủy phần chưa nhận?"
@@ -199,6 +239,8 @@ export default function Orders({ user }: { user: User }) {
         }}
       />
       <MutationStatus pending={write.isPending} error={write.error} />
+        </>
+      )}
     </>
   );
 }
@@ -207,12 +249,14 @@ function OrderCard({
   order,
   isAdmin,
   onEdit,
+  onCorrect,
   onReceive,
   onCancel,
 }: {
   order: Order;
   isAdmin: boolean;
   onEdit: () => void;
+  onCorrect: () => void;
   onReceive: () => void;
   onCancel: () => void;
 }) {
@@ -239,8 +283,12 @@ function OrderCard({
       </div>
       <div className="order-main">
         <div>
-          <h2>{isAdmin ? order.memberName : "Yêu cầu cấp hàng"}</h2>
+          <h2>
+            {order.name ||
+              (isAdmin ? order.memberName : "Yêu cầu cấp hàng")}
+          </h2>
           <p>
+            {isAdmin && order.name ? `${order.memberName} · ` : ""}
             {order.items.length} sản phẩm · đã nhận {received}/{requested}
           </p>
         </div>
@@ -305,6 +353,11 @@ function OrderCard({
             Sửa yêu cầu
           </button>
         )}
+        {isAdmin && (
+          <button type="button" className="btn sm ghost" onClick={onCorrect}>
+            Sửa tên / thông tin
+          </button>
+        )}
         {canReceive && (
           <button type="button" className="btn sm primary" onClick={onReceive}>
             Xác nhận nhận hàng
@@ -323,6 +376,336 @@ function OrderCard({
   );
 }
 
+function OrderDetailsDialog({
+  order,
+  onClose,
+}: {
+  order: Order;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [name, setName] = useState(order.name || "");
+  const [memberName, setMemberName] = useState(order.memberName);
+  const [lineNames, setLineNames] = useState<Record<string, string>>(
+    Object.fromEntries(
+      order.items.map((item) => [item.productId, item.productName]),
+    ),
+  );
+  const [reason, setReason] = useState("");
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    write.mutate(
+      {
+        path: `/orders/${order.id}/details`,
+        method: "PUT",
+        body: {
+          name,
+          memberName,
+          items: order.items.map((item) => ({
+            productId: item.productId,
+            productName: lineNames[item.productId] ?? item.productName,
+          })),
+          version: order.version,
+          reason,
+        },
+      },
+      { onSuccess: onClose },
+    );
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Sửa thông tin · ${order.name || order.memberName}`}
+      wide
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="order-details-form"
+            className="btn primary"
+            disabled={write.isPending || !reason.trim()}
+          >
+            Lưu thông tin
+          </button>
+        </>
+      }
+    >
+      <form id="order-details-form" onSubmit={submit}>
+        <div className="form-grid">
+          <Field label="Tên đơn hàng">
+            <input
+              maxLength={120}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Để trống nếu chưa cần đặt tên"
+            />
+          </Field>
+          <Field label="Tên khách hàng trên đơn">
+            <input
+              required
+              maxLength={200}
+              value={memberName}
+              onChange={(event) => setMemberName(event.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Tên sản phẩm trên đơn">
+          <div className="line-list">
+            {order.items.map((item) => (
+              <div className="line-row" key={item.productId}>
+                <span>
+                  <strong>{item.productName}</strong>
+                  <small>{item.quantity} sản phẩm</small>
+                </span>
+                <input
+                  aria-label={`Tên sản phẩm ${item.productName}`}
+                  maxLength={200}
+                  value={lineNames[item.productId] ?? item.productName}
+                  onChange={(event) =>
+                    setLineNames({
+                      ...lineNames,
+                      [item.productId]: event.target.value,
+                    })
+                  }
+                />
+              </div>
+            ))}
+          </div>
+        </Field>
+        <Field label="Lý do sửa">
+          <textarea
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: nhập nhầm tên sản phẩm khi tạo đơn"
+          />
+        </Field>
+        <p className="fine-print">
+          Chỉ sửa tên hiển thị và thông tin đơn. Số lượng, giá, tồn kho và trạng
+          thái duyệt không thay đổi. Thao tác được lưu vào lịch sử.
+        </p>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+const csvCell = (value: string | number) =>
+  `"${String(value).replaceAll('"', '""')}"`;
+
+function downloadOrderStatistics(data: OrderStatistics) {
+  const lines = [
+    ["Tuần", "Sản phẩm", "Khách hàng", "Số lượng cần lấy", "Đơn", "Giá trị"].map(
+      csvCell,
+    ),
+  ];
+  for (const week of data.weeks)
+    for (const product of week.products)
+      for (const member of product.members)
+        lines.push(
+          [
+            week.periodId,
+            product.productName,
+            member.memberName,
+            member.quantity,
+            member.orders,
+            member.amount,
+          ].map(csvCell),
+        );
+  const blob = new Blob([`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `don-dat-hang-${data.from}-${data.to}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function OrderStatisticsPanel() {
+  const [from, setFrom] = useState(monday());
+  const [to, setTo] = useState(from);
+  const query = useQuery({
+    queryKey: ["order-statistics", from, to],
+    queryFn: () =>
+      api<OrderStatistics>(`/orders/statistics?from=${from}&to=${to}`),
+  });
+  const data = query.data;
+  const hasRows = !!data?.weeks.some((week) => week.products.length);
+  const nextWeek = (value: string) =>
+    value ? monday(new Date(value)) : monday();
+  return (
+    <>
+      <section className="panel">
+        <div className="section-head">
+          <div>
+            <h2>Đơn đã duyệt cần lấy</h2>
+            <small>
+              Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ
+              khỏi số lượng cần lấy.
+            </small>
+          </div>
+          <div className="week-picker">
+            <input
+              type="date"
+              aria-label="Từ tuần"
+              value={from}
+              onChange={(event) => {
+                const next = nextWeek(event.target.value);
+                setFrom(next);
+                setTo(next);
+              }}
+            />
+            <span className="range-dash">–</span>
+            <input
+              type="date"
+              aria-label="Đến tuần"
+              min={from}
+              value={to}
+              onChange={(event) => setTo(nextWeek(event.target.value))}
+            />
+            <button
+              type="button"
+              className="btn sm"
+              onClick={() => {
+                const current = monday();
+                setFrom(current);
+                setTo(current);
+              }}
+            >
+              Tuần này
+            </button>
+          </div>
+        </div>
+        {query.error && <ErrorNotice error={query.error} />}
+        {query.isPending && <p className="loading">Đang tổng hợp đơn…</p>}
+        {data && (
+          <>
+            <p className="muted">
+              {weekRange(data.from, data.to)} · cập nhật {date(data.asOfRecordedAt)}
+            </p>
+            <div className="stat-grid">
+              <StatCard
+                label="Tổng số lượng cần lấy"
+                value={`${data.totals.quantity} sản phẩm`}
+                icon="inventory"
+              />
+              <StatCard
+                label="Đơn đã duyệt"
+                value={`${data.totals.orders} đơn`}
+                icon="orders"
+                tone="blue"
+              />
+              <StatCard
+                label="Khách hàng"
+                value={`${data.totals.members} khách`}
+                icon="team"
+                tone="amber"
+              />
+              <StatCard
+                label="Giá trị hàng còn lại"
+                value={money(data.totals.amount)}
+                icon="finance"
+                tone="gray"
+              />
+            </div>
+            <div className="actions">
+              <button
+                type="button"
+                className="btn primary"
+                disabled={!hasRows}
+                onClick={() => data && downloadOrderStatistics(data)}
+              >
+                Xuất CSV để đặt nhà máy
+              </button>
+            </div>
+          </>
+        )}
+      </section>
+
+      {data?.weeks.map((week) => (
+        <section className="panel" key={week.periodId}>
+          <div className="section-head">
+            <div>
+              <h2>Tuần {week.periodId}</h2>
+              <small>{weekRange(week.periodId, week.periodId)}</small>
+            </div>
+            <div className="metric-chips">
+              <span>
+                <strong>{week.quantity}</strong> sản phẩm
+              </span>
+              <span>
+                <strong>{week.orders}</strong> đơn
+              </span>
+              <span>
+                <strong>{week.members}</strong> khách
+              </span>
+              <span>
+                <strong>{money(week.amount)}</strong>
+              </span>
+            </div>
+          </div>
+          {week.products.length ? (
+            <div className="stock-list">
+              {week.products.map((product) => (
+                <details className="stats-product" key={product.productId}>
+                  <summary>
+                    <span className="stock-name">
+                      <strong>{product.productName}</strong>
+                      <small>
+                        {product.members.length} khách đã đặt · bấm để xem
+                      </small>
+                    </span>
+                    <span className="stock-metrics">
+                      <span>
+                        <b>{product.quantity}</b>
+                        <small>Cần lấy</small>
+                      </span>
+                      <span>
+                        <b>{product.orders}</b>
+                        <small>Đơn</small>
+                      </span>
+                      <span>
+                        <b>{money(product.amount)}</b>
+                        <small>Giá trị</small>
+                      </span>
+                      <span>
+                        <b>{product.members.length}</b>
+                        <small>Khách</small>
+                      </span>
+                    </span>
+                  </summary>
+                  <div className="line-list">
+                    {product.members.map((member) => (
+                      <div className="line-row" key={member.memberId}>
+                        <span>
+                          <strong>{member.memberName}</strong>
+                          <small>{member.orders} đơn</small>
+                        </span>
+                        <span>
+                          {member.quantity}
+                          <small>{money(member.amount)}</small>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">Không có đơn đã duyệt cần lấy trong tuần này.</p>
+          )}
+        </section>
+      ))}
+    </>
+  );
+}
+
 function OrderDialog({
   editing,
   onClose,
@@ -335,6 +718,7 @@ function OrderDialog({
     queryFn: fetchProducts,
   });
   const [search, setSearch] = useState("");
+  const [name, setName] = useState(editing?.name || "");
   const [week, setWeek] = useState(editing?.intendedPeriodId || monday());
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
@@ -369,8 +753,8 @@ function OrderDialog({
         path: editing ? `/orders/${editing.id}` : "/orders",
         method: editing ? "PUT" : "POST",
         body: editing
-          ? { items, version: editing.version }
-          : { items, intendedPeriodId: week },
+          ? { items, name, version: editing.version }
+          : { items, name, intendedPeriodId: week },
       },
       { onSuccess: onClose },
     );
@@ -400,6 +784,14 @@ function OrderDialog({
       }
     >
       <form id="order-form" onSubmit={submit}>
+        <Field label="Tên đơn hàng" hint="Không bắt buộc; dùng để phân biệt các đơn">
+          <input
+            maxLength={120}
+            placeholder={editing ? "Ví dụ: Đơn bổ sung tuần 49" : "Ví dụ: Đơn hàng tháng 12"}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
         <Field label="Tuần dự kiến">
           <input
             type="date"

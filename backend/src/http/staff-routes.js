@@ -4,6 +4,7 @@ const { snapshot, entity } = require("../infrastructure/transaction");
 const p = require("../domain/policy");
 const s = require("./schemas");
 const { routerKit } = require("./router-kit");
+const users = require("../application/users");
 const bcrypt = require("bcryptjs");
 function staffRoutes() {
   const { router, admin, mutate, list } = routerKit();
@@ -50,7 +51,8 @@ function staffRoutes() {
         if (req.params.id === req.actor.id && input.active === false)
           p.fail(409, "SELF_DISABLE", "Không tự khóa tài khoản đang dùng");
         const user = await repo.getUserForUpdate(tx, req.params.id);
-        if (!user) p.fail(404, "NOT_FOUND", "Không có tài khoản");
+        if (!user || user.deletedAt)
+          p.fail(404, "NOT_FOUND", "Không có tài khoản");
         if (input.name !== undefined) user.name = input.name;
         if (input.group !== undefined) user.group = input.group;
         if (input.active !== undefined) {
@@ -76,13 +78,23 @@ function staffRoutes() {
       p.z.object({ password: s.password }).strict(),
       async (req, input, tx) => {
         const user = await repo.getUserForUpdate(tx, req.params.id);
-        if (!user) p.fail(404, "NOT_FOUND", "Không có tài khoản");
+        if (!user || user.deletedAt)
+          p.fail(404, "NOT_FOUND", "Không có tài khoản");
         await repo.updateUser(tx, user.id, {
           password: await bcrypt.hash(input.password, 12),
           tokenVersion: (user.tokenVersion || 0) + 1,
         });
         return { id: user.id, ok: true };
       },
+    ),
+  );
+  router.delete(
+    "/users/:id",
+    admin,
+    mutate(
+      "user.delete",
+      p.z.object({ reason: p.text }).strict(),
+      (req, _input, tx) => users.deleteUser(req.params.id, req.actor, tx),
     ),
   );
   router.get(

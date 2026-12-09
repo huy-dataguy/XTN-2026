@@ -14,10 +14,12 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
+    "vercel-build": "node scripts/migrate-db.js",
     "test": "node --test test/*.test.js",
     "test:integration": "node --test test/integration.test.js",
     "migrate": "node scripts/migrate-db.js",
-    "bootstrap:admin": "node scripts/bootstrap-admin.js"
+    "bootstrap:admin": "node scripts/bootstrap-admin.js",
+    "cleanup:before": "node scripts/cleanup-before.js"
   },
   "engines": {
     "node": ">=24 <25"

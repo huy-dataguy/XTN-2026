@@ -44,6 +44,12 @@ submissions or receipts reset completion. Close requires all active members comp
 Auth: no public admin signup; distributor signup requires configured invite.
 Server resolves active user and tokenVersion from DB per request. Password resets,
 logout and disabling invalidate sessions. Admin-created passwords explicit >=12.
+Account deletion revokes tokens, releases the username claim, and either hard-deletes
+a user with no business records or keeps a tombstone id for history; self-delete and
+deleting the last active admin are rejected. Admin-only order-detail corrections
+change display names only, require an expected version and reason, and never change
+allocation, price or status. Weekly approved-order statistics are a read-only
+projection over orders, excluding fully received/cancelled/rejected orders.
 No impersonation until audited support can be fully validated; endpoint returns 410.
 Strict JSON validation, structured errors, admin policy for internal tasks/finance,
 request IDs, rate limiting, fail startup before listen if config/DB/topology invalid.

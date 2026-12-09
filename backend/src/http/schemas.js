@@ -47,8 +47,37 @@ const productUpdate = z
     active: z.boolean().optional(),
   })
   .strict();
-const order = z.object({ items, intendedPeriodId: week }).strict();
-const orderUpdate = z.object({ items, version }).strict();
+const orderName = z.string().trim().max(120);
+const order = z
+  .object({ items, intendedPeriodId: week, name: orderName.optional() })
+  .strict();
+const orderUpdate = z
+  .object({ items, name: orderName.optional(), version })
+  .strict();
+const orderDetails = z
+  .object({
+    name: orderName.optional(),
+    memberName: text.optional(),
+    items: z
+      .array(
+        z
+          .object({ productId: id, productName: text })
+          .strict(),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
+    version,
+    reason: text,
+  })
+  .strict()
+  .refine(
+    (value) =>
+      value.name !== undefined ||
+      value.memberName !== undefined ||
+      value.items !== undefined,
+    "Cần ít nhất một trường để sửa",
+  );
 const receipt = z.object({ items, version, effectiveAt: timestamp }).strict();
 const status = z
   .object({ status: z.enum(["APPROVED", "REJECTED", "CANCELLED"]), version })
@@ -147,6 +176,7 @@ module.exports = {
   productUpdate,
   order,
   orderUpdate,
+  orderDetails,
   receipt,
   status,
   reportInput,

@@ -10,6 +10,7 @@ const commerce = {
   ...require("../application/reports"),
 };
 const analytics = require("../application/analytics");
+const orderStatistics = require("../application/order-statistics");
 function commerceRoutes() {
   const { router, admin, mutate, list } = routerKit();
   router.get("/migration/status", admin, async (req, res) =>
@@ -78,6 +79,21 @@ function commerceRoutes() {
       }),
     ),
   );
+  router.get(
+    "/orders/statistics",
+    admin,
+    async (req, res) => {
+      const input = p.parse(
+        p.z.object({ from: p.week, to: p.week }).strict(),
+        req.query,
+      );
+      res.json(
+        await snapshot((tx) =>
+          orderStatistics.approvedWeekly(input.from, input.to, tx),
+        ),
+      );
+    },
+  );
   router.post(
     "/orders",
     mutate("order.create", s.order, (req, input, tx) => {
@@ -90,6 +106,13 @@ function commerceRoutes() {
     "/orders/:id",
     mutate("order.amend", s.orderUpdate, (req, input, tx) =>
       commerce.amendOrder(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.put(
+    "/orders/:id/details",
+    admin,
+    mutate("order.correct", s.orderDetails, (req, input, tx) =>
+      commerce.correctOrder(req.params.id, input, req.actor, tx),
     ),
   );
   router.put(

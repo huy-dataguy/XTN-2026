@@ -111,10 +111,13 @@ async function weekly(
   const keys = weeks(from, to),
     first = bounds(from).start,
     last = bounds(to).end;
-  const members = await repo.listMembers(tx, {
+  const allMembers = await repo.listMembers(tx, {
     createdBefore: last,
     memberId: actor.role === "ADMIN" ? undefined : actor.id,
   });
+  const members = allMembers.filter(
+    (m) => !m.deletedAt || +new Date(m.deletedAt) >= +first,
+  );
   trace("members");
   const ids = members.map((m) => m.id),
     page = members.slice(offset, offset + limit),

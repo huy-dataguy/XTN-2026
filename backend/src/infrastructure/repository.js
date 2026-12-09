@@ -15,6 +15,7 @@ function userRow(r) {
     active: r.active,
     inventoryRevision: r.inventory_revision,
     tokenVersion: r.token_version,
+    deletedAt: r.deleted_at,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -44,6 +45,7 @@ function orderRow(r) {
     id: r.id,
     memberId: r.member_id,
     memberName: r.member_name,
+    name: r.name || "",
     intendedPeriodId: r.intended_period_id,
     items: r.items || [],
     totalAmount: number(r.total_amount),
@@ -236,11 +238,45 @@ async function getUserForUpdate(executor, id) {
 }
 async function getUserByUsername(executor, username) {
   return userRow(
-    await one(executor, "SELECT * FROM users WHERE username = $1", [username]),
+    await one(
+      executor,
+      "SELECT * FROM users WHERE username = $1 AND deleted_at IS NULL",
+      [username],
+    ),
   );
 }
 async function countUsers(executor) {
-  const row = await one(executor, "SELECT count(*)::int AS count FROM users");
+  const row = await one(
+    executor,
+    "SELECT count(*)::int AS count FROM users WHERE deleted_at IS NULL",
+  );
+  return row.count;
+}
+async function countActiveAdmins(executor) {
+  const row = await one(
+    executor,
+    "SELECT count(*)::int AS count FROM users WHERE role = 'ADMIN' AND active = true AND deleted_at IS NULL",
+  );
+  return row.count;
+}
+async function releaseUsernameClaim(executor, username) {
+  await many(executor, "DELETE FROM commands WHERE id = $1", [
+    `username:${username}`,
+  ]);
+}
+async function countUserHistory(executor, id) {
+  const row = await one(
+    executor,
+    `SELECT (
+       (SELECT count(*) FROM orders WHERE member_id = $1) +
+       (SELECT count(*) FROM receipts WHERE member_id = $1) +
+       (SELECT count(*) FROM reports WHERE member_id = $1) +
+       (SELECT count(*) FROM movements WHERE member_id = $1) +
+       (SELECT count(*) FROM member_periods WHERE member_id = $1) +
+       (SELECT count(*) FROM tasks WHERE assignee_id = $1 OR creator_id = $1)
+     )::int AS count`,
+    [id],
+  );
   return row.count;
 }
 async function usernameExists(executor, username) {
@@ -294,6 +330,22 @@ async function updateUser(executor, id, patch) {
   );
   return userRow(row);
 }
+async function archiveUser(executor, id, username) {
+  const row = await one(
+    executor,
+    `UPDATE users
+        SET username = $2, active = false, deleted_at = now(),
+            token_version = token_version + 1, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [id, username],
+  );
+  return userRow(row);
+}
+async function deleteUserHard(executor, id) {
+  return userRow(
+    await one(executor, "DELETE FROM users WHERE id = $1 RETURNING *", [id]),
+  );
+}
 async function bumpTokenVersion(executor, id) {
   const row = await one(
     executor,
@@ -313,7 +365,8 @@ async function bumpInventoryRevision(executor, id) {
 async function listUsers(executor, { limit, offset }) {
   const rows = await many(
     executor,
-    "SELECT * FROM users ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2",
+    `SELECT * FROM users WHERE deleted_at IS NULL
+      ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2`,
     [offset, limit],
   );
   return rows.map(userRow);
@@ -403,12 +456,13 @@ async function saveProduct(executor, product) {
 async function createOrder(executor, data) {
   const row = await one(
     executor,
-    `INSERT INTO orders (id, member_id, member_name, intended_period_id, items, total_amount, status, version, schema_version)
-     VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', 0, 1) RETURNING *`,
+    `INSERT INTO orders (id, member_id, member_name, name, intended_period_id, items, total_amount, status, version, schema_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'PENDING', 0, 1) RETURNING *`,
     [
       objectId(),
       data.memberId,
       data.memberName,
+      data.name || "",
       data.intendedPeriodId,
       json(data.items),
       data.totalAmount,
@@ -424,9 +478,19 @@ async function getOrderForUpdate(executor, id) {
 async function saveOrder(executor, order) {
   const row = await one(
     executor,
-    `UPDATE orders SET items = $2, total_amount = $3, status = $4, version = $5, updated_at = now()
-     WHERE id = $1 RETURNING *`,
-    [order.id, json(order.items), order.totalAmount, order.status, order.version],
+    `UPDATE orders
+        SET member_name = $2, name = $3, items = $4, total_amount = $5,
+            status = $6, version = $7, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [
+      order.id,
+      order.memberName,
+      order.name || "",
+      json(order.items),
+      order.totalAmount,
+      order.status,
+      order.version,
+    ],
   );
   return orderRow(row);
 }
@@ -445,6 +509,82 @@ async function countLegacyOrders(executor) {
     "SELECT count(*)::int AS count FROM orders WHERE schema_version IS DISTINCT FROM 1",
   );
   return row.count;
+}
+async function approvedOrderStats(executor, periodIds) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT o.intended_period_id AS period_id, o.id AS order_id,
+              o.member_id, o.member_name,
+              item->>'productId' AS product_id,
+              item->>'productName' AS snapshot_name,
+              (item->>'quantity')::int AS quantity,
+              COALESCE((item->>'receivedQuantity')::int, 0) AS received_quantity,
+              (item->>'price')::bigint AS price
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(o.items) item
+        WHERE o.schema_version = 1
+          AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED')
+          AND o.intended_period_id = ANY($1)
+          AND jsonb_typeof(item) = 'object'
+          AND item ? 'productId'
+          AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+          AND COALESCE(item->>'receivedQuantity', '0') ~ '^[0-9]{1,9}$'
+          AND (item->>'price') ~ '^[0-9]{1,15}$'
+     )
+     SELECT l.period_id, l.member_id,
+            COALESCE(NULLIF(l.member_name, ''), u.name, 'Khách đã xóa') AS member_name,
+            l.product_id,
+            COALESCE(p.name, NULLIF(max(l.snapshot_name), ''), 'Sản phẩm đã xóa') AS product_name,
+            sum(GREATEST(l.quantity - l.received_quantity, 0))::int AS quantity,
+            sum(GREATEST(l.quantity - l.received_quantity, 0) * l.price)::bigint AS amount,
+            count(DISTINCT l.order_id)::int AS order_count,
+            array_agg(DISTINCT l.order_id) AS order_ids
+       FROM lines l
+       LEFT JOIN products p ON p.id = l.product_id
+       LEFT JOIN users u ON u.id = l.member_id
+      GROUP BY l.period_id, l.member_id, u.name, l.member_name, l.product_id, p.name
+     HAVING sum(GREATEST(l.quantity - l.received_quantity, 0)) > 0
+      ORDER BY l.period_id, product_name, member_name`,
+    [periodIds],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    productId: row.product_id,
+    productName: row.product_name,
+    quantity: row.quantity,
+    amount: Number(row.amount),
+    orderCount: row.order_count,
+    orderIds: row.order_ids || [],
+  }));
+}
+async function syncOrderItemProductName(executor, { productId, productName }) {
+  const rows = await many(
+    executor,
+    `UPDATE orders o
+        SET items = (
+              SELECT jsonb_agg(
+                       CASE
+                         WHEN item->>'productId' = $1::text
+                           THEN jsonb_set(item, '{productName}', to_jsonb($2::text), false)
+                         ELSE item
+                       END
+                       ORDER BY ordinality
+                     )
+                FROM jsonb_array_elements(o.items)
+                     WITH ORDINALITY AS line(item, ordinality)
+            ),
+            version = version + 1,
+            updated_at = now()
+      WHERE o.schema_version = 1
+        AND o.status IN ('PENDING', 'APPROVED', 'PARTIALLY_RECEIVED')
+        AND o.items @> jsonb_build_array(jsonb_build_object('productId', $1::text))
+      RETURNING o.id`,
+    [productId, productName],
+  );
+  return rows.length;
 }
 
 async function createReceipt(executor, data) {
@@ -1015,9 +1155,14 @@ module.exports = {
   getUserForUpdate,
   getUserByUsername,
   countUsers,
+  countActiveAdmins,
+  countUserHistory,
+  releaseUsernameClaim,
   usernameExists,
   createUser,
   updateUser,
+  archiveUser,
+  deleteUserHard,
   bumpTokenVersion,
   bumpInventoryRevision,
   listUsers,
@@ -1033,6 +1178,8 @@ module.exports = {
   saveOrder,
   listOrders,
   countLegacyOrders,
+  approvedOrderStats,
+  syncOrderItemProductName,
   createReceipt,
   getReceiptForUpdate,
   listReceiptsByMember,
