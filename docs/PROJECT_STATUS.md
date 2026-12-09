@@ -173,6 +173,17 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   Chromium với API thật cho nhập tiền, mã tự sinh, tạo/sửa/xóa/khôi phục nhãn ở
   desktop/mobile.
 
+### Gọn tiêu đề thống kê đặt hàng (đã deploy 2026-12-09)
+
+- Bỏ các dòng mô tả dưới tiêu đề từng tab thống kê; đưa khoảng tuần và thời điểm
+  cập nhật lên ngay dưới tiêu đề tab.
+- Căn lại bộ lọc thống kê: chế độ/bộ lọc bên trái, chọn ban và tìm kiếm cùng một
+  hàng bên phải; trên mobile xếp dọc toàn chiều rộng, nới ô tìm kiếm để không cắt
+  placeholder.
+- Đã kiểm chứng typecheck/lint/build frontend, unit test backend và ảnh chụp
+  desktop/mobile với dữ liệu mock; web production đã deploy, API health/ready trả
+  `ready`.
+
 ## Giới hạn và việc tiếp theo
 
 Lãi đóng góp chưa trừ hoa hồng, chi phí vận hành và thuế. Chưa có quy trình trả
