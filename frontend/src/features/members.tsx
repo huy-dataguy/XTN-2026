@@ -32,6 +32,7 @@ export default function Members() {
   });
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"ALL" | "ADMIN" | "DISTRIBUTOR">("ALL");
+  const [groupFilter, setGroupFilter] = useState("ALL");
   const [creating, setCreating] = useState(false);
   const [managingGroups, setManagingGroups] = useState(false);
   const [targeting, setTargeting] = useState<User | null>(null);
@@ -41,17 +42,28 @@ export default function Members() {
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
   const write = useWrite();
   const term = search.trim().toLowerCase();
+  const groupOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const group of groupsQuery.data?.items || []) names.add(group.name);
+    for (const user of query.data?.items || [])
+      if (user.group) names.add(user.group);
+    return [...names].sort((a, b) => a.localeCompare(b, "vi"));
+  }, [groupsQuery.data, query.data]);
   const users = useMemo(
     () =>
       (query.data?.items || []).filter(
         (user) =>
           (filter === "ALL" || user.role === filter) &&
+          (groupFilter === "ALL" ||
+            (groupFilter === "NONE"
+              ? !user.group
+              : user.group === groupFilter)) &&
           (!term ||
             user.name.toLowerCase().includes(term) ||
             user.username.toLowerCase().includes(term) ||
             (user.group || "").toLowerCase().includes(term)),
       ),
-    [query.data, term, filter],
+    [query.data, term, filter, groupFilter],
   );
 
   return (
@@ -91,13 +103,31 @@ export default function Members() {
               { value: "ADMIN", label: "Chủ cửa hàng" },
             ]}
           />
-          <div className="search-box compact">
-            <input
-              placeholder="Tìm tên, tài khoản, nhóm"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              aria-label="Tìm thành viên"
-            />
+          <div className="toolbar-filters">
+            {groupOptions.length > 0 && (
+              <select
+                className="toolbar-select"
+                value={groupFilter}
+                onChange={(event) => setGroupFilter(event.target.value)}
+                aria-label="Lọc theo ban"
+              >
+                <option value="ALL">Tất cả ban</option>
+                {groupOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+                <option value="NONE">Chưa xếp ban</option>
+              </select>
+            )}
+            <div className="search-box compact">
+              <input
+                placeholder="Tìm tên, tài khoản, ban"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Tìm thành viên"
+              />
+            </div>
           </div>
         </div>
 

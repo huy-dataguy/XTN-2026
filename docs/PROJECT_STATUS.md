@@ -55,6 +55,15 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
 - Thống kê đơn đặt theo tuần cho quản trị: `GET /api/v1/orders/statistics?from=YYYY-MM-DD&to=YYYY-MM-DD`.
   Chỉ tính đơn `APPROVED`/`PARTIALLY_RECEIVED` và trừ phần đã nhận; nhóm theo
   tuần dự kiến, sản phẩm và khách hàng. Có xuất CSV để lên đơn nhà máy.
+  Mỗi tuần trả thêm `eligibleMembers`, `orderedMembers` và `notOrderedMembers`
+  (thành viên đang hoạt động chưa có đơn trong tuần, không tính đơn đã hủy/từ
+  chối) để quản trị lọc và nhắc thành viên chưa đặt hàng.
+- Sửa xác nhận nhận hàng: `GET /api/v1/orders/:id/receipts` liệt kê các đợt nhận;
+  `POST /api/v1/orders/:id/receipts/corrections` hoàn tác đợt đã bấm nhầm (bắt
+  buộc lý do, version, có audit). Hệ thống đảo bút toán kho, trả hàng về kho trung
+  tâm, khôi phục reservation, giảm số đã nhận và tính lại trạng thái đơn. Chặn
+  hoàn tác nếu đợt hàng đang được dùng trong báo cáo `PENDING`/`APPROVED` hoặc kỳ
+  sau đã khóa; lô đã hoàn tác không còn xuất hiện để lập báo cáo.
 - Sửa tên sau khi khách đã đặt: tên đơn, tên khách hàng trên đơn và tên sản phẩm
   trên từng dòng đơn qua `PUT /api/v1/orders/:id/details` (bắt buộc lý do,
   version, có audit; không đổi số lượng/giá/tồn/trạng thái). Đổi tên sản phẩm
@@ -64,8 +73,11 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   đã có đơn/báo cáo/kho được lưu dạng tombstone (không đăng nhập, ẩn khỏi đội
   ngũ, giữ mã tham chiếu để thống kê không sai). Không cho tự xóa hoặc xóa quản
   trị viên hoạt động cuối cùng.
-- Schema thêm `orders.name`, `users.deleted_at`, index tra cứu đơn theo tuần.
-  Chạy `npm run migrate` trước khi deploy API mới.
+- Trang Đội ngũ có bộ lọc tài khoản theo ban (nhóm), kết hợp với vai trò và tìm
+  kiếm. Danh sách ban lấy từ cấu hình nhóm và ban đang gán cho tài khoản.
+- Schema thêm `orders.name`, `users.deleted_at`, bảng `receipt_voids` (hoàn tác
+  đợt nhận, unique theo đợt) và index tra cứu đơn theo tuần. Chạy
+  `npm run migrate` trước khi deploy API mới.
 - Công cụ dọn dữ liệu trước mốc ngày: `scripts/cleanup-before.js`, mặc định
   dry-run, bắt buộc backup khi ghi, có guard chặn xóa sổ kho nếu còn dữ liệu sau
   mốc. Xem [data-cleanup.md](production/data-cleanup.md).

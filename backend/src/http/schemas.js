@@ -79,6 +79,13 @@ const orderDetails = z
     "Cần ít nhất một trường để sửa",
   );
 const receipt = z.object({ items, version, effectiveAt: timestamp }).strict();
+const receiptCorrection = z
+  .object({
+    receiptIds: z.array(id).min(1).max(100),
+    version,
+    reason: text,
+  })
+  .strict();
 const status = z
   .object({ status: z.enum(["APPROVED", "REJECTED", "CANCELLED"]), version })
   .strict();
@@ -178,6 +185,7 @@ module.exports = {
   orderUpdate,
   orderDetails,
   receipt,
+  receiptCorrection,
   status,
   reportInput,
   reportUpdate,

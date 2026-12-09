@@ -51,7 +51,7 @@ async function ok(path, method, body, token, key) {
 
 before(async () => {
   if (!enabled) return;
-  await query(`TRUNCATE users, products, orders, receipts, reports, movements,
+  await query(`TRUNCATE users, products, orders, receipts, receipt_voids, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
     system_guards, kpi_phases, kpi_snapshots`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
@@ -342,6 +342,14 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
   });
 
   await t.test("approved order statistics count only remaining quantities", async () => {
+    const missingMember = await repo.createUser(undefined, {
+      username: "stats_missing",
+      name: "Chưa đặt",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: "fixture-password-2026",
+      createdAt: time(W2, 2),
+    });
     const statProduct = await ok(
       "/products",
       "POST",
@@ -418,6 +426,7 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       const week = data.weeks.find((item) => item.periodId === W2);
       return {
         data,
+        week,
         product: week.products.find(
           (item) => item.productId === statProduct.id,
         ),
@@ -426,6 +435,16 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     let stats = await statsFor();
     assert.equal(stats.product.quantity, 15);
     assert.equal(stats.product.orders, 2);
+    assert.equal(stats.week.eligibleMembers, 2);
+    assert.equal(stats.week.orderedMembers, 1);
+    assert.deepEqual(
+      stats.week.notOrderedMembers.map((item) => item.memberName),
+      ["Chưa đặt"],
+    );
+    assert.deepEqual(
+      stats.week.notOrderedMembers.map((item) => item.group),
+      ["Tài Chính"],
+    );
     assert.equal(
       stats.product.members.find((item) => item.memberName === "Alice").quantity,
       15,
@@ -468,6 +487,231 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     stats = await statsFor();
     assert.equal(stats.product, undefined);
     assert.equal(stats.data.totals.quantity, 0);
+    await repo.deleteUserHard(undefined, missingMember.id);
+  });
+
+  await t.test("receipt correction restores order, stock and lot history", async () => {
+    const undoProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm hoàn tác",
+        price: 15000,
+        unitCost: 9000,
+        openingStock: 20,
+      },
+      admin,
+    );
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: undoProduct.id, quantity: 5 }],
+        intendedPeriodId: W2,
+        name: "Đơn bấm nhầm đã nhận",
+      },
+      member,
+    );
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const received = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: undoProduct.id, quantity: 5 }],
+        version: approved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    assert.equal(received.order.status, "RECEIVED");
+    const receipt = received.receipts[0];
+    let history = await ok(
+      `/orders/${order.id}/receipts`,
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal(history.items.length, 1);
+    assert.equal(history.items[0].voided, false);
+    const bobToken = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "bob", password: "fixture-password-2026" },
+        null,
+      )
+    ).token;
+    assert.equal(
+      (await request(`/orders/${order.id}/receipts`, "GET", undefined, bobToken))
+        .status,
+      403,
+    );
+
+    const corrected = await ok(
+      `/orders/${order.id}/receipts/corrections`,
+      "POST",
+      {
+        receiptIds: [receipt.id],
+        version: received.order.version,
+        reason: "Bấm nhầm xác nhận đã nhận",
+      },
+      member,
+    );
+    assert.equal(corrected.order.status, "APPROVED");
+    assert.equal(corrected.order.items[0].receivedQuantity, 0);
+    assert.equal(corrected.voids.length, 1);
+
+    history = await ok(
+      `/orders/${order.id}/receipts`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(history.items[0].voided, true);
+    assert.match(history.items[0].voidReason, /Bấm nhầm/);
+    const warehouse = (await ok("/inventory", "GET", undefined, admin))
+      .warehouse.find((item) => item.id === undoProduct.id);
+    assert.equal(warehouse.onHand, 20);
+    assert.equal(warehouse.reserved, 5);
+    assert.equal(warehouse.available, 15);
+    const catalog = await ok("/products?limit=200", "GET", undefined, admin);
+    assert.equal(
+      catalog.items.find((item) => item.id === undoProduct.id).stock,
+      15,
+    );
+    const memberInventory = await ok(
+      "/inventory",
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal(
+      memberInventory.lots.some((lot) => lot.id === receipt.id),
+      false,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/${order.id}/receipts/corrections`,
+          "POST",
+          {
+            receiptIds: [receipt.id],
+            version: corrected.order.version,
+            reason: "Hoàn tác lặp lại",
+          },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    const receivedAgain = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: undoProduct.id, quantity: 5 }],
+        version: corrected.order.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    assert.equal(receivedAgain.order.status, "RECEIVED");
+  });
+
+  await t.test("receipt correction is blocked while an active report uses the lot", async () => {
+    const usedProduct = await ok(
+      "/products",
+      "POST",
+      { name: "Sản phẩm đã báo cáo", price: 8000, unitCost: 4000, openingStock: 10 },
+      admin,
+    );
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: usedProduct.id, quantity: 3 }],
+        intendedPeriodId: W2,
+      },
+      member,
+    );
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const received = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: usedProduct.id, quantity: 3 }],
+        version: approved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    const me = await ok("/auth/me", "GET", undefined, member);
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: me.id,
+        periodId: W2,
+        extensionUntil: new Date(Date.now() + 300000).toISOString(),
+        reason: "Gia hạn kiểm chứng hoàn tác",
+      },
+      admin,
+    );
+    const report = await ok(
+      "/reports",
+      "POST",
+      {
+        periodId: W2,
+        lines: [
+          {
+            lotId: received.receipts[0].id,
+            effectiveAt: time(W2, 2),
+            sold: 1,
+          },
+        ],
+        notes: "Đã dùng lô",
+      },
+      member,
+    );
+    const blocked = await request(
+      `/orders/${order.id}/receipts/corrections`,
+      "POST",
+      {
+        receiptIds: [received.receipts[0].id],
+        version: received.order.version,
+        reason: "Thử hoàn tác khi báo cáo còn hiệu lực",
+      },
+      admin,
+    );
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "RECEIPT_IN_USE");
+    await ok(
+      `/reports/${report.id}/status`,
+      "PUT",
+      { status: "REJECTED", version: 0 },
+      admin,
+    );
+    const corrected = await ok(
+      `/orders/${order.id}/receipts/corrections`,
+      "POST",
+      {
+        receiptIds: [received.receipts[0].id],
+        version: received.order.version,
+        reason: "Báo cáo đã hủy, hoàn tác đợt nhận",
+      },
+      admin,
+    );
+    assert.equal(corrected.order.status, "APPROVED");
+    assert.equal(corrected.order.items[0].receivedQuantity, 0);
   });
 
   await t.test("order and product name corrections are audited without changing stock", async () => {

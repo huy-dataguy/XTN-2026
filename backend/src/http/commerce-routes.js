@@ -121,6 +121,23 @@ function commerceRoutes() {
       commerce.orderStatus(req.params.id, input, req.actor, tx),
     ),
   );
+  router.get("/orders/:id/receipts", async (req, res) => {
+    res.json(
+      await snapshot(async (tx) => {
+        const order = await repo.getOrder(tx, req.params.id);
+        if (!order?.memberId)
+          p.fail(404, "NOT_FOUND", "Không tìm thấy đơn");
+        p.owner(req.actor, order.memberId);
+        return { items: await repo.listReceiptsByOrder(tx, order.id) };
+      }),
+    );
+  });
+  router.post(
+    "/orders/:id/receipts/corrections",
+    mutate("order.receipt-correct", s.receiptCorrection, (req, input, tx) =>
+      commerce.correctReceipts(req.params.id, input, req.actor, tx),
+    ),
+  );
   router.post(
     "/orders/:id/receipts",
     mutate("order.receive", s.receipt, (req, input, tx) =>

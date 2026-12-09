@@ -6,6 +6,7 @@ const {
   safeMoney,
   periodId,
   bounds,
+  validateTimeline,
 } = require("../domain/policy");
 const { openPeriod, incomplete, invalidateDownstream } = require("./periods");
 const { movement, getProduct } = require("./inventory-shared");
@@ -212,6 +213,119 @@ async function receiveOrder(id, input, actor, tx) {
   return { id: saved.id, order: entity(saved), receipts };
 }
 
+async function correctReceipts(id, input, actor, tx) {
+  const order = await repo.getOrderForUpdate(tx, id);
+  if (!order?.memberId)
+    fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
+  owner(actor, order.memberId);
+  if (
+    !["RECEIVED", "PARTIALLY_RECEIVED"].includes(order.status) ||
+    order.version !== input.version
+  )
+    fail(
+      409,
+      "STATE_CONFLICT",
+      "Đơn không còn ở trạng thái đã nhận hoặc đã thay đổi; tải lại trước khi sửa",
+    );
+  const receiptIds = [...new Set(input.receiptIds)].sort();
+  const receipts = [];
+  for (const receiptId of receiptIds) {
+    const receipt = await repo.getReceiptForUpdate(tx, receiptId);
+    if (!receipt || receipt.orderId !== order.id)
+      fail(404, "RECEIPT_NOT_FOUND", "Không tìm thấy đợt nhận của đơn này");
+    if (await repo.getReceiptVoid(tx, receipt.id))
+      fail(409, "RECEIPT_ALREADY_VOID", "Đợt hàng đã được hoàn tác trước đó");
+    const report = await repo.activeReportReferencesLot(tx, receipt.id);
+    if (report)
+      fail(
+        409,
+        "RECEIPT_IN_USE",
+        `Đợt hàng đã nằm trong báo cáo tuần ${report.periodId} (${report.status === "PENDING" ? "chờ duyệt" : "đã duyệt"}); xử lý báo cáo trước khi hoàn tác`,
+      );
+    const line = order.items.find(
+      (item) => String(item.productId) === String(receipt.productId),
+    );
+    if (!line || line.receivedQuantity < receipt.quantity)
+      fail(409, "RECEIPT_LEDGER_MISMATCH", "Số đã nhận của đơn không khớp đợt hàng");
+    receipts.push(receipt);
+  }
+  const keys = [
+    ...new Set(receipts.map((receipt) => periodId(receipt.effectiveAt))),
+  ].sort();
+  for (const key of keys) await openPeriod(key, tx);
+  for (const key of keys) await invalidateDownstream(order.memberId, key, tx);
+  await repo.bumpInventoryRevision(tx, order.memberId);
+  const voids = [];
+  for (const receipt of receipts) {
+    const originals = [
+      ...(await repo.listMovementsBySourceKind(tx, receipt.id, "RECEIPT")),
+      ...(await repo.listMovementsBySourceKind(tx, receipt.id, "TRANSFER_OUT")),
+    ];
+    if (!originals.length)
+      fail(409, "RECEIPT_LEDGER_MISSING", "Không tìm thấy bút toán gốc của đợt nhận");
+    const p = await getProduct(receipt.productId, tx);
+    p.onHand += receipt.quantity;
+    p.reserved += receipt.quantity;
+    await repo.saveProduct(tx, p);
+    for (const original of originals) {
+      const reversal = {
+        productId: original.productId,
+        lotId: original.lotId,
+        memberId: original.memberId,
+        sourceId: `receipt-void:${receipt.id}`,
+        kind: "RECEIPT_REVERSAL",
+        effectiveAt: original.effectiveAt,
+      };
+      for (const field of [
+        "sellableDelta",
+        "damagedDelta",
+        "sold",
+        "damaged",
+        "giftGood",
+        "giftDamaged",
+        "revenue",
+        "cogs",
+        "damageCost",
+        "giftCost",
+      ])
+        reversal[field] = original[field] == null ? null : -original[field];
+      await movement(reversal, actor, tx);
+    }
+    const line = order.items.find(
+      (item) => String(item.productId) === String(receipt.productId),
+    );
+    line.receivedQuantity -= receipt.quantity;
+    voids.push(
+      entity(
+        await repo.createReceiptVoid(tx, {
+          receiptId: receipt.id,
+          orderId: order.id,
+          memberId: order.memberId,
+          productId: receipt.productId,
+          quantity: receipt.quantity,
+          reason: input.reason,
+          actorId: actor.id,
+          effectiveAt: receipt.effectiveAt,
+        }),
+      ),
+    );
+  }
+  validateTimeline(await repo.listMovementsByMember(tx, order.memberId));
+  for (const key of keys) await incomplete(order.memberId, key, tx);
+  const anyReceived = order.items.some((item) => item.receivedQuantity > 0);
+  const allReceived = order.items.every(
+    (item) => item.receivedQuantity === item.quantity,
+  );
+  order.status = allReceived
+    ? "RECEIVED"
+    : anyReceived
+      ? "PARTIALLY_RECEIVED"
+      : "APPROVED";
+  order.version++;
+  const saved = await repo.saveOrder(tx, order);
+  return { id: saved.id, order: entity(saved), voids };
+}
+
 module.exports = {
   scoped,
   createOrder,
@@ -219,4 +333,5 @@ module.exports = {
   correctOrder,
   orderStatus,
   receiveOrder,
+  correctReceipts,
 };

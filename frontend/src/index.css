@@ -1212,6 +1212,19 @@ input[type="datetime-local"] {
 .toolbar .segmented {
   margin-bottom: 0;
 }
+.toolbar-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.toolbar-select {
+  width: auto;
+  min-width: 160px;
+  min-height: 38px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+}
 .search-box {
   display: flex;
   align-items: center;

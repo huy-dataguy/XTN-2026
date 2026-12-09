@@ -32,8 +32,8 @@ Không đụng đơn, báo cáo, tồn kho, tài khoản hay sản phẩm.
 
 ### `--scope=ledger` (cần đối soát)
 
-Xóa thêm đơn, biên nhận, báo cáo, biến động kho, kỳ, member-period và lịch sử
-KPI trước mốc. Trước khi xóa, công cụ:
+Xóa thêm đơn, biên nhận, bản ghi hoàn tác biên nhận, báo cáo, biến động kho,
+kỳ, member-period và lịch sử KPI trước mốc. Trước khi xóa, công cụ:
 
 - trả lại `reserved` cho các đơn chưa nhận đủ bị xóa;
 - chặn nếu còn bất kỳ đơn/biên nhận/báo cáo/biến động/kỳ nào từ mốc trở đi,

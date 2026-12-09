@@ -34,6 +34,7 @@ const operationalTables = ["statements", "tasks", "audit_events", "commands"];
 const ledgerTables = [
   "orders",
   "receipts",
+  "receipt_voids",
   "reports",
   "movements",
   "periods",
@@ -133,6 +134,14 @@ async function deleteLedger(tx) {
               SELECT r.id FROM receipts r
                WHERE r.order_id IN (SELECT id FROM orders WHERE created_at < $1)
             )`,
+    [cutoff],
+  );
+  await many(
+    tx,
+    `DELETE FROM receipt_voids
+      WHERE created_at < $1
+         OR order_id IN (SELECT id FROM orders WHERE created_at < $1)
+         OR receipt_id IN (SELECT id FROM receipts WHERE created_at < $1)`,
     [cutoff],
   );
   await many(

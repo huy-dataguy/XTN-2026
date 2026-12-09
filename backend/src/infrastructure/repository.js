@@ -71,6 +71,21 @@ function receiptRow(r) {
     createdAt: r.created_at,
   };
 }
+function receiptVoidRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    receiptId: r.receipt_id,
+    orderId: r.order_id,
+    memberId: r.member_id,
+    productId: r.product_id,
+    quantity: r.quantity,
+    reason: r.reason,
+    actorId: r.actor_id,
+    effectiveAt: r.effective_at,
+    createdAt: r.created_at,
+  };
+}
 function reportRow(r) {
   if (!r) return null;
   return {
@@ -470,6 +485,9 @@ async function createOrder(executor, data) {
   );
   return orderRow(row);
 }
+async function getOrder(executor, id) {
+  return orderRow(await one(executor, "SELECT * FROM orders WHERE id = $1", [id]));
+}
 async function getOrderForUpdate(executor, id) {
   return orderRow(
     await one(executor, "SELECT * FROM orders WHERE id = $1 FOR UPDATE", [id]),
@@ -560,6 +578,21 @@ async function approvedOrderStats(executor, periodIds) {
     orderIds: row.order_ids || [],
   }));
 }
+async function orderMemberIdsByWeek(executor, periodIds) {
+  const rows = await many(
+    executor,
+    `SELECT DISTINCT intended_period_id AS period_id, member_id
+       FROM orders
+      WHERE schema_version = 1
+        AND intended_period_id = ANY($1)
+        AND status NOT IN ('REJECTED', 'CANCELLED')`,
+    [periodIds],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    memberId: row.member_id,
+  }));
+}
 async function syncOrderItemProductName(executor, { productId, productName }) {
   const rows = await many(
     executor,
@@ -614,10 +647,72 @@ async function getReceiptForUpdate(executor, id) {
 async function listReceiptsByMember(executor, memberId) {
   const rows = await many(
     executor,
-    "SELECT * FROM receipts WHERE member_id = $1 ORDER BY effective_at, id",
+    `SELECT r.* FROM receipts r
+      WHERE r.member_id = $1
+        AND NOT EXISTS (SELECT 1 FROM receipt_voids v WHERE v.receipt_id = r.id)
+      ORDER BY r.effective_at, r.id`,
     [memberId],
   );
   return rows.map(receiptRow);
+}
+async function listReceiptsByOrder(executor, orderId) {
+  const rows = await many(
+    executor,
+    `SELECT r.*, v.id AS void_id, v.reason AS void_reason,
+       v.effective_at AS void_effective_at, v.created_at AS voided_at
+     FROM receipts r
+     LEFT JOIN receipt_voids v ON v.receipt_id = r.id
+     WHERE r.order_id = $1
+     ORDER BY r.effective_at, r.id`,
+    [orderId],
+  );
+  return rows.map((row) => ({
+    ...receiptRow(row),
+    voided: !!row.void_id,
+    voidReason: row.void_reason,
+    voidEffectiveAt: row.void_effective_at,
+    voidedAt: row.voided_at,
+  }));
+}
+async function getReceiptVoid(executor, receiptId) {
+  return receiptVoidRow(
+    await one(executor, "SELECT * FROM receipt_voids WHERE receipt_id = $1", [
+      receiptId,
+    ]),
+  );
+}
+async function createReceiptVoid(executor, data) {
+  return receiptVoidRow(
+    await one(
+      executor,
+      `INSERT INTO receipt_voids (id, receipt_id, order_id, member_id, product_id,
+         quantity, reason, actor_id, effective_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
+      [
+        objectId(),
+        data.receiptId,
+        data.orderId,
+        data.memberId,
+        data.productId,
+        data.quantity,
+        data.reason,
+        data.actorId || null,
+        data.effectiveAt,
+      ],
+    ),
+  );
+}
+async function activeReportReferencesLot(executor, lotId) {
+  return reportRow(
+    await one(
+      executor,
+      `SELECT * FROM reports
+       WHERE status IN ('PENDING', 'APPROVED')
+         AND lines @> jsonb_build_array(jsonb_build_object('lotId', $1::text))
+       ORDER BY created_at, id LIMIT 1`,
+      [lotId],
+    ),
+  );
 }
 
 async function createReport(executor, data) {
@@ -1174,15 +1269,21 @@ module.exports = {
   createProduct,
   saveProduct,
   createOrder,
+  getOrder,
   getOrderForUpdate,
   saveOrder,
   listOrders,
   countLegacyOrders,
   approvedOrderStats,
+  orderMemberIdsByWeek,
   syncOrderItemProductName,
   createReceipt,
   getReceiptForUpdate,
   listReceiptsByMember,
+  listReceiptsByOrder,
+  getReceiptVoid,
+  createReceiptVoid,
+  activeReportReferencesLot,
   createReport,
   getReportForUpdate,
   saveReport,

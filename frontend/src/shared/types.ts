@@ -62,12 +62,20 @@ export interface OrderStatProduct {
   orders: number;
   members: OrderStatMember[];
 }
+export interface OrderStatMemberStatus {
+  memberId: string;
+  memberName: string;
+  group: string;
+}
 export interface OrderStatWeek {
   periodId: string;
   orders: number;
   members: number;
   quantity: number;
   amount: number;
+  eligibleMembers: number;
+  orderedMembers: number;
+  notOrderedMembers: OrderStatMemberStatus[];
   products: OrderStatProduct[];
 }
 export interface OrderStatistics {
@@ -119,6 +127,21 @@ export interface Warehouse extends Product {
   sellable: number | null;
   physical: number | null;
   available: number | null;
+}
+export interface Receipt {
+  id: string;
+  orderId: string;
+  memberId: string;
+  productId: string;
+  productName: string;
+  quantity: number;
+  price: number;
+  unitCost: number | null;
+  effectiveAt: string;
+  voided: boolean;
+  voidReason: string | null;
+  voidEffectiveAt: string | null;
+  voidedAt: string | null;
 }
 export interface Inventory {
   warehouse: Warehouse[];

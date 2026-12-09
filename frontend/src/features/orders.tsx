@@ -6,6 +6,7 @@ import type {
   OrderStatistics,
   Page,
   Product,
+  Receipt,
   User,
 } from "../shared/types";
 import {
@@ -38,6 +39,7 @@ export default function Orders({ user }: { user: User }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
   const [receiving, setReceiving] = useState<Order | null>(null);
+  const [undoing, setUndoing] = useState<Order | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
   const [correcting, setCorrecting] = useState<Order | null>(null);
   const [view, setView] = useState<"orders" | "statistics">("orders");
@@ -180,6 +182,7 @@ export default function Orders({ user }: { user: User }) {
             onEdit={() => setEditing(order)}
             onCorrect={() => setCorrecting(order)}
             onReceive={() => setReceiving(order)}
+            onUndoReceipts={() => setUndoing(order)}
             onCancel={() => setCanceling(order)}
           />
         ))}
@@ -208,6 +211,13 @@ export default function Orders({ user }: { user: User }) {
         <ReceiptDialog
           order={receiving}
           onClose={() => setReceiving(null)}
+        />
+      )}
+
+      {undoing && (
+        <ReceiptCorrectionDialog
+          order={undoing}
+          onClose={() => setUndoing(null)}
         />
       )}
 
@@ -251,6 +261,7 @@ function OrderCard({
   onEdit,
   onCorrect,
   onReceive,
+  onUndoReceipts,
   onCancel,
 }: {
   order: Order;
@@ -258,6 +269,7 @@ function OrderCard({
   onEdit: () => void;
   onCorrect: () => void;
   onReceive: () => void;
+  onUndoReceipts: () => void;
   onCancel: () => void;
 }) {
   const write = useWrite();
@@ -361,6 +373,11 @@ function OrderCard({
         {canReceive && (
           <button type="button" className="btn sm primary" onClick={onReceive}>
             Xác nhận nhận hàng
+          </button>
+        )}
+        {["RECEIVED", "PARTIALLY_RECEIVED"].includes(order.status) && (
+          <button type="button" className="btn sm ghost" onClick={onUndoReceipts}>
+            Sửa xác nhận nhận hàng
           </button>
         )}
         {["PENDING", "APPROVED", "PARTIALLY_RECEIVED"].includes(
@@ -527,9 +544,76 @@ function downloadOrderStatistics(data: OrderStatistics) {
   URL.revokeObjectURL(url);
 }
 
+function downloadNotOrderedMembers(data: OrderStatistics) {
+  const lines = [["Tuần", "Thành viên", "Tổ"].map(csvCell)];
+  for (const week of data.weeks)
+    for (const member of week.notOrderedMembers)
+      lines.push([week.periodId, member.memberName, member.group].map(csvCell));
+  const blob = new Blob(
+    [`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `thanh-vien-chua-dat-${data.from}-${data.to}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function WeekPicker({
+  from,
+  to,
+  setFrom,
+  setTo,
+}: {
+  from: string;
+  to: string;
+  setFrom: (value: string) => void;
+  setTo: (value: string) => void;
+}) {
+  const nextWeek = (value: string) =>
+    value ? monday(new Date(value)) : monday();
+  return (
+    <div className="week-picker">
+      <input
+        type="date"
+        aria-label="Từ tuần"
+        value={from}
+        onChange={(event) => {
+          const next = nextWeek(event.target.value);
+          setFrom(next);
+          setTo(next);
+        }}
+      />
+      <span className="range-dash">–</span>
+      <input
+        type="date"
+        aria-label="Đến tuần"
+        min={from}
+        value={to}
+        onChange={(event) => setTo(nextWeek(event.target.value))}
+      />
+      <button
+        type="button"
+        className="btn sm"
+        onClick={() => {
+          const current = monday();
+          setFrom(current);
+          setTo(current);
+        }}
+      >
+        Tuần này
+      </button>
+    </div>
+  );
+}
+
 function OrderStatisticsPanel() {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
+  const [tab, setTab] = useState<"summary" | "missing">("summary");
+  const [search, setSearch] = useState("");
   const query = useQuery({
     queryKey: ["order-statistics", from, to],
     queryFn: () =>
@@ -537,174 +621,257 @@ function OrderStatisticsPanel() {
   });
   const data = query.data;
   const hasRows = !!data?.weeks.some((week) => week.products.length);
-  const nextWeek = (value: string) =>
-    value ? monday(new Date(value)) : monday();
+  const term = search.trim().toLowerCase();
+  const missingFor = (week: OrderStatistics["weeks"][number]) =>
+    week.notOrderedMembers.filter(
+      (member) => !term || member.memberName.toLowerCase().includes(term),
+    );
   return (
     <>
+      <div className="toolbar">
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: "summary", label: "Tổng hợp đơn" },
+            { value: "missing", label: "Thành viên chưa đặt" },
+          ]}
+        />
+      </div>
+
       <section className="panel">
         <div className="section-head">
           <div>
-            <h2>Đơn đã duyệt cần lấy</h2>
+            <h2>
+              {tab === "summary"
+                ? "Đơn đã duyệt cần lấy"
+                : "Thành viên chưa đặt hàng"}
+            </h2>
             <small>
-              Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ
-              khỏi số lượng cần lấy.
+              {tab === "summary"
+                ? "Chỉ tính đơn đã duyệt hoặc nhận một phần; phần đã nhận được trừ khỏi số lượng cần lấy."
+                : "Thành viên đang hoạt động chưa có đơn trong tuần; không tính đơn đã hủy hoặc bị từ chối."}
             </small>
           </div>
-          <div className="week-picker">
-            <input
-              type="date"
-              aria-label="Từ tuần"
-              value={from}
-              onChange={(event) => {
-                const next = nextWeek(event.target.value);
-                setFrom(next);
-                setTo(next);
-              }}
-            />
-            <span className="range-dash">–</span>
-            <input
-              type="date"
-              aria-label="Đến tuần"
-              min={from}
-              value={to}
-              onChange={(event) => setTo(nextWeek(event.target.value))}
-            />
-            <button
-              type="button"
-              className="btn sm"
-              onClick={() => {
-                const current = monday();
-                setFrom(current);
-                setTo(current);
-              }}
-            >
-              Tuần này
-            </button>
-          </div>
+          <WeekPicker from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </div>
+        {tab === "missing" && (
+          <div className="search-box compact">
+            <Icon name="search" size={18} />
+            <input
+              placeholder="Lọc theo tên thành viên"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              aria-label="Lọc theo tên thành viên"
+            />
+          </div>
+        )}
         {query.error && <ErrorNotice error={query.error} />}
         {query.isPending && <p className="loading">Đang tổng hợp đơn…</p>}
         {data && (
           <>
             <p className="muted">
-              {weekRange(data.from, data.to)} · cập nhật {date(data.asOfRecordedAt)}
+              {weekRange(data.from, data.to)} · cập nhật{" "}
+              {date(data.asOfRecordedAt)}
             </p>
-            <div className="stat-grid">
-              <StatCard
-                label="Tổng số lượng cần lấy"
-                value={`${data.totals.quantity} sản phẩm`}
-                icon="inventory"
-              />
-              <StatCard
-                label="Đơn đã duyệt"
-                value={`${data.totals.orders} đơn`}
-                icon="orders"
-                tone="blue"
-              />
-              <StatCard
-                label="Khách hàng"
-                value={`${data.totals.members} khách`}
-                icon="team"
-                tone="amber"
-              />
-              <StatCard
-                label="Giá trị hàng còn lại"
-                value={money(data.totals.amount)}
-                icon="finance"
-                tone="gray"
-              />
-            </div>
-            <div className="actions">
-              <button
-                type="button"
-                className="btn primary"
-                disabled={!hasRows}
-                onClick={() => data && downloadOrderStatistics(data)}
-              >
-                Xuất CSV để đặt nhà máy
-              </button>
-            </div>
+            {tab === "summary" ? (
+              <>
+                <div className="stat-grid">
+                  <StatCard
+                    label="Tổng số lượng cần lấy"
+                    value={`${data.totals.quantity} sản phẩm`}
+                    icon="inventory"
+                  />
+                  <StatCard
+                    label="Đơn đã duyệt"
+                    value={`${data.totals.orders} đơn`}
+                    icon="orders"
+                    tone="blue"
+                  />
+                  <StatCard
+                    label="Khách hàng"
+                    value={`${data.totals.members} khách`}
+                    icon="team"
+                    tone="amber"
+                  />
+                  <StatCard
+                    label="Giá trị hàng còn lại"
+                    value={money(data.totals.amount)}
+                    icon="finance"
+                    tone="gray"
+                  />
+                </div>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!hasRows}
+                    onClick={() => data && downloadOrderStatistics(data)}
+                  >
+                    Xuất CSV để đặt nhà máy
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="muted">
+                  {data.weeks.reduce(
+                    (sum, week) => sum + week.notOrderedMembers.length,
+                    0,
+                  )}{" "}
+                  lượt thành viên chưa đặt trong khoảng tuần đã chọn.
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={
+                      !data.weeks.some(
+                        (week) => week.notOrderedMembers.length > 0,
+                      )
+                    }
+                    onClick={() => downloadNotOrderedMembers(data)}
+                  >
+                    Xuất CSV thành viên chưa đặt
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </section>
 
-      {data?.weeks.map((week) => (
-        <section className="panel" key={week.periodId}>
-          <div className="section-head">
-            <div>
-              <h2>Tuần {week.periodId}</h2>
-              <small>{weekRange(week.periodId, week.periodId)}</small>
+      {tab === "summary" &&
+        data?.weeks.map((week) => (
+          <section className="panel" key={week.periodId}>
+            <div className="section-head">
+              <div>
+                <h2>Tuần {week.periodId}</h2>
+                <small>{weekRange(week.periodId, week.periodId)}</small>
+              </div>
+              <div className="metric-chips">
+                <span>
+                  <strong>{week.quantity}</strong> sản phẩm
+                </span>
+                <span>
+                  <strong>{week.orders}</strong> đơn
+                </span>
+                <span>
+                  <strong>{week.members}</strong> khách
+                </span>
+                <span>
+                  <strong>{money(week.amount)}</strong>
+                </span>
+                <span>
+                  <strong>{week.notOrderedMembers.length}</strong> chưa đặt
+                </span>
+              </div>
             </div>
-            <div className="metric-chips">
-              <span>
-                <strong>{week.quantity}</strong> sản phẩm
-              </span>
-              <span>
-                <strong>{week.orders}</strong> đơn
-              </span>
-              <span>
-                <strong>{week.members}</strong> khách
-              </span>
-              <span>
-                <strong>{money(week.amount)}</strong>
-              </span>
-            </div>
-          </div>
-          {week.products.length ? (
-            <div className="stock-list">
-              {week.products.map((product) => (
-                <details className="stats-product" key={product.productId}>
-                  <summary>
-                    <span className="stock-name">
-                      <strong>{product.productName}</strong>
-                      <small>
-                        {product.members.length} khách đã đặt · bấm để xem
-                      </small>
-                    </span>
-                    <span className="stock-metrics">
-                      <span>
-                        <b>{product.quantity}</b>
-                        <small>Cần lấy</small>
+            {week.products.length ? (
+              <div className="stock-list">
+                {week.products.map((product) => (
+                  <details className="stats-product" key={product.productId}>
+                    <summary>
+                      <span className="stock-name">
+                        <strong>{product.productName}</strong>
+                        <small>
+                          {product.members.length} khách đã đặt · bấm để xem
+                        </small>
                       </span>
-                      <span>
-                        <b>{product.orders}</b>
-                        <small>Đơn</small>
-                      </span>
-                      <span>
-                        <b>{money(product.amount)}</b>
-                        <small>Giá trị</small>
-                      </span>
-                      <span>
-                        <b>{product.members.length}</b>
-                        <small>Khách</small>
-                      </span>
-                    </span>
-                  </summary>
-                  <div className="line-list">
-                    {product.members.map((member) => (
-                      <div className="line-row" key={member.memberId}>
+                      <span className="stock-metrics">
                         <span>
-                          <strong>{member.memberName}</strong>
-                          <small>{member.orders} đơn</small>
+                          <b>{product.quantity}</b>
+                          <small>Cần lấy</small>
                         </span>
                         <span>
-                          {member.quantity}
-                          <small>{money(member.amount)}</small>
+                          <b>{product.orders}</b>
+                          <small>Đơn</small>
                         </span>
-                      </div>
-                    ))}
-                  </div>
-                </details>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">Không có đơn đã duyệt cần lấy trong tuần này.</p>
-          )}
-        </section>
-      ))}
+                        <span>
+                          <b>{money(product.amount)}</b>
+                          <small>Giá trị</small>
+                        </span>
+                        <span>
+                          <b>{product.members.length}</b>
+                          <small>Khách</small>
+                        </span>
+                      </span>
+                    </summary>
+                    <div className="line-list">
+                      {product.members.map((member) => (
+                        <div className="line-row" key={member.memberId}>
+                          <span>
+                            <strong>{member.memberName}</strong>
+                            <small>{member.orders} đơn</small>
+                          </span>
+                          <span>
+                            {member.quantity}
+                            <small>{money(member.amount)}</small>
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            ) : (
+              <p className="muted">
+                Không có đơn đã duyệt cần lấy trong tuần này.
+              </p>
+            )}
+          </section>
+        ))}
+
+      {tab === "missing" &&
+        data?.weeks.map((week) => {
+          const missing = missingFor(week);
+          return (
+            <section className="panel" key={week.periodId}>
+              <div className="section-head">
+                <div>
+                  <h2>Tuần {week.periodId}</h2>
+                  <small>{weekRange(week.periodId, week.periodId)}</small>
+                </div>
+                <div className="metric-chips">
+                  <span>
+                    <strong>{week.eligibleMembers}</strong> thành viên
+                  </span>
+                  <span>
+                    <strong>{week.orderedMembers}</strong> đã đặt
+                  </span>
+                  <span>
+                    <strong>{week.notOrderedMembers.length}</strong> chưa đặt
+                  </span>
+                </div>
+              </div>
+              {missing.length ? (
+                <div className="line-list">
+                  {missing.map((member) => (
+                    <div className="line-row" key={member.memberId}>
+                      <span>
+                        <strong>{member.memberName}</strong>
+                        <small>{member.group || "Chưa xếp tổ"}</small>
+                      </span>
+                      <Badge tone="amber">Chưa đặt</Badge>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  {term
+                    ? "Không có thành viên phù hợp với bộ lọc."
+                    : week.eligibleMembers
+                      ? "Tất cả thành viên đã đặt hàng trong tuần này."
+                      : "Chưa có thành viên hoạt động trong tuần này."}
+                </p>
+              )}
+            </section>
+          );
+        })}
     </>
   );
 }
+
 
 function OrderDialog({
   editing,
@@ -1028,6 +1195,142 @@ function ReceiptDialog({
             );
           })}
         </div>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+function ReceiptCorrectionDialog({
+  order,
+  onClose,
+}: {
+  order: Order;
+  onClose: () => void;
+}) {
+  const query = useQuery({
+    queryKey: ["order-receipts", order.id],
+    queryFn: () =>
+      api<{ items: Receipt[] }>(`/orders/${order.id}/receipts`),
+  });
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [reason, setReason] = useState("");
+  const write = useWrite();
+  const items = query.data?.items || [];
+  const active = items.filter((receipt) => !receipt.voided);
+  const selected =
+    picked ?? (active.length === 1 ? [active[0].id] : []);
+  const selectedSet = new Set(selected);
+  const allSelected =
+    active.length > 0 && active.every((receipt) => selectedSet.has(receipt.id));
+  const toggle = (id: string) =>
+    setPicked(
+      selected.includes(id)
+        ? selected.filter((value) => value !== id)
+        : [...selected, id],
+    );
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    write.mutate(
+      {
+        path: `/orders/${order.id}/receipts/corrections`,
+        body: {
+          receiptIds: selected,
+          version: order.version,
+          reason,
+        },
+      },
+      { onSuccess: onClose },
+    );
+  };
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Sửa xác nhận nhận hàng · ${order.name || order.memberName}`}
+      wide
+      footer={
+        <div className="dialog-submit">
+          <span>
+            <strong>{selected.length}</strong> đợt đã chọn
+          </span>
+          <button
+            type="submit"
+            form="receipt-correction-form"
+            className="btn primary"
+            disabled={write.isPending || !selected.length || !reason.trim()}
+          >
+            Hoàn tác đã chọn
+          </button>
+        </div>
+      }
+    >
+      <form id="receipt-correction-form" onSubmit={submit}>
+        {query.error && <ErrorNotice error={query.error} />}
+        {query.isPending && <p className="loading">Đang tải đợt nhận hàng…</p>}
+        {!query.isPending && !items.length && (
+          <p className="muted">Đơn này chưa có đợt nhận hàng nào.</p>
+        )}
+        {!!active.length && (
+          <div className="actions">
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() =>
+                setPicked(allSelected ? [] : active.map((item) => item.id))
+              }
+            >
+              {allSelected ? "Bỏ chọn tất cả" : "Chọn tất cả đợt đang hiệu lực"}
+            </button>
+          </div>
+        )}
+        <div className="picker-list">
+          {items.map((receipt) => (
+            <label
+              className={`picker-row${
+                !receipt.voided && selectedSet.has(receipt.id) ? " selected" : ""
+              }`}
+              key={receipt.id}
+            >
+              <span className="picker-main">
+                {!receipt.voided && (
+                  <input
+                    type="checkbox"
+                    checked={selectedSet.has(receipt.id)}
+                    onChange={() => toggle(receipt.id)}
+                  />
+                )}
+                <span className="picker-copy">
+                  <strong>{receipt.productName}</strong>
+                  <small>
+                    {date(receipt.effectiveAt)} · {receipt.quantity} sản phẩm ·{" "}
+                    {money(receipt.price)}
+                  </small>
+                  {receipt.voided && (
+                    <small>
+                      Đã hoàn tác
+                      {receipt.voidReason ? `: ${receipt.voidReason}` : ""}
+                    </small>
+                  )}
+                </span>
+              </span>
+              {receipt.voided && <Badge tone="gray">Đã hoàn tác</Badge>}
+            </label>
+          ))}
+        </div>
+        <Field label="Lý do hoàn tác">
+          <textarea
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: bấm nhầm xác nhận đã nhận, thực tế chưa nhận hàng"
+          />
+        </Field>
+        <p className="fine-print">
+          Hoàn tác sẽ trả hàng về kho trung tâm, giảm số đã nhận của đơn và ghi
+          lịch sử. Không thể hoàn tác đợt hàng đã dùng trong báo cáo đang hiệu
+          lực; hãy xử lý báo cáo trước.
+        </p>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>

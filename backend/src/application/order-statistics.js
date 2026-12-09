@@ -1,5 +1,5 @@
 const repo = require("../infrastructure/repository");
-const { weeks, safeMoney } = require("../domain/policy");
+const { weeks, bounds, safeMoney } = require("../domain/policy");
 
 const emptyWeek = (periodId) => ({
   periodId,
@@ -7,18 +7,30 @@ const emptyWeek = (periodId) => ({
   members: 0,
   quantity: 0,
   amount: 0,
+  eligibleMembers: 0,
+  orderedMembers: 0,
+  notOrderedMembers: [],
   products: [],
 });
 
 async function approvedWeekly(from, to, tx) {
   const keys = weeks(from, to);
   const rows = await repo.approvedOrderStats(tx, keys);
+  const orderedRows = await repo.orderMemberIdsByWeek(tx, keys);
+  const activeMembers = await repo.listMembers(tx, {
+    createdBefore: bounds(keys[keys.length - 1]).end,
+    activeOnly: true,
+  });
   const weeksById = new Map(keys.map((key) => [key, emptyWeek(key)]));
   const orderSets = new Map(keys.map((key) => [key, new Set()]));
   const memberSets = new Map(keys.map((key) => [key, new Set()]));
+  const orderedSets = new Map(keys.map((key) => [key, new Set()]));
   const productsByWeek = new Map(
     keys.map((key) => [key, new Map()]),
   );
+
+  for (const row of orderedRows)
+    orderedSets.get(row.periodId)?.add(row.memberId);
 
   for (const row of rows) {
     const week = weeksById.get(row.periodId);
@@ -68,9 +80,28 @@ async function approvedWeekly(from, to, tx) {
         (a, b) =>
           b.quantity - a.quantity || a.productName.localeCompare(b.productName),
       );
+    const end = +bounds(key).end;
+    const eligible = activeMembers.filter(
+      (member) =>
+        !member.deletedAt &&
+        member.createdAt &&
+        +new Date(member.createdAt) < end,
+    );
+    const ordered = orderedSets.get(key);
+    const notOrderedMembers = eligible
+      .filter((member) => !ordered.has(member.id))
+      .map((member) => ({
+        memberId: member.id,
+        memberName: member.name,
+        group: member.group || "",
+      }))
+      .sort((a, b) => a.memberName.localeCompare(b.memberName));
     week.products = products;
     week.orders = orderSets.get(key).size;
     week.members = memberSets.get(key).size;
+    week.eligibleMembers = eligible.length;
+    week.orderedMembers = eligible.length - notOrderedMembers.length;
+    week.notOrderedMembers = notOrderedMembers;
   }
 
   const allOrders = new Set();

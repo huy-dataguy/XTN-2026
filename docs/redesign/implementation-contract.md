@@ -25,6 +25,14 @@ no second expense; GIFT_GOOD: sellable→outside, own cost. Sales are sold units
 at lot snapshot price. Cost missing => profit=null. Refund/returns/commission and
 shipping are not invented: dashboard labels contribution before such expenses.
 
+Mistaken receipts may be corrected with a reason and expected order version:
+receipt lots stay immutable, reversal movements post at the original effective
+time, warehouse onHand/reserved are restored, order received quantities decrease,
+and order status is re-derived. The correction is rejected while a pending or
+approved report references the lot or while a later period is closed; closed
+periods must be reopened first. Voided lots are excluded from member receipt
+selection and analytics nets receipt reversals into weekly received quantity.
+
 Transactional command unit: stable actor+operation+idempotency key, canonical
 payload hash, document+reservation/movement+audit+stored result, same session.
 Expected state/version controls amendments. Every member-lot historical balance

@@ -190,7 +190,7 @@ async function weekly(
     `SELECT member_id, ${weekExpr} AS period_id,
        sum(sellable_delta)::int AS sellable_delta,
        sum(damaged_delta)::int AS damaged_delta,
-       coalesce(sum(CASE WHEN kind = 'RECEIPT' THEN sellable_delta ELSE 0 END), 0)::int AS received
+       coalesce(sum(CASE WHEN kind IN ('RECEIPT', 'RECEIPT_REVERSAL') THEN sellable_delta ELSE 0 END), 0)::int AS received
      FROM movements WHERE member_id = ANY($1) AND effective_at >= $2 AND effective_at < $3
      GROUP BY member_id, ${weekExpr}`,
     [pageIds, first, last],
