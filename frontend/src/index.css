@@ -1209,6 +1209,7 @@ input[type="datetime-local"] {
   color: #9a5a2f;
 }
 .rank-avatar {
+  position: relative;
   width: 30px;
   height: 30px;
   flex: 0 0 auto;
@@ -1221,6 +1222,9 @@ input[type="datetime-local"] {
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.2px;
+}
+.rank-avatar-rank {
+  display: none;
 }
 .rank-avatar.gold {
   background: #fdf3da;
@@ -1375,7 +1379,7 @@ input[type="datetime-local"] {
 }
 .roster-card {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -1413,15 +1417,6 @@ input[type="datetime-local"] {
   font-size: 10.5px;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.roster-status {
-  padding: 3px 7px;
-  border-radius: 999px;
-  background: #f0f2ee;
-  color: #7d887f;
-  font-size: 9px;
-  font-weight: 700;
   white-space: nowrap;
 }
 .roster-disclosure {
@@ -2213,6 +2208,47 @@ input[type="datetime-local"] {
   flex-wrap: wrap;
   padding: 4px 0;
 }
+.tag-create {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tag-create .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.tag-section-title {
+  margin: 18px 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.tag-config-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tag-config-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.tag-config-row input {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.tag-config-row .btn {
+  flex: 0 0 auto;
+}
+.tag-archived-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  text-decoration: line-through;
+}
 
 /* Tasks */
 .kanban {
@@ -2226,6 +2262,15 @@ input[type="datetime-local"] {
   border-radius: 14px;
   padding: 10px;
   min-height: 120px;
+  transition:
+    background-color 0.15s ease,
+    outline-color 0.15s ease;
+  outline: 2px dashed transparent;
+  outline-offset: -2px;
+}
+.kanban-column.drag-over {
+  background: #e3ece0;
+  outline-color: #7fa889;
 }
 .kanban-column > header {
   display: flex;
@@ -2261,6 +2306,16 @@ input[type="datetime-local"] {
   padding: 11px 12px;
   margin-bottom: 8px;
   box-shadow: 0 1px 2px rgba(18, 34, 25, 0.04);
+}
+.task-card[draggable="true"] {
+  cursor: grab;
+}
+.task-card[draggable="true"]:active {
+  cursor: grabbing;
+}
+.task-card.dragging {
+  opacity: 0.45;
+  box-shadow: none;
 }
 .task-top {
   display: flex;
@@ -2821,7 +2876,7 @@ td small {
     padding: 9px 6px;
   }
   .member-rank-row {
-    grid-template-columns: 24px 28px minmax(0, 1fr) auto;
+    grid-template-columns: 34px minmax(0, 1fr) auto;
   }
   .rank-bar {
     display: none;
@@ -2831,14 +2886,60 @@ td small {
     grid-row: 2;
     justify-self: start;
   }
+  .member-rank-row .rank-chip {
+    display: none;
+  }
+  .member-rank-row .rank-avatar {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .member-rank-row .rank-copy {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .member-rank-row .rank-money {
+    grid-column: 3;
+    grid-row: 1;
+  }
   .member-rank-row .badge {
-    grid-column: 3 / 5;
+    grid-column: 2 / 4;
+    grid-row: 2;
+  }
+  .rank-avatar-rank {
+    position: absolute;
+    right: -6px;
+    bottom: -5px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 3px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+    border-radius: 999px;
+    background: #7a877e;
+    color: #fff;
+    font-size: 8.5px;
+    font-weight: 800;
+    line-height: 1;
+  }
+  .rank-avatar.gold .rank-avatar-rank {
+    background: #b18318;
+  }
+  .rank-avatar.silver .rank-avatar-rank {
+    background: #697a70;
+  }
+  .rank-avatar.bronze .rank-avatar-rank {
+    background: #a05f33;
   }
   .rank-money {
     text-align: right;
   }
   .rank-money strong {
     font-size: 12px;
+  }
+  .rank-money small {
+    display: none;
   }
   .roster-grid {
     grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
@@ -3006,6 +3107,13 @@ td small {
   .podium-value {
     font-size: 18px;
   }
+  .podium-name {
+    display: -webkit-box;
+    white-space: normal;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
   .leader-toolbar .toolbar-filters {
     flex-direction: column;
     align-items: stretch;
@@ -3014,6 +3122,8 @@ td small {
     width: 100%;
   }
   .leader-search {
+    flex: 0 0 auto;
+    width: 100%;
     max-width: none;
   }
 }

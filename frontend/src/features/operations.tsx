@@ -1,9 +1,10 @@
-import { useMemo, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState, type DragEvent, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../shared/api";
 import type { Page, Statement, Tag, Task } from "../shared/types";
 import {
   Badge,
+  ConfirmDialog,
   Dialog,
   ErrorNotice,
   Field,
@@ -31,7 +32,7 @@ export function Finance() {
   const [voiding, setVoiding] = useState<Statement | null>(null);
   const tags = useQuery({
     queryKey: ["tags"],
-    queryFn: () => api<Page<Tag>>("/tags?limit=200"),
+    queryFn: () => api<Page<Tag>>("/tags?limit=200&includeInactive=true"),
   });
   const query = useQuery({
     queryKey: ["statements", offset, tagId],
@@ -46,6 +47,8 @@ export function Finance() {
       ),
   });
   const write = useWrite();
+  const activeTags =
+    tags.data?.items.filter((tag) => tag.active !== false) || [];
   const tagName = (id: string) =>
     tags.data?.items.find((tag) => tag.id === id)?.name || "Nhãn lưu trữ";
 
@@ -107,7 +110,7 @@ export function Finance() {
           >
             Tất cả
           </button>
-          {tags.data?.items.map((tag) => (
+          {activeTags.map((tag) => (
             <button
               type="button"
               key={tag.id}
@@ -177,10 +180,7 @@ export function Finance() {
       {query.isPending && <p className="loading">Đang tải giao dịch…</p>}
       {tags.isPending && <p className="loading">Đang tải nhãn…</p>}
       {creating && (
-        <TransactionDialog
-          tags={tags.data?.items || []}
-          onClose={() => setCreating(false)}
-        />
+        <TransactionDialog tags={activeTags} onClose={() => setCreating(false)} />
       )}
       {managingTags && (
         <TagsDialog
@@ -225,10 +225,14 @@ function TransactionDialog({
     type: "IN",
     amount: 0,
     partnerName: "",
-    reference: "",
     description: "",
     tags: [] as string[],
   });
+  const amountText = form.amount ? form.amount.toLocaleString("vi-VN") : "";
+  const changeAmount = (value: string) => {
+    const digits = value.replace(/\D/g, "").slice(0, 13);
+    setForm({ ...form, amount: digits ? Number(digits) : 0 });
+  };
   const toggleTag = (id: string) =>
     setForm({
       ...form,
@@ -250,7 +254,7 @@ function TransactionDialog({
             type="submit"
             form="transaction-form"
             className="btn primary"
-            disabled={write.isPending}
+            disabled={write.isPending || form.amount < 1}
           >
             Ghi giao dịch
           </button>
@@ -282,14 +286,13 @@ function TransactionDialog({
         <div className="form-grid">
           <Field label="Số tiền (đ)">
             <input
-              type="number"
-              min="1"
-              step="1"
+              type="text"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="Ví dụ: 150000"
               required
-              value={form.amount}
-              onChange={(event) =>
-                setForm({ ...form, amount: Number(event.target.value) })
-              }
+              value={amountText}
+              onChange={(event) => changeAmount(event.target.value)}
             />
           </Field>
           <Field label="Ngày giờ giao dịch">
@@ -298,7 +301,9 @@ function TransactionDialog({
               step="any"
               required
               value={form.when}
-              onChange={(event) => setForm({ ...form, when: event.target.value })}
+              onChange={(event) =>
+                setForm({ ...form, when: event.target.value })
+              }
             />
           </Field>
           <Field label="Đối tác">
@@ -307,15 +312,6 @@ function TransactionDialog({
               value={form.partnerName}
               onChange={(event) =>
                 setForm({ ...form, partnerName: event.target.value })
-              }
-            />
-          </Field>
-          <Field label="Mã giao dịch duy nhất">
-            <input
-              required
-              value={form.reference}
-              onChange={(event) =>
-                setForm({ ...form, reference: event.target.value })
               }
             />
           </Field>
@@ -344,7 +340,8 @@ function TransactionDialog({
           </div>
         </Field>
         <p className="fine-print">
-          Thu − chi không phải số dư ngân hàng. Không cộng tổng các nhãn với nhau.
+          Mã giao dịch do hệ thống tự sinh. Thu − chi không phải số dư ngân hàng.
+          Không cộng tổng các nhãn với nhau.
         </p>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
@@ -355,55 +352,207 @@ function TransactionDialog({
 function TagsDialog({ tags, onClose }: { tags: Tag[]; onClose: () => void }) {
   const write = useWrite();
   const [name, setName] = useState("");
+  const [draft, setDraft] = useState<{ id: string; name: string } | null>(null);
+  const [deleting, setDeleting] = useState<Tag | null>(null);
+  const active = tags.filter((tag) => tag.active !== false);
+  const archived = tags.filter((tag) => tag.active === false);
+
+  const saveTag = (tag: Tag) => {
+    const next = draft?.id === tag.id ? draft.name.trim() : tag.name;
+    if (!next || next === tag.name) {
+      setDraft(null);
+      return;
+    }
+    write.mutate(
+      { path: `/tags/${tag.id}`, method: "PUT", body: { name: next } },
+      { onSuccess: () => setDraft(null) },
+    );
+  };
+  const setActive = (tag: Tag, activeValue: boolean) =>
+    write.mutate(
+      {
+        path: `/tags/${tag.id}`,
+        method: "PUT",
+        body: { active: activeValue },
+      },
+      { onSuccess: () => setDeleting(null) },
+    );
+
   return (
-    <Dialog open onClose={onClose} title="Nhãn giao dịch">
-      <div className="tag-picker">
-        {tags.map((tag) => (
-          <span className="chip static" key={tag.id}>
-            {tag.name}
-          </span>
-        ))}
-        {!tags.length && <span className="muted">Chưa có nhãn.</span>}
-      </div>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          write.mutate(
-            { path: "/tags", body: { name } },
-            { onSuccess: () => setName("") },
-          );
-        }}
-      >
-        <Field label="Tên nhãn mới">
-          <input
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </Field>
-        <button className="btn primary" disabled={write.isPending}>
-          Tạo nhãn
-        </button>
+    <>
+      <Dialog open onClose={onClose} title="Quản lý nhãn giao dịch" wide>
+        <form
+          className="tag-create"
+          onSubmit={(event) => {
+            event.preventDefault();
+            write.mutate(
+              { path: "/tags", body: { name } },
+              { onSuccess: () => setName("") },
+            );
+          }}
+        >
+          <Field label="Tên nhãn mới">
+            <input
+              required
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+            />
+          </Field>
+          <button
+            className="btn primary"
+            disabled={write.isPending || !name.trim()}
+          >
+            Tạo nhãn
+          </button>
+        </form>
+
+        <h3 className="tag-section-title">Đang dùng</h3>
+        <div className="tag-config-list">
+          {active.map((tag) => {
+            const editing = draft?.id === tag.id ? draft : null;
+            const value = editing ? editing.name : tag.name;
+            return (
+              <div className="tag-config-row" key={tag.id}>
+                <input
+                  aria-label={`Sửa tên nhãn ${tag.name}`}
+                  value={value}
+                  onChange={(event) =>
+                    setDraft({ id: tag.id, name: event.target.value })
+                  }
+                />
+                <button
+                  type="button"
+                  className="btn sm"
+                  disabled={
+                    write.isPending ||
+                    !editing ||
+                    !editing.name.trim() ||
+                    editing.name.trim() === tag.name
+                  }
+                  onClick={() => saveTag(tag)}
+                >
+                  Lưu
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  disabled={write.isPending}
+                  onClick={() => setDeleting(tag)}
+                >
+                  Xóa
+                </button>
+              </div>
+            );
+          })}
+          {!active.length && <p className="muted">Chưa có nhãn đang dùng.</p>}
+        </div>
+
+        {!!archived.length && (
+          <>
+            <h3 className="tag-section-title">Đã xóa</h3>
+            <p className="fine-print">
+              Nhãn đã xóa không còn trong bộ lọc và form giao dịch; giao dịch cũ
+              vẫn giữ nhãn và có thể khôi phục.
+            </p>
+            <div className="tag-config-list">
+              {archived.map((tag) => (
+                <div className="tag-config-row" key={tag.id}>
+                  <span className="tag-archived-name">{tag.name}</span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={write.isPending}
+                    onClick={() => setActive(tag, true)}
+                  >
+                    Khôi phục
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
         <MutationStatus pending={write.isPending} error={write.error} />
-      </form>
-    </Dialog>
+      </Dialog>
+      <ConfirmDialog
+        open={!!deleting}
+        title="Xóa nhãn"
+        description={`Nhãn “${deleting?.name || ""}” sẽ bị ẩn khỏi bộ lọc và form giao dịch. Giao dịch cũ vẫn giữ nhãn này và có thể khôi phục.`}
+        confirmLabel="Xóa nhãn"
+        danger
+        pending={write.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => deleting && setActive(deleting, false)}
+      />
+    </>
   );
 }
 
 const columns = ["TODO", "IN_PROGRESS", "REVIEW", "DONE"] as const;
+type TaskColumn = (typeof columns)[number];
 
 export function Tasks() {
   const [offset, setOffset] = useOffset();
   const [creating, setCreating] = useState(false);
-  const [mobileStatus, setMobileStatus] =
-    useState<(typeof columns)[number]>("TODO");
+  const [mobileStatus, setMobileStatus] = useState<TaskColumn>("TODO");
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<TaskColumn | null>(null);
   const query = useQuery({
     queryKey: ["tasks", offset],
     queryFn: () => api<Page<Task>>(`/tasks?offset=${offset}`),
   });
-  const write = useWrite();
+  const client = useQueryClient();
   const items = useMemo(() => query.data?.items || [], [query.data]);
   const visible = items.filter((task) => task.status === mobileStatus);
+  const move = useMutation({
+    mutationFn: ({ id, status }: { id: string; status: TaskColumn }) =>
+      api(`/tasks/${id}`, "PUT", { status }),
+    onMutate: async ({ id, status }) => {
+      await client.cancelQueries({ queryKey: ["tasks", offset] });
+      const previous = client.getQueryData<Page<Task>>(["tasks", offset]);
+      if (previous) {
+        client.setQueryData<Page<Task>>(["tasks", offset], {
+          ...previous,
+          items: previous.items.map((task) =>
+            task.id === id ? { ...task, status } : task,
+          ),
+        });
+      }
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous) {
+        client.setQueryData(["tasks", offset], context.previous);
+      }
+    },
+    onSettled: async () => {
+      await client.invalidateQueries({
+        predicate: (cached) => cached.queryKey[0] !== "session",
+      });
+    },
+  });
+
+  const moveTask = (status: TaskColumn) => {
+    const id = draggingId;
+    setDraggingId(null);
+    setDropTarget(null);
+    const task = items.find((item) => item.id === id);
+    if (!task || task.status === status) return;
+    move.mutate({ id: task.id, status });
+  };
+
+  const cardDragHandlers = (task: Task) => ({
+    draggable: true,
+    onDragStart: (event: DragEvent<HTMLElement>) => {
+      event.dataTransfer.effectAllowed = "move";
+      event.dataTransfer.setData("text/plain", task.id);
+      setDraggingId(task.id);
+    },
+    onDragEnd: () => {
+      setDraggingId(null);
+      setDropTarget(null);
+    },
+  });
 
   return (
     <>
@@ -434,24 +583,54 @@ export function Tasks() {
       </div>
 
       <div className="kanban kanban-desktop">
-        {columns.map((status) => (
-          <section key={status} className="kanban-column">
-            <header>
-              <h2>{taskStatus[status].label}</h2>
-              <span>
-                {items.filter((task) => task.status === status).length}
-              </span>
-            </header>
-            {items
-              .filter((task) => task.status === status)
-              .map((task) => (
-                <TaskCard key={task.id} task={task} />
+        {columns.map((status) => {
+          const columnTasks = items.filter((task) => task.status === status);
+          return (
+            <section
+              key={status}
+              className={`kanban-column${dropTarget === status ? " drag-over" : ""}`}
+              aria-label={taskStatus[status].label}
+              onDragEnter={(event) => {
+                if (!draggingId) return;
+                event.preventDefault();
+                setDropTarget(status);
+              }}
+              onDragOver={(event) => {
+                if (!draggingId) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+                setDropTarget(status);
+              }}
+              onDragLeave={(event) => {
+                const next = event.relatedTarget as Node | null;
+                if (next && event.currentTarget.contains(next)) return;
+                setDropTarget((current) =>
+                  current === status ? null : current,
+                );
+              }}
+              onDrop={(event) => {
+                event.preventDefault();
+                moveTask(status);
+              }}
+            >
+              <header>
+                <h2>{taskStatus[status].label}</h2>
+                <span>{columnTasks.length}</span>
+              </header>
+              {columnTasks.map((task) => (
+                <TaskCard
+                  key={task.id}
+                  task={task}
+                  dragging={draggingId === task.id}
+                  {...cardDragHandlers(task)}
+                />
               ))}
-            {!items.some((task) => task.status === status) && (
-              <p className="kanban-empty">Chưa có việc.</p>
-            )}
-          </section>
-        ))}
+              {!columnTasks.length && (
+                <p className="kanban-empty">Chưa có việc.</p>
+              )}
+            </section>
+          );
+        })}
       </div>
 
       <div className="task-list kanban-mobile">
@@ -472,19 +651,36 @@ export function Tasks() {
         />
       )}
       {creating && <TaskDialog onClose={() => setCreating(false)} />}
-      <MutationStatus pending={write.isPending} error={write.error} />
+      <MutationStatus pending={move.isPending} error={move.error} />
     </>
   );
 }
 
-function TaskCard({ task }: { task: Task }) {
+function TaskCard({
+  task,
+  dragging = false,
+  draggable = false,
+  onDragStart,
+  onDragEnd,
+}: {
+  task: Task;
+  dragging?: boolean;
+  draggable?: boolean;
+  onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd?: () => void;
+}) {
   const write = useWrite();
   const priority = priorityLabel[task.priority] || {
     label: task.priority,
     tone: "gray" as const,
   };
   return (
-    <article className="task-card">
+    <article
+      className={`task-card${dragging ? " dragging" : ""}`}
+      draggable={draggable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+    >
       <div className="task-top">
         <Badge tone={priority.tone}>{priority.label}</Badge>
         {task.dueDate && <small>{date(task.dueDate)}</small>}

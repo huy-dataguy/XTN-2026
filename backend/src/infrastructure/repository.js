@@ -1330,10 +1330,11 @@ async function cashSummary(executor, tagId) {
   return { cashIn: Number(row.cash_in), cashOut: Number(row.cash_out) };
 }
 
-async function listTags(executor, { limit, offset }) {
+async function listTags(executor, { limit, offset, includeInactive = false }) {
   const rows = await many(
     executor,
-    "SELECT * FROM tags WHERE active = true ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2",
+    `SELECT * FROM tags ${includeInactive ? "" : "WHERE active = true"}
+     ORDER BY active DESC, created_at DESC, id DESC OFFSET $1 LIMIT $2`,
     [offset, limit],
   );
   return rows.map(tagRow);

@@ -371,6 +371,7 @@ function MemberRankRow({
       </span>
       <span className={`rank-avatar ${rankTone(member.rank)}`}>
         {initials(member.memberName)}
+        <span className="rank-avatar-rank">{rankLabel(member.rank)}</span>
       </span>
       <div className="rank-copy">
         <strong>
@@ -426,7 +427,6 @@ function RosterCard({
         </strong>
         <small>{member.group}</small>
       </div>
-      <span className="roster-status">Chưa phát sinh</span>
     </div>
   );
 }
@@ -626,6 +626,18 @@ function MemberBoard({
         </>
       )}
 
+      {showRankedToggle && (
+        <button
+          type="button"
+          className="btn sm ghost show-all"
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded
+            ? "Thu gọn"
+            : `Xem thêm ${hiddenRanked} thành viên`}
+        </button>
+      )}
+
       {!filtering && ranked.length > 0 && unranked.length > 0 && (
         <details className="roster-disclosure">
           <summary>
@@ -644,17 +656,6 @@ function MemberBoard({
         </details>
       )}
 
-      {showRankedToggle && (
-        <button
-          type="button"
-          className="btn sm ghost show-all"
-          onClick={() => setExpanded((value) => !value)}
-        >
-          {expanded
-            ? "Thu gọn"
-            : `Xem thêm ${hiddenRanked} thành viên`}
-        </button>
-      )}
       {showRosterToggle && (
         <button
           type="button"
@@ -970,15 +971,21 @@ export default function Fundraising({ user }: { user: User }) {
               <span className="eyebrow">BAN CỦA BẠN</span>
               <h2>
                 {myGroupName}
-                {myGroup ? ` · hạng ${rankLabel(myGroup.rank)}/${groups.length}` : ""}
+                {myGroup
+                  ? myGroup.rank != null
+                    ? ` · hạng ${myGroup.rank}/${groups.length}`
+                    : " · chưa có hạng"
+                  : ""}
               </h2>
               <p className="muted">
                 {myGroup
-                  ? groupGap == null
-                    ? myGroup.rank === 1
-                      ? "Ban của bạn đang dẫn đầu bảng xếp hạng."
-                      : "Ban của bạn đang có kết quả trong phạm vi này."
-                    : `Còn ${money(groupGap)} để vượt ${aboveGroup?.group ?? "ban trên"}.`
+                  ? myGroup.rank == null
+                    ? "Ban của bạn chưa có phát sinh được duyệt trong phạm vi này."
+                    : groupGap == null
+                      ? myGroup.rank === 1
+                        ? "Ban của bạn đang dẫn đầu bảng xếp hạng."
+                        : "Ban của bạn đang trong nhóm dẫn đầu."
+                      : `Còn ${money(groupGap)} để vượt ${aboveGroup?.group ?? "ban trên"}.`
                   : "Ban của bạn chưa có thành viên nào phát sinh trong phạm vi này."}
               </p>
               <p className="muted">

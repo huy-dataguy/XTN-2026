@@ -393,6 +393,7 @@ export interface Tag {
   id: string;
   name: string;
   color: string;
+  active: boolean;
 }
 export interface Group {
   id: string;

@@ -1,11 +1,22 @@
 const repo = require("../infrastructure/repository");
-const { getPool } = require("../infrastructure/db");
+const { getPool, objectId } = require("../infrastructure/db");
 const { snapshot, entity } = require("../infrastructure/transaction");
 const p = require("../domain/policy");
 const s = require("./schemas");
 const { routerKit } = require("./router-kit");
 const users = require("../application/users");
 const bcrypt = require("bcryptjs");
+
+function generatedStatementReference(transactionDate) {
+  const businessDate = new Date(
+    new Date(transactionDate).getTime() + 7 * 3600000,
+  )
+    .toISOString()
+    .slice(0, 10)
+    .replaceAll("-", "");
+  return `GD-${businessDate}-${objectId().slice(8, 16).toUpperCase()}`;
+}
+
 function staffRoutes() {
   const { router, admin, mutate, list } = routerKit();
   router.get(
@@ -146,7 +157,11 @@ function staffRoutes() {
     "/tags",
     admin,
     list((req, { limit, offset }) =>
-      repo.listTags(getPool(), { limit, offset }),
+      repo.listTags(getPool(), {
+        limit,
+        offset,
+        includeInactive: req.query.includeInactive === "true",
+      }),
     ),
   );
   router.post(
@@ -254,7 +269,7 @@ function staffRoutes() {
           amount: p.money.refine((v) => v > 0),
           partnerName: p.text,
           description: p.z.string().max(2000).default(""),
-          reference: p.text,
+          reference: p.z.string().trim().max(200).optional(),
           tags: p.z.array(p.id).max(20).default([]),
         })
         .strict(),
@@ -263,15 +278,34 @@ function staffRoutes() {
           if (!(await repo.activeTagExists(tx, tag)))
             p.fail(400, "INVALID_TAG", "Nhãn không hợp lệ");
         }
-        if (await repo.getStatementByReference(tx, input.reference))
-          p.fail(409, "DUPLICATE_REFERENCE", "Mã giao dịch đã được ghi nhận");
-        const claimed = await repo.claimCommand(tx, {
-          id: `bank:${input.reference}`,
-          requestHash: null,
-        });
-        if (!claimed)
-          p.fail(409, "DUPLICATE_REFERENCE", "Mã giao dịch đã được ghi nhận");
-        return entity(await repo.createStatement(tx, input));
+        let reference = input.reference;
+        if (reference) {
+          if (await repo.getStatementByReference(tx, reference))
+            p.fail(409, "DUPLICATE_REFERENCE", "Mã giao dịch đã được ghi nhận");
+          const claimed = await repo.claimCommand(tx, {
+            id: `bank:${reference}`,
+            requestHash: null,
+          });
+          if (!claimed)
+            p.fail(409, "DUPLICATE_REFERENCE", "Mã giao dịch đã được ghi nhận");
+        } else {
+          for (let attempt = 0; attempt < 5 && !reference; attempt += 1) {
+            const candidate = generatedStatementReference(input.transactionDate);
+            if (await repo.getStatementByReference(tx, candidate)) continue;
+            const claimed = await repo.claimCommand(tx, {
+              id: `bank:${candidate}`,
+              requestHash: null,
+            });
+            if (claimed) reference = candidate;
+          }
+          if (!reference)
+            p.fail(
+              503,
+              "REFERENCE_GENERATION_FAILED",
+              "Không sinh được mã giao dịch, vui lòng thử lại",
+            );
+        }
+        return entity(await repo.createStatement(tx, { ...input, reference }));
       },
     ),
   );
