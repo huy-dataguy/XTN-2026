@@ -929,7 +929,6 @@ function AssigneePicker({
               onChange={() => toggle(owner.id)}
             />
             <span>{owner.name}</span>
-            <small>@{owner.username}</small>
           </label>
         ))}
       </div>
