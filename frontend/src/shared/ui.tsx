@@ -55,7 +55,7 @@ export const addDays = (iso: string, days: number) =>
     .slice(0, 10);
 
 export const weekRange = (from: string, to: string) => {
-  const end = to === from ? addDays(from, 6) : to;
+  const end = addDays(to, 6);
   return `${shortDate(`${from}T00:00:00+07:00`)} – ${shortDate(`${end}T00:00:00+07:00`)}`;
 };
 
