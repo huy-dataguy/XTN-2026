@@ -39,7 +39,6 @@ const fetchProducts = () => api<Page<Product>>("/products?limit=200");
 
 type OrdersView =
   | "orders"
-  | "archived"
   | "summary"
   | "missing"
   | "kpi"
@@ -65,11 +64,6 @@ export default function Orders({ user }: { user: User }) {
   });
   const write = useWrite();
   const isAdmin = user.role === "ADMIN";
-  const archivedQuery = useQuery({
-    queryKey: ["orders-archived"],
-    queryFn: () => api<Page<Order>>("/orders/archived?limit=200"),
-    enabled: isAdmin && view === "archived",
-  });
   const available = useMemo(
     () =>
       (catalog.data?.items || []).filter(
@@ -83,18 +77,12 @@ export default function Orders({ user }: { user: User }) {
       <header className="page-head">
         <div>
           <h1>
-            {view === "orders"
-              ? "Đơn cấp hàng"
-              : view === "archived"
-                ? "Đơn đã ẩn"
-                : "Thống kê đặt hàng"}
+            {view === "orders" ? "Đơn cấp hàng" : "Thống kê đặt hàng"}
           </h1>
           <p>
             {view === "orders"
               ? "Theo dõi yêu cầu và xác nhận hàng thực nhận."
-              : view === "archived"
-                ? "Đơn đã hủy/từ chối được ẩn khỏi danh sách; đợt nhận hàng và lịch sử kho vẫn được giữ."
-                : "Tổng hợp đơn đã duyệt nhưng chưa nhận đủ, theo tuần và sản phẩm."}
+              : "Tổng hợp đơn đã duyệt nhưng chưa nhận đủ, theo tuần và sản phẩm."}
           </p>
         </div>
         {user.role === "DISTRIBUTOR" && (
@@ -115,7 +103,6 @@ export default function Orders({ user }: { user: User }) {
             onChange={setView}
             items={[
               { value: "orders", label: "Đơn hàng" },
-              { value: "archived", label: "Đã ẩn" },
               { value: "summary", label: "Tổng hợp đơn" },
               { value: "missing", label: "Thành viên chưa đặt" },
               { value: "kpi", label: "Chưa đạt KPI" },
@@ -125,7 +112,7 @@ export default function Orders({ user }: { user: User }) {
         </div>
       )}
 
-      {isAdmin && view !== "orders" && view !== "archived" && (
+      {isAdmin && view !== "orders" && (
         <OrderStatisticsPanel tab={view} />
       )}
 
@@ -281,26 +268,6 @@ export default function Orders({ user }: { user: User }) {
         </>
       )}
 
-      {isAdmin && view === "archived" && (
-        <>
-          {archivedQuery.error && <ErrorNotice error={archivedQuery.error} />}
-          {archivedQuery.isPending && (
-            <p className="loading">Đang tải đơn đã ẩn…</p>
-          )}
-          {!archivedQuery.isPending && !archivedQuery.data?.items.length && (
-            <EmptyState
-              icon="orders"
-              title="Chưa có đơn đã ẩn"
-              description="Đơn đã hủy hoặc bị từ chối sau khi ẩn sẽ xuất hiện tại đây; đợt nhận hàng và lịch sử kho vẫn được giữ."
-            />
-          )}
-          <div className="card-list">
-            {archivedQuery.data?.items.map((order) => (
-              <ArchivedOrderCard key={order.id} order={order} />
-            ))}
-          </div>
-        </>
-      )}
     </>
   );
 }
@@ -443,80 +410,6 @@ function OrderCard({
   );
 }
 
-function ArchivedOrderCard({ order }: { order: Order }) {
-  const write = useWrite();
-  const status = orderStatus[order.status] || {
-    label: order.status,
-    tone: "gray" as const,
-  };
-  const received = order.items.reduce(
-    (sum, item) => sum + item.receivedQuantity,
-    0,
-  );
-  const requested = order.items.reduce((sum, item) => sum + item.quantity, 0);
-  return (
-    <article className="order-card">
-      <div className="order-top">
-        <div>
-          <Badge tone={status.tone}>{status.label}</Badge>
-          <span className="period-chip">Tuần {order.intendedPeriodId}</span>
-        </div>
-        <span className="order-date">
-          Ẩn {order.deletedAt ? date(order.deletedAt) : ""}
-        </span>
-      </div>
-      <div className="order-main">
-        <div>
-          <h2>{order.memberName || "Khách"}</h2>
-          <p>
-            {order.items.length} sản phẩm · đã nhận {received}/{requested}
-          </p>
-        </div>
-        <strong className="order-total">{money(order.totalAmount)}</strong>
-      </div>
-      <p className="fine-print">
-        Lý do ẩn: {order.deleteReason || "—"}. Đợt nhận hàng và bút toán kho
-        (nếu có) vẫn được giữ.
-      </p>
-      <details className="order-details">
-        <summary>
-          Chi tiết sản phẩm <Icon name="down" size={16} />
-        </summary>
-        <div className="line-list">
-          {order.items.map((item) => (
-            <div className="line-row" key={item.productId}>
-              <span>
-                <strong>{item.productName}</strong>
-                <small>{money(item.price)} / sản phẩm</small>
-              </span>
-              <span>
-                {item.receivedQuantity}/{item.quantity}
-                <small>đã nhận</small>
-              </span>
-            </div>
-          ))}
-        </div>
-      </details>
-      <div className="order-actions">
-        <button
-          type="button"
-          className="btn sm primary"
-          disabled={write.isPending}
-          onClick={() =>
-            write.mutate({
-              path: `/orders/${order.id}/restore`,
-              body: { reason: "Khôi phục đơn đã ẩn" },
-            })
-          }
-        >
-          Khôi phục
-        </button>
-        <MutationStatus pending={write.isPending} error={write.error} />
-      </div>
-    </article>
-  );
-}
-
 function DeleteOrderDialog({
   order,
   onClose,
@@ -565,9 +458,9 @@ function DeleteOrderDialog({
         <p className="dialog-text">
           Đơn <strong>{status.toLowerCase()}</strong> của{" "}
           <strong>{order.memberName || "khách"}</strong> sẽ được ẩn khỏi danh
-          sách. Đợt nhận hàng (nếu có) và lịch sử kho vẫn được giữ nguyên; có
-          thể khôi phục trong tab “Đã ẩn”. Lý do và snapshot đơn được lưu trong
-          lịch sử thao tác để đối soát.
+          sách. Đợt nhận hàng (nếu có) và lịch sử kho vẫn được giữ nguyên, có
+          thể khôi phục khi cần. Lý do và snapshot đơn được lưu trong lịch sử
+          thao tác để đối soát.
         </p>
         <p className="fine-print">
           Tuần {order.intendedPeriodId} · {order.items.length} sản phẩm ·{" "}
@@ -802,7 +695,7 @@ function WeekPicker({
 function OrderStatisticsPanel({
   tab,
 }: {
-  tab: Exclude<OrdersView, "orders" | "archived">;
+  tab: Exclude<OrdersView, "orders">;
 }) {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
