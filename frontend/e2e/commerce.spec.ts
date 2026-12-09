@@ -10,7 +10,7 @@ async function login(page: Page, username: string) {
     .fill("browser-fixture-password");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Tổng quan hoạt động" }),
+    page.getByRole("heading", { name: "Tổng quan", exact: true }),
   ).toBeVisible();
 }
 test("admin creates stock; member requests, receives, reports; server-derived dashboard agrees", async ({
@@ -92,7 +92,7 @@ test("admin creates stock; member requests, receives, reports; server-derived da
   await adminContext.close();
   await memberContext.close();
 });
-test("admin manages member targets, cash reference and internal work", async ({
+test("admin manages member targets, automatic cash reference and internal work", async ({
   page,
 }) => {
   await login(page, "admin");
@@ -117,19 +117,18 @@ test("admin manages member targets, cash reference and internal work", async ({
   await row.getByLabel("Lý do", { exact: true }).fill("Mục tiêu kiểm chứng");
   await row.getByRole("button", { name: "Lưu mục tiêu / gia hạn" }).click();
   await expect(row.getByText("Đang lưu…")).toHaveCount(0);
-  await page.getByRole("link", { name: "Thu / chi" }).click();
+  await page.goto("/finance");
   await page.getByLabel("Số tiền (đ)", { exact: true }).fill("150000");
   await page
     .getByLabel("Đối tác", { exact: true })
     .fill("Thành viên kiểm chứng");
-  await page.getByLabel("Mã giao dịch duy nhất").fill("browser-bank-reference");
   await page
     .getByRole("button", { name: "Ghi giao dịch", exact: true })
     .click();
   await expect(
-    page.getByText("browser-bank-reference", { exact: true }),
+    page.getByText(/^GD-\d{8}-[A-F0-9]{8}$/).first(),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Công việc", exact: true }).click();
+  await page.goto("/tasks");
   await page.getByLabel("Tên công việc", { exact: true }).fill("Đối soát tuần");
   await page
     .getByRole("button", { name: "Tạo công việc", exact: true })
@@ -137,10 +136,12 @@ test("admin manages member targets, cash reference and internal work", async ({
   await expect(
     page.getByRole("heading", { name: "Đối soát tuần", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("Trạng thái", { exact: true }).selectOption("DONE");
-  await expect(page.getByLabel("Trạng thái", { exact: true })).toHaveValue(
-    "DONE",
-  );
+  await page
+    .getByLabel("Trạng thái công việc", { exact: true })
+    .selectOption("DONE");
+  await expect(
+    page.getByLabel("Trạng thái công việc", { exact: true }),
+  ).toHaveValue("DONE");
 });
 
 test("approved correction preserves history and recalculates member stock and revenue", async ({
@@ -173,53 +174,84 @@ test("approved correction preserves history and recalculates member stock and re
   await expect(page.getByText("5 tốt / 5 vật lý")).toBeVisible();
   await page.goto("/tasks");
   await expect(
-    page.getByRole("heading", { name: "Tổng quan hoạt động" }),
+    page.getByRole("heading", { name: "Tổng quan", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Công việc", exact: true }),
   ).toHaveCount(0);
 });
-test("finance tags filter without double counting; void and task archive are effective", async ({
+test("finance tags can be configured and filter without double counting; void and task archive are effective", async ({
   page,
 }) => {
   await login(page, "admin");
-  await page.getByRole("link", { name: "Thu / chi" }).click();
+  await page.goto("/finance");
+  await page.getByRole("button", { name: "Nhãn", exact: true }).click();
   await page.getByLabel("Tên nhãn mới").fill("Đối soát");
   await page.getByRole("button", { name: "Tạo nhãn", exact: true }).click();
-  await expect(
-    page
-      .getByLabel("Nhãn giao dịch")
-      .getByRole("option", { name: "Đối soát", exact: true }),
-  ).toHaveCount(1);
-  await page.getByLabel("Nhãn giao dịch").selectOption({ label: "Đối soát" });
-  await page.getByLabel("Số tiền (đ)", { exact: true }).fill("25000");
-  await page.getByLabel("Đối tác", { exact: true }).fill("Đối soát");
-  await page
-    .getByLabel("Mã giao dịch duy nhất")
-    .fill("tagged-browser-reference");
-  await page
+  const nameInput = page.getByLabel("Sửa tên nhãn Đối soát");
+  await expect(nameInput).toBeVisible();
+  await nameInput.fill("Đối soát quỹ");
+  await nameInput
+    .locator("xpath=..")
+    .getByRole("button", { name: "Lưu", exact: true })
+    .click();
+  await expect(page.getByLabel("Sửa tên nhãn Đối soát quỹ")).toBeVisible();
+  await page.getByRole("button", { name: "Đóng", exact: true }).click();
+
+  await page.getByRole("button", { name: "Ghi giao dịch", exact: true }).click();
+  const transaction = page.getByRole("dialog", { name: "Ghi giao dịch" });
+  await transaction
+    .getByRole("button", { name: "Đối soát quỹ", exact: true })
+    .click();
+  await transaction.getByLabel("Số tiền (đ)", { exact: true }).fill("25000");
+  await transaction.getByLabel("Đối tác", { exact: true }).fill("Đối soát");
+  await transaction
     .getByRole("button", { name: "Ghi giao dịch", exact: true })
     .click();
   await expect(
-    page.getByText("tagged-browser-reference", { exact: true }),
+    page.getByText("25.000", { exact: false }).first(),
   ).toBeVisible();
-  await page.getByLabel("Lọc theo nhãn").selectOption({ label: "Đối soát" });
+  await page
+    .getByRole("tablist", { name: "Lọc theo nhãn" })
+    .getByRole("button", { name: "Đối soát quỹ", exact: true })
+    .click();
   await expect(
-    page.getByText("browser-bank-reference", { exact: true }),
+    page.getByText("Thành viên kiểm chứng", { exact: true }),
   ).toHaveCount(0);
   await expect(
     page.getByText("25.000", { exact: false }).first(),
   ).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept("Đối soát hủy"));
+  await page.getByRole("button", { name: /Hủy giao dịch GD-/ }).click();
+  await page.getByLabel("Lý do hủy").fill("Đối soát hủy");
   await page.getByRole("button", { name: "Hủy hiệu lực", exact: true }).click();
   await expect(
-    page.getByText("tagged-browser-reference", { exact: true }),
+    page.locator(".statement-list").getByText("25.000", { exact: false }),
   ).toHaveCount(0);
-  await page.getByRole("link", { name: "Công việc", exact: true }).click();
+
+  await page.getByRole("button", { name: "Nhãn", exact: true }).click();
+  const activeRow = page
+    .getByLabel("Sửa tên nhãn Đối soát quỹ")
+    .locator("xpath=..");
+  await activeRow.getByRole("button", { name: "Xóa", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Xóa nhãn" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Xóa nhãn", exact: true }).click();
+  await expect(page.getByText("Đã xóa", { exact: true })).toBeVisible();
+  await expect(page.getByText("Đối soát quỹ", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Khôi phục", exact: true }).click();
+  await expect(page.getByLabel("Sửa tên nhãn Đối soát quỹ")).toBeVisible();
+  await page.getByRole("button", { name: "Đóng", exact: true }).click();
+
+  await page.goto("/tasks");
   await expect(
     page.getByRole("heading", { name: "Đối soát tuần", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Lưu trữ", exact: true }).click();
+  const task = page
+    .locator(".task-card")
+    .filter({ has: page.getByRole("heading", { name: "Đối soát tuần" }) });
+  await task
+    .getByRole("button", { name: "Lưu trữ công việc", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Đối soát tuần", exact: true }),
   ).toHaveCount(0);

@@ -81,3 +81,10 @@ Audit: actor/action/source/reason/after/time; no password/hash/token in returned
 A pending or rejected report does not contribute to sales/profit. Missing reports
 are incomplete, not zeros represented as verified performance. Missing targets/cost
 stay nullable. Cash IN-OUT labeled net cash flow, never revenue/profit/bank balance.
+Cash statements: the client may omit `reference`; the server then generates a
+unique `GD-YYYYMMDD-XXXXXXXX` code inside the write transaction. Supplied
+references remain supported for imported bank data and stay deduplicated by the
+unique index. Tags are admin-managed and soft-deleted (`active=false`) rather than
+removed, so historical statements keep their labels; inactive tags are excluded
+from filters and transaction forms unless `includeInactive=true` is requested for
+the management screen, and can be renamed, archived and restored.

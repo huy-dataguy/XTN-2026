@@ -143,6 +143,22 @@ Không suy rộng thành SLO cloud/mọi tải. Chưa thử mất điện vật 
   kiểm chứng login, thống kê đơn, tab "Chưa nhận hàng" và bảng thi đua trên dữ
   liệu thật.
 
+### Thu / chi: mã tự sinh và quản lý nhãn (đã deploy 2026-12-09)
+
+- Form **Ghi giao dịch** không còn bắt nhập mã giao dịch. API `POST /api/v1/statements`
+  sinh mã duy nhất dạng `GD-YYYYMMDD-XXXXXXXX` trong cùng transaction; request cũ
+  có gửi `reference` vẫn được chấp nhận và chống trùng như trước.
+- Ô **Số tiền (đ)** là ô nhập số trực tiếp (có phân cách hàng nghìn), không còn
+  nút tăng/giảm của `input[type=number]`.
+- Nút **Nhãn** mở màn hình cấu hình: tạo nhãn, đổi tên, xóa (ẩn) và khôi phục.
+  Nhãn xóa mềm vẫn giữ trên giao dịch cũ nhưng không còn trong bộ lọc/form giao
+  dịch. `GET /api/v1/tags?includeInactive=true` trả cả nhãn đã ẩn cho màn hình
+  quản lý.
+- Đã kiểm chứng bằng typecheck/build/lint frontend, test tích hợp PostgreSQL thật
+  (19 nhóm, gồm mã tự sinh và vòng đời nhãn), kiểm tra cú pháp backend và
+  Chromium với API thật cho nhập tiền, mã tự sinh, tạo/sửa/xóa/khôi phục nhãn ở
+  desktop/mobile.
+
 ## Giới hạn và việc tiếp theo
 
 Lãi đóng góp chưa trừ hoa hồng, chi phí vận hành và thuế. Chưa có quy trình trả

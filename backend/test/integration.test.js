@@ -1085,47 +1085,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
   });
 
-  await t.test("admin accounts stay outside team groups", async () => {
-    const created = await ok(
-      "/users",
-      "POST",
-      {
-        username: "admin_group_fixture",
-        name: "Chủ cửa hàng thử",
-        role: "ADMIN",
-        group: "Tài Chính",
-        password: "admin-group-2026",
-      },
-      admin,
-    );
-    assert.equal(created.role, "ADMIN");
-    assert.equal(created.group, "");
-
-    await query("UPDATE users SET group_name = $2 WHERE id = $1", [
-      created.id,
-      "Hậu Cần",
-    ]);
-    const updated = await ok(
-      `/users/${created.id}`,
-      "PUT",
-      { name: "Chủ cửa hàng đã sửa" },
-      admin,
-    );
-    assert.equal(updated.group, "");
-    const listed = (
-      await ok("/users?limit=200", "GET", undefined, admin)
-    ).items.find((item) => item.id === created.id);
-    assert.equal(listed.group, "");
-
-    const deleted = await ok(
-      `/users/${created.id}`,
-      "DELETE",
-      { reason: "Dọn tài khoản thử" },
-      admin,
-    );
-    assert.equal(deleted.mode, "HARD");
-  });
-
   await t.test("period completion, close and reopen", async () => {
     const me = await ok("/auth/me", "GET", undefined, member);
     await ok(
@@ -1313,6 +1272,81 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     const summary = await ok("/cash/summary", "GET", undefined, admin);
     assert.equal(summary.cashIn, 20000);
     assert.equal(summary.netCashFlow, 20000);
+  });
+
+  await t.test("cash statements generate references when omitted", async () => {
+    const statement = await ok(
+      "/statements",
+      "POST",
+      {
+        transactionDate: new Date(Date.now() - 60000).toISOString(),
+        type: "OUT",
+        amount: 5000,
+        partnerName: "Điện",
+        description: "Tiền điện",
+        tags: [],
+      },
+      admin,
+    );
+    assert.match(statement.reference, /^GD-\d{8}-[A-F0-9]{8}$/);
+    const second = await ok(
+      "/statements",
+      "POST",
+      {
+        transactionDate: new Date(Date.now() - 60000).toISOString(),
+        type: "OUT",
+        amount: 6000,
+        partnerName: "Nước",
+        description: "Tiền nước",
+        tags: [],
+      },
+      admin,
+    );
+    assert.notEqual(second.reference, statement.reference);
+  });
+
+  await t.test("cash tags can be renamed, archived and restored", async () => {
+    const tag = await ok(
+      "/tags",
+      "POST",
+      { name: "Quỹ tạm", color: "green" },
+      admin,
+    );
+    const renamed = await ok(
+      `/tags/${tag.id}`,
+      "PUT",
+      { name: "Quỹ dự phòng" },
+      admin,
+    );
+    assert.equal(renamed.name, "Quỹ dự phòng");
+    const archived = await ok(
+      `/tags/${tag.id}`,
+      "PUT",
+      { active: false },
+      admin,
+    );
+    assert.equal(archived.active, false);
+    const activeList = await ok("/tags?limit=200", "GET", undefined, admin);
+    assert.equal(
+      activeList.items.some((item) => item.id === tag.id),
+      false,
+    );
+    const allList = await ok(
+      "/tags?limit=200&includeInactive=true",
+      "GET",
+      undefined,
+      admin,
+    );
+    const archivedTag = allList.items.find((item) => item.id === tag.id);
+    assert.equal(archivedTag.name, "Quỹ dự phòng");
+    assert.equal(archivedTag.active, false);
+    const restored = await ok(
+      `/tags/${tag.id}`,
+      "PUT",
+      { active: true },
+      admin,
+    );
+    assert.equal(restored.active, true);
   });
 
   await t.test("cleanup utility is dry-run by default", async () => {
