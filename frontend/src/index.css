@@ -1815,7 +1815,7 @@ input[type="datetime-local"] {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: 18px 20px;
   box-shadow: var(--shadow);
 }
 .order-top {
@@ -1831,6 +1831,10 @@ input[type="datetime-local"] {
   gap: 7px;
   flex-wrap: wrap;
 }
+.order-top .badge {
+  padding: 5px 10px;
+  font-size: 11.5px;
+}
 .period-chip {
   display: inline-flex;
   align-items: center;
@@ -1838,40 +1842,40 @@ input[type="datetime-local"] {
   background: #f1f4ee;
   color: #61705f;
   padding: 4px 9px;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
 }
 .order-date {
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: 12.5px;
 }
 .order-main {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 14px;
-  margin-top: 10px;
+  margin-top: 12px;
 }
 .order-main h2 {
   margin: 0;
-  font-size: 16.5px;
+  font-size: 18px;
   letter-spacing: -0.2px;
 }
 .order-main p {
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13.5px;
 }
 .order-total {
-  font-size: 18px;
+  font-size: 20px;
   letter-spacing: -0.4px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .order-details {
-  margin-top: 10px;
+  margin-top: 12px;
   border-top: 1px solid #eef1eb;
-  padding-top: 8px;
+  padding-top: 10px;
 }
 .order-details summary {
   display: flex;
@@ -1881,7 +1885,7 @@ input[type="datetime-local"] {
   cursor: pointer;
   list-style: none;
   color: #526055;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 600;
   padding: 2px 0;
 }
@@ -1923,12 +1927,23 @@ input[type="datetime-local"] {
   text-align: right;
   white-space: nowrap;
 }
+.order-details .line-row {
+  font-size: 13.5px;
+}
+.order-details .line-row small {
+  font-size: 12px;
+}
 .order-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   flex-wrap: wrap;
-  margin-top: 12px;
+  margin-top: 14px;
+}
+.order-actions .btn.sm {
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 13px;
 }
 .order-actions .notice {
   margin: 0;
@@ -2144,14 +2159,35 @@ input[type="datetime-local"] {
 .stats-product.unreceived-order > summary {
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.75fr) auto;
 }
-.unreceived-confirm {
+.btn.sm.unreceived-confirm {
   white-space: nowrap;
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 13px;
 }
 .stats-product .line-list {
   padding-bottom: 10px;
 }
 .stats-product .line-row input {
   max-width: 280px;
+}
+.stats-product .stock-name strong {
+  font-size: 14.5px;
+}
+.stats-product .stock-name small {
+  font-size: 12px;
+}
+.stats-product .line-row {
+  font-size: 13.5px;
+}
+.stats-product .line-row small {
+  font-size: 12px;
+}
+.stats-product .stock-metrics b {
+  font-size: 15px;
+}
+.stats-product .stock-metrics small {
+  font-size: 11.5px;
 }
 .product-thumb {
   width: 44px;
@@ -3152,14 +3188,14 @@ td small {
     flex-direction: column;
   }
   .order-card {
-    padding: 14px;
+    padding: 15px;
   }
   .order-main {
     flex-direction: column;
     gap: 6px;
   }
   .order-total {
-    font-size: 17px;
+    font-size: 18px;
   }
   .quantity-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3182,8 +3218,9 @@ td small {
   .stats-product.unreceived-order > summary {
     grid-template-columns: minmax(0, 1fr);
   }
-  .unreceived-confirm {
+  .btn.sm.unreceived-confirm {
     justify-self: stretch;
+    min-height: 44px;
   }
   .stats-product .stock-metrics {
     grid-column: 1;
