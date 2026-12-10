@@ -69,6 +69,8 @@ function orderRow(r) {
     totalAmount: number(r.total_amount),
     status: r.status,
     version: r.version,
+    packedAt: r.packed_at,
+    packedBy: r.packed_by,
     schemaVersion: r.schema_version,
     deletedAt: r.deleted_at,
     deletedBy: r.deleted_by,
@@ -604,7 +606,8 @@ async function saveOrder(executor, order) {
     executor,
     `UPDATE orders
         SET member_name = $2, items = $3, total_amount = $4,
-            status = $5, version = $6, updated_at = now()
+            status = $5, version = $6, packed_at = $7, packed_by = $8,
+            updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
       order.id,
@@ -613,6 +616,8 @@ async function saveOrder(executor, order) {
       order.totalAmount,
       order.status,
       order.version,
+      order.packedAt || null,
+      order.packedBy || null,
     ],
   );
   return orderRow(row);
@@ -642,10 +647,13 @@ async function restoreOrder(executor, id) {
   );
 }
 async function listOrders(executor, { memberId, limit, offset }) {
+  const orderBy = memberId
+    ? "created_at DESC, id DESC"
+    : "member_name ASC, created_at DESC, id DESC";
   const rows = await many(
     executor,
     `SELECT * FROM orders WHERE schema_version = 1 AND deleted_at IS NULL ${memberId ? "AND member_id = $3" : ""}
-     ORDER BY created_at DESC, id DESC OFFSET $1 LIMIT $2`,
+     ORDER BY ${orderBy} OFFSET $1 LIMIT $2`,
     memberId ? [offset, limit, memberId] : [offset, limit],
   );
   return rows.map(orderRow);

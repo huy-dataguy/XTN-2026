@@ -73,6 +73,8 @@ export interface Order {
   items: OrderLine[];
   totalAmount: number;
   version: number;
+  packedAt?: string | null;
+  packedBy?: string | null;
   status:
     | "PENDING"
     | "APPROVED"

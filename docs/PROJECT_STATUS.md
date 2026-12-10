@@ -1,5 +1,16 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-10 (đơn hàng): danh sách **Đơn cấp hàng** sắp theo tên khách
+để nhiều đơn của cùng một người nằm cạnh nhau (mới nhất trước trong từng khách).
+Quản trị có nút **Đóng gói xong** / **Bỏ đóng gói** trên đơn đã duyệt; dấu
+`packedAt/packedBy` chỉ là trạng thái vận hành, có version/audit, không đổi
+trạng thái đơn, tồn kho, nhận hàng hay doanh thu. Nút xác nhận nhận hàng đã bỏ
+khỏi danh sách đơn bên ngoài, chỉ còn trong tab **Chưa nhận hàng**; mỗi đơn mở
+đúng chi tiết qua `GET /api/v1/orders/:id` trước khi ghi nhận. Không đổi nghiệp
+vụ tài chính. Đã kiểm chứng typecheck, lint, build và 26 test tích hợp
+PostgreSQL (gồm thứ tự nhóm đơn, quyền đọc một đơn, đóng gói/bỏ đóng gói và
+chặn đóng gói đơn chưa duyệt); `contracts/requests.v1.json` đã xuất lại.
+
 Cập nhật 2026-12-10: tách cấu hình kỳ/KPI khỏi trang Tổng quan sang trang
 **Cấu hình** (`/settings`, chỉ quản trị) ở cuối nhóm Management trên navbar.
 Trang này giữ thao tác khóa/mở lại kỳ kèm lý do và cấu hình KPI doanh thu theo

@@ -2141,6 +2141,12 @@ input[type="datetime-local"] {
 .stats-product > summary::-webkit-details-marker {
   display: none;
 }
+.stats-product.unreceived-order > summary {
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.75fr) auto;
+}
+.unreceived-confirm {
+  white-space: nowrap;
+}
 .stats-product .line-list {
   padding-bottom: 10px;
 }
@@ -3172,6 +3178,12 @@ td small {
   .stats-product > summary {
     grid-template-columns: minmax(0, 1fr);
     gap: 6px;
+  }
+  .stats-product.unreceived-order > summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .unreceived-confirm {
+    justify-self: stretch;
   }
   .stats-product .stock-metrics {
     grid-column: 1;

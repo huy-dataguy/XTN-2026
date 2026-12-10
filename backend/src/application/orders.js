@@ -116,6 +116,19 @@ async function orderStatus(id, input, actor, tx) {
   order.version++;
   return entity(await repo.saveOrder(tx, order));
 }
+async function setPacked(id, input, actor, tx) {
+  const order = await repo.getOrderForUpdate(tx, id);
+  if (!order?.memberId || order.deletedAt)
+    fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
+  if (order.version !== input.version)
+    fail(409, "STATE_CONFLICT", "Đơn đã thay đổi");
+  if (!["APPROVED", "PARTIALLY_RECEIVED"].includes(order.status))
+    fail(409, "STATE_CONFLICT", "Chỉ đóng gói đơn đã duyệt");
+  order.packedAt = input.packed ? new Date() : null;
+  order.packedBy = input.packed ? actor.id : null;
+  order.version++;
+  return entity(await repo.saveOrder(tx, order));
+}
 async function receiveOrder(id, input, actor, tx) {
   const order = await repo.getOrderForUpdate(tx, id);
   if (!order?.memberId)
@@ -353,6 +366,7 @@ module.exports = {
   createOrder,
   amendOrder,
   orderStatus,
+  setPacked,
   receiveOrder,
   correctReceipts,
   deleteOrder,

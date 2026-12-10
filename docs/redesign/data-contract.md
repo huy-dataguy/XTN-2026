@@ -54,9 +54,13 @@ Ngừng cấp. Every create, update, stock adjustment, activity, delete and rest
 appends an immutable product_revisions snapshot with actor, reason, revision and
 action. Restore clears the tombstone, increments the revision and records the
 restore event.
-Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version.
+Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version/packedAt/packedBy.
 Orders are not editable after placement except the existing pending amendment and
-receiving workflow. Renaming a product updates productName snapshots on open orders
+receiving workflow. Admin can mark an APPROVED/PARTIALLY_RECEIVED order as packed
+(or clear the marker) without changing status, stock, receipts or financial
+projections. The active order list is grouped by the memberName snapshot so
+multiple orders from one customer stay adjacent, newest first within a customer.
+Renaming a product updates productName snapshots on open orders
 (PENDING/APPROVED/PARTIALLY_RECEIVED) and bumps their version; it never changes
 quantity, price, allocation or status. Admin may archive a CANCELLED or REJECTED
 order with a required reason (deletedAt/deletedBy/deleteReason on the retained row);

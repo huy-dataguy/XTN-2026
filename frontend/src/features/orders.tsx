@@ -49,7 +49,7 @@ export default function Orders({ user }: { user: User }) {
   const [offset, setOffset] = useOffset();
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
-  const [receiving, setReceiving] = useState<Order | null>(null);
+  const [receivingId, setReceivingId] = useState<string | null>(null);
   const [undoing, setUndoing] = useState<Order | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState<Order | null>(null);
@@ -115,7 +115,7 @@ export default function Orders({ user }: { user: User }) {
       )}
 
       {isAdmin && view !== "orders" && (
-        <OrderStatisticsPanel tab={view} />
+        <OrderStatisticsPanel tab={view} onReceive={setReceivingId} />
       )}
 
       {view === "orders" && (
@@ -199,7 +199,6 @@ export default function Orders({ user }: { user: User }) {
             order={order}
             isAdmin={isAdmin}
             onEdit={() => setEditing(order)}
-            onReceive={() => setReceiving(order)}
             onUndoReceipts={() => setUndoing(order)}
             onCancel={() => setCanceling(order)}
             onDelete={() => setDeleting(order)}
@@ -226,10 +225,10 @@ export default function Orders({ user }: { user: User }) {
         />
       )}
 
-      {receiving && (
+      {receivingId && (
         <ReceiptDialog
-          order={receiving}
-          onClose={() => setReceiving(null)}
+          orderId={receivingId}
+          onClose={() => setReceivingId(null)}
         />
       )}
 
@@ -277,7 +276,6 @@ function OrderCard({
   order,
   isAdmin,
   onEdit,
-  onReceive,
   onUndoReceipts,
   onCancel,
   onDelete,
@@ -285,7 +283,6 @@ function OrderCard({
   order: Order;
   isAdmin: boolean;
   onEdit: () => void;
-  onReceive: () => void;
   onUndoReceipts: () => void;
   onCancel: () => void;
   onDelete: () => void;
@@ -295,7 +292,8 @@ function OrderCard({
     label: order.status,
     tone: "gray" as const,
   };
-  const canReceive = ["APPROVED", "PARTIALLY_RECEIVED"].includes(order.status);
+  const canPack = ["APPROVED", "PARTIALLY_RECEIVED"].includes(order.status);
+  const packed = !!order.packedAt;
   const received = order.items.reduce(
     (sum, item) => sum + item.receivedQuantity,
     0,
@@ -307,6 +305,7 @@ function OrderCard({
       <div className="order-top">
         <div>
           <Badge tone={status.tone}>{status.label}</Badge>
+          {packed && <Badge tone="green">Đã đóng gói</Badge>}
           <span className="period-chip">Tuần {order.intendedPeriodId}</span>
         </div>
         <span className="order-date">{date(order.createdAt)}</span>
@@ -379,9 +378,20 @@ function OrderCard({
             Sửa yêu cầu
           </button>
         )}
-        {canReceive && (
-          <button type="button" className="btn sm primary" onClick={onReceive}>
-            Xác nhận nhận hàng
+        {isAdmin && canPack && (
+          <button
+            type="button"
+            className={`btn sm ${packed ? "ghost" : "primary"}`}
+            disabled={write.isPending}
+            onClick={() =>
+              write.mutate({
+                path: `/orders/${order.id}/packing`,
+                method: "PUT",
+                body: { packed: !packed, version: order.version },
+              })
+            }
+          >
+            {packed ? "Bỏ đóng gói" : "Đóng gói xong"}
           </button>
         )}
         {["RECEIVED", "PARTIALLY_RECEIVED"].includes(order.status) && (
@@ -742,8 +752,10 @@ function WeekPicker({
 
 function OrderStatisticsPanel({
   tab,
+  onReceive,
 }: {
   tab: Exclude<OrdersView, "orders">;
+  onReceive: (orderId: string) => void;
 }) {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
@@ -1442,7 +1454,10 @@ function OrderStatisticsPanel({
               {unreceived.length ? (
                 <div className="stock-list">
                   {unreceived.map((order) => (
-                    <details className="stats-product" key={order.orderId}>
+                    <details
+                      className="stats-product unreceived-order"
+                      key={order.orderId}
+                    >
                       <summary>
                         <span className="stock-name">
                           <strong>{order.memberName}</strong>
@@ -1476,6 +1491,17 @@ function OrderStatisticsPanel({
                             </Badge>
                           </span>
                         </span>
+                        <button
+                          type="button"
+                          className="btn sm primary unreceived-confirm"
+                          onClick={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            onReceive(order.orderId);
+                          }}
+                        >
+                          Xác nhận nhận hàng
+                        </button>
                       </summary>
                       <div className="line-list">
                         {order.lines.map((line) => (
@@ -1793,6 +1819,39 @@ function OrderDialog({
 }
 
 function ReceiptDialog({
+  orderId,
+  onClose,
+}: {
+  orderId: string;
+  onClose: () => void;
+}) {
+  const lookup = useQuery({
+    queryKey: ["order", orderId],
+    queryFn: () => api<Order>(`/orders/${orderId}`),
+  });
+  if (lookup.data)
+    return <ReceiptForm order={lookup.data} onClose={onClose} />;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Xác nhận hàng thực nhận"
+      footer={
+        <button type="button" className="btn" onClick={onClose}>
+          Đóng
+        </button>
+      }
+    >
+      {lookup.error ? (
+        <ErrorNotice error={lookup.error} />
+      ) : (
+        <p className="loading">Đang tải đơn…</p>
+      )}
+    </Dialog>
+  );
+}
+
+function ReceiptForm({
   order,
   onClose,
 }: {

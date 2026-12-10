@@ -1844,4 +1844,148 @@ await t.test(
     );
     assert.equal(afterRestore.items.length, 1);
   });
+
+  await t.test("order packing and name-grouped active order list", async () => {
+    const groupedProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm đóng gói kiểm chứng",
+        price: 1500,
+        unitCost: 900,
+        openingStock: 10,
+      },
+      admin,
+    );
+    const bobToken = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "bob", password: "fixture-password-2026" },
+        null,
+      )
+    ).token;
+    const aliceOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: groupedProduct.id, quantity: 2 }],
+        intendedPeriodId: currentWeek,
+      },
+      member,
+    );
+    const bobOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: groupedProduct.id, quantity: 1 }],
+        intendedPeriodId: currentWeek,
+      },
+      bobToken,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/${aliceOrder.id}/packing`,
+          "PUT",
+          { packed: true, version: 0 },
+          member,
+        )
+      ).status,
+      403,
+    );
+    const aliceApproved = await ok(
+      `/orders/${aliceOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const bobApproved = await ok(
+      `/orders/${bobOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    assert.equal(bobApproved.status, "APPROVED");
+
+    const packed = await ok(
+      `/orders/${aliceOrder.id}/packing`,
+      "PUT",
+      { packed: true, version: aliceApproved.version },
+      admin,
+    );
+    assert.ok(packed.packedAt);
+    assert.equal(packed.packedBy, (await ok("/auth/me", "GET", undefined, admin)).id);
+    assert.equal(packed.version, aliceApproved.version + 1);
+
+    const detail = await ok(
+      `/orders/${aliceOrder.id}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(detail.id, aliceOrder.id);
+    assert.equal(detail.packedAt, packed.packedAt);
+    assert.equal(
+      (await ok(`/orders/${aliceOrder.id}`, "GET", undefined, member)).packedAt,
+      packed.packedAt,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/${aliceOrder.id}`,
+          "GET",
+          undefined,
+          bobToken,
+        )
+      ).status,
+      403,
+    );
+
+    const list = await ok("/orders?limit=200", "GET", undefined, admin);
+    const seen = new Set();
+    let previous = null;
+    for (const item of list.items) {
+      if (item.memberId === previous) continue;
+      assert.equal(
+        seen.has(item.memberId),
+        false,
+        `Đơn của ${item.memberName} không nằm liền nhau`,
+      );
+      if (previous) seen.add(previous);
+      previous = item.memberId;
+    }
+    const listedAlice = list.items.find((item) => item.id === aliceOrder.id);
+    assert.equal(listedAlice.packedAt, packed.packedAt);
+
+    const unpacked = await ok(
+      `/orders/${aliceOrder.id}/packing`,
+      "PUT",
+      { packed: false, version: packed.version },
+      admin,
+    );
+    assert.equal(unpacked.packedAt, null);
+    assert.equal(unpacked.packedBy, null);
+
+    const pendingOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: groupedProduct.id, quantity: 1 }],
+        intendedPeriodId: currentWeek,
+      },
+      member,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/${pendingOrder.id}/packing`,
+          "PUT",
+          { packed: true, version: 0 },
+          admin,
+        )
+      ).status,
+      409,
+    );
+  });
 });

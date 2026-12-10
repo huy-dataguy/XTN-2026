@@ -138,6 +138,17 @@ function commerceRoutes() {
       );
     },
   );
+  router.get("/orders/:id", async (req, res) => {
+    res.json(
+      await snapshot(async (tx) => {
+        const order = await repo.getOrder(tx, req.params.id);
+        if (!order?.memberId || order.deletedAt)
+          p.fail(404, "NOT_FOUND", "Không tìm thấy đơn");
+        p.owner(req.actor, order.memberId);
+        return commerce.orderDTO(order);
+      }),
+    );
+  });
   router.post(
     "/orders",
     mutate("order.create", s.order, (req, input, tx) => {
@@ -170,6 +181,13 @@ function commerceRoutes() {
     "/orders/:id/status",
     mutate("order.status", s.status, (req, input, tx) =>
       commerce.orderStatus(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.put(
+    "/orders/:id/packing",
+    admin,
+    mutate("order.packing", s.orderPacking, (req, input, tx) =>
+      commerce.setPacked(req.params.id, input, req.actor, tx),
     ),
   );
   router.get("/orders/:id/receipts", async (req, res) => {

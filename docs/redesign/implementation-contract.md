@@ -72,7 +72,13 @@ required reason; the row is retained as a tombstone, receipts and warehouse
 movements stay untouched, archived orders leave the active list, and admin can
 restore them from the Đã ẩn tab. The command audit keeps the reason plus full order
 snapshot. Archiving an order does not bypass the product deletion guard: products
-with receipts still remain Ngừng cấp.
+with receipts still remain Ngừng cấp. Admin can mark an approved or partially
+received order as packed and clear that marker; the versioned, audited
+`packedAt/packedBy` fields are fulfillment metadata only and never change stock,
+receipts, revenue or period projections. The active order list is sorted by the
+customer-name snapshot so multiple orders from the same customer stay together.
+Receipt confirmation lives in the Chưa nhận hàng statistics tab and loads the
+selected order through `GET /api/v1/orders/:id` before submitting the receipt.
 Weekly approved-order statistics are a read-only projection over orders, excluding
 fully received/cancelled/rejected orders and exposing per-week unreceived orders
 plus active members who have not ordered. The same projection exposes received
