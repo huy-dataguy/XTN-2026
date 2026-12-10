@@ -10,6 +10,11 @@ khỏi danh sách đơn bên ngoài, chỉ còn trong tab **Chưa nhận hàng**
 vụ tài chính. Đã kiểm chứng typecheck, lint, build và 26 test tích hợp
 PostgreSQL (gồm thứ tự nhóm đơn, quyền đọc một đơn, đóng gói/bỏ đóng gói và
 chặn đóng gói đơn chưa duyệt); `contracts/requests.v1.json` đã xuất lại.
+Sửa lỗi hộp thoại xác nhận nhận hàng không mở khi bấm từ tab **Chưa nhận
+hàng** (hộp thoại từng nằm trong nhánh chỉ render tab Đơn hàng). Đã deploy
+production ngày 2026-12-10: API https://xtn-api.vercel.app (health/ready
+`ready`, route đơn mới trả 401 khi chưa đăng nhập) và web
+https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200).
 
 Cập nhật 2026-12-10: tách cấu hình kỳ/KPI khỏi trang Tổng quan sang trang
 **Cấu hình** (`/settings`, chỉ quản trị) ở cuối nhóm Management trên navbar.
