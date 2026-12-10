@@ -225,13 +225,6 @@ export default function Orders({ user }: { user: User }) {
         />
       )}
 
-      {receivingId && (
-        <ReceiptDialog
-          orderId={receivingId}
-          onClose={() => setReceivingId(null)}
-        />
-      )}
-
       {undoing && (
         <ReceiptCorrectionDialog
           order={undoing}
@@ -267,6 +260,13 @@ export default function Orders({ user }: { user: User }) {
       )}
       <MutationStatus pending={write.isPending} error={write.error} />
         </>
+      )}
+
+      {receivingId && (
+        <ReceiptDialog
+          orderId={receivingId}
+          onClose={() => setReceivingId(null)}
+        />
       )}
     </>
   );
