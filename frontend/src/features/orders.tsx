@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
 import type {
@@ -88,6 +88,15 @@ export default function Orders({ user }: { user: User }) {
   } | null>(() => (user.role === "ADMIN" ? orderWindow() : null));
   const isAdmin = user.role === "ADMIN";
   const stage = isAdmin && isStageView(view) ? view : undefined;
+  const [orderSearch, setOrderSearch] = useState("");
+  const [orderSearchTerm, setOrderSearchTerm] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setOrderSearchTerm(orderSearch.trim());
+      setOffset(0);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [orderSearch, setOffset]);
   const query = useQuery({
     queryKey: [
       "orders",
@@ -95,11 +104,13 @@ export default function Orders({ user }: { user: User }) {
       stage ?? null,
       weekRangeFilter?.from || null,
       weekRangeFilter?.to || null,
+      orderSearchTerm || null,
     ],
     enabled: !isAdmin || !!stage,
     queryFn: () => {
       const params = new URLSearchParams({ offset: String(offset) });
       if (stage) params.set("stage", stage);
+      if (orderSearchTerm) params.set("search", orderSearchTerm);
       if (weekRangeFilter) {
         params.set("from", weekRangeFilter.from);
         params.set("to", weekRangeFilter.to);
@@ -188,6 +199,18 @@ export default function Orders({ user }: { user: User }) {
                 )}`}
           </small>
           <div className="toolbar-filters">
+            {isStageView(view) && (
+              <div className="search-box compact">
+                <Icon name="search" size={18} />
+                <input
+                  type="search"
+                  placeholder="Tìm tên khách hàng"
+                  value={orderSearch}
+                  onChange={(event) => setOrderSearch(event.target.value)}
+                  aria-label="Tìm đơn theo tên khách hàng"
+                />
+              </div>
+            )}
             <button
               type="button"
               className="btn sm"
@@ -313,20 +336,24 @@ export default function Orders({ user }: { user: User }) {
         <EmptyState
           icon="orders"
           title={
-            weekRangeFilter
-              ? isAdmin && isStageView(view)
-                ? `Không có đơn ${stageLabels[view]} trong tuần đã chọn`
-                : "Không có đơn trong tuần đã chọn"
-              : "Không có đơn đang xử lý"
+            isAdmin && isStageView(view) && orderSearchTerm
+              ? "Không tìm thấy đơn phù hợp"
+              : weekRangeFilter
+                ? isAdmin && isStageView(view)
+                  ? `Không có đơn ${stageLabels[view]} trong tuần đã chọn`
+                  : "Không có đơn trong tuần đã chọn"
+                : "Không có đơn đang xử lý"
           }
           description={
-            weekRangeFilter
-              ? isAdmin
-                ? "Bấm “Bộ lọc” để chọn khoảng ngày khác."
-                : "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
-              : user.role === "DISTRIBUTOR"
-                ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
-                : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
+            isAdmin && isStageView(view) && orderSearchTerm
+              ? "Thử tên khách khác hoặc xoá ô tìm kiếm."
+              : weekRangeFilter
+                ? isAdmin
+                  ? "Bấm “Bộ lọc” để chọn khoảng ngày khác."
+                  : "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
+                : user.role === "DISTRIBUTOR"
+                  ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
+                  : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
           }
           action={
             weekRangeFilter ? (
@@ -1529,46 +1556,69 @@ function OrderStatisticsPanel({
                       ? null
                       : Math.max(0, check.targetRevenue - check.amount);
                   return (
-                    <div className="line-row" key={check.memberId}>
-                      <span>
-                        <strong>{check.memberName}</strong>
-                        <small>
-                          {check.group || "Chưa xếp ban"} · {check.orders} đơn
-                          {check.pendingOrders > 0
-                            ? ` · ${check.pendingOrders} chờ duyệt`
-                            : ""}
-                        </small>
-                      </span>
-                      <span>
-                        <strong>{money(check.amount)}</strong>
-                        <small>
-                          KPI{" "}
-                          {check.targetRevenue == null
-                            ? "—"
-                            : money(check.targetRevenue)}
-                          {check.achievement == null
-                            ? ""
-                            : ` · ${check.achievement.toFixed(1)}%`}
-                          {check.belowKpi && gap
-                            ? ` · thiếu ${money(gap)}`
-                            : ""}
-                        </small>
-                        <Badge
-                          tone={
-                            check.targetRevenue == null
-                              ? "gray"
+                    <div className="kpi-member" key={check.memberId}>
+                      <div className="line-row">
+                        <span>
+                          <strong>{check.memberName}</strong>
+                          <small>
+                            {check.group || "Chưa xếp ban"} · {check.orders} đơn
+                            {check.pendingOrders > 0
+                              ? ` · ${check.pendingOrders} chờ duyệt`
+                              : ""}
+                          </small>
+                        </span>
+                        <span>
+                          <strong>Tổng {money(check.amount)}</strong>
+                          <small>
+                            KPI{" "}
+                            {check.targetRevenue == null
+                              ? "—"
+                              : money(check.targetRevenue)}
+                            {check.achievement == null
+                              ? ""
+                              : ` · ${check.achievement.toFixed(1)}%`}
+                            {check.belowKpi && gap
+                              ? ` · thiếu ${money(gap)}`
+                              : ""}
+                          </small>
+                          <Badge
+                            tone={
+                              check.targetRevenue == null
+                                ? "gray"
+                                : check.belowKpi
+                                  ? "red"
+                                  : "green"
+                            }
+                          >
+                            {check.targetRevenue == null
+                              ? "Chưa có KPI"
                               : check.belowKpi
-                                ? "red"
-                                : "green"
-                          }
-                        >
-                          {check.targetRevenue == null
-                            ? "Chưa có KPI"
-                            : check.belowKpi
-                              ? "Chưa đạt"
-                              : "Đạt"}
-                        </Badge>
-                      </span>
+                                ? "Chưa đạt"
+                                : "Đạt"}
+                          </Badge>
+                        </span>
+                      </div>
+                      {check.orderBreakdown?.length > 1 && (
+                        <details className="kpi-order-breakdown">
+                          <summary>
+                            Cộng {check.orders} đơn · xem từng đơn
+                          </summary>
+                          <div className="line-list">
+                            {check.orderBreakdown.map((order) => (
+                              <div className="line-row" key={order.orderId}>
+                                <span>
+                                  <strong>{money(order.amount)}</strong>
+                                  <small>{date(order.createdAt)}</small>
+                                </span>
+                                <span>
+                                  {orderStatus[order.status]?.label ||
+                                    order.status}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
                   );
                 })}

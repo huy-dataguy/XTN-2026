@@ -27,6 +27,7 @@ async function approvedWeekly(from, to, tx) {
   const keys = weeks(from, to);
   const rows = await repo.approvedOrderStats(tx, keys);
   const orderTotals = await repo.orderTotalsByWeek(tx, keys);
+  const kpiOrderRows = await repo.kpiOrdersByWeek(tx, keys);
   const orderedRows = await repo.orderMemberIdsByWeek(tx, keys);
   const unreceivedRows = await repo.unreceivedOrdersByWeek(tx, keys);
   const receivedRows = await repo.receivedOrdersByWeek(tx, keys);
@@ -52,6 +53,15 @@ async function approvedWeekly(from, to, tx) {
   const unreceivedByWeek = new Map(keys.map((key) => [key, []]));
   const receivedByWeek = new Map(keys.map((key) => [key, []]));
   const orderTotalsMap = new Map(keys.map((key) => [key, []]));
+  const kpiOrdersBySlot = new Map(keys.map((key) => [key, new Map()]));
+
+  for (const row of kpiOrderRows) {
+    const byMember = kpiOrdersBySlot.get(row.periodId);
+    if (!byMember) continue;
+    const list = byMember.get(row.memberId) || [];
+    list.push(row);
+    byMember.set(row.memberId, list);
+  }
 
   for (const row of orderTotals)
     orderTotalsMap.get(row.periodId)?.push(row);
@@ -142,6 +152,15 @@ async function approvedWeekly(from, to, tx) {
     );
     const kpiChecks = (orderTotalsMap.get(key) || [])
       .map((row) => {
+        const memberOrders = kpiOrdersBySlot.get(key)?.get(row.memberId) || [];
+        const amount = memberOrders.length
+          ? safeMoney(
+              memberOrders.reduce(
+                (sum, order) => safeMoney(sum + order.amount),
+                0,
+              ),
+            )
+          : safeMoney(row.amount);
         const memberTarget =
           stateBySlot.get(`${row.memberId}:${key}`)?.targetRevenue ??
           globalTargets.get(key) ??
@@ -152,16 +171,22 @@ async function approvedWeekly(from, to, tx) {
           memberId: row.memberId,
           memberName: row.memberName,
           group: row.group || "",
-          orders: row.orderCount,
-          pendingOrders: row.pendingOrderCount,
+          orders: memberOrders.length || row.orderCount,
+          pendingOrders: memberOrders.length
+            ? memberOrders.filter((order) => order.status === "PENDING").length
+            : row.pendingOrderCount,
           quantity: row.quantity,
-          amount: safeMoney(row.amount),
+          amount,
           targetRevenue,
           achievement:
-            targetRevenue == null
-              ? null
-              : (row.amount / targetRevenue) * 100,
-          belowKpi: targetRevenue != null && row.amount < targetRevenue,
+            targetRevenue == null ? null : (amount / targetRevenue) * 100,
+          belowKpi: targetRevenue != null && amount < targetRevenue,
+          orderBreakdown: memberOrders.map((order) => ({
+            orderId: order.orderId,
+            amount: order.amount,
+            status: order.status,
+            createdAt: order.createdAt,
+          })),
         };
       })
       .sort(

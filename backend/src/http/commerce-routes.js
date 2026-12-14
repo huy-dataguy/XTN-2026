@@ -112,6 +112,7 @@ function commerceRoutes() {
             from: day.optional(),
             to: day.optional(),
             stage: p.z.enum(["pending", "preparing", "delivering"]).optional(),
+            search: p.z.string().trim().min(1).max(100).optional(),
           }),
           req.query,
         );
@@ -124,6 +125,7 @@ function commerceRoutes() {
           from: range.from,
           to: range.to,
           stage: range.stage,
+          search: range.search,
         });
       },
       commerce.orderDTO,

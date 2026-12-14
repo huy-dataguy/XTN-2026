@@ -1746,6 +1746,24 @@ input[type="datetime-local"] {
   width: auto;
   margin: 0;
 }
+.kpi-member {
+  border-top: 1px solid #eef1eb;
+}
+.kpi-member:first-child {
+  border-top: 0;
+}
+.kpi-order-breakdown {
+  margin: 0 0 8px 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.kpi-order-breakdown summary {
+  cursor: pointer;
+  padding: 2px 0 6px;
+}
+.kpi-order-breakdown .line-row {
+  padding-left: 10px;
+}
 .week-status {
   display: flex;
   align-items: center;

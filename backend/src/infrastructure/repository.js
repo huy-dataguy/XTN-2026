@@ -648,7 +648,7 @@ async function restoreOrder(executor, id) {
 }
 async function listOrders(
   executor,
-  { memberId, limit, offset, from, to, stage },
+  { memberId, limit, offset, from, to, stage, search },
 ) {
   const orderBy = memberId
     ? "created_at DESC, id DESC"
@@ -662,6 +662,10 @@ async function listOrders(
   if (memberId) {
     params.push(memberId);
     where.push(`member_id = $${params.length}`);
+  }
+  if (search) {
+    params.push(search.toLowerCase());
+    where.push(`strpos(lower(member_name), $${params.length}) > 0`);
   }
   if (stage === "pending") where.push("status = 'PENDING'");
   else if (stage === "preparing")
@@ -752,8 +756,7 @@ async function approvedOrderStats(executor, periodIds) {
     orderIds: row.order_ids || [],
   }));
 }
-async function orderTotalsByWeek(executor, periodIds) {
-  const rows = await many(
+async function orderTotalsByWeek(executor, periodIds) {  const rows = await many(
     executor,
     `WITH lines AS (
        SELECT o.intended_period_id AS period_id, o.id AS order_id,
@@ -792,6 +795,28 @@ async function orderTotalsByWeek(executor, periodIds) {
     pendingOrderCount: row.pending_order_count,
     quantity: row.quantity,
     amount: Number(row.amount),
+  }));
+}
+async function kpiOrdersByWeek(executor, periodIds) {
+  const rows = await many(
+    executor,
+    `SELECT o.intended_period_id AS period_id, o.member_id, o.id AS order_id,
+            o.status, o.total_amount, o.created_at
+       FROM orders o
+      WHERE o.schema_version = 1
+        AND o.deleted_at IS NULL
+        AND o.intended_period_id = ANY($1)
+        AND o.status NOT IN ('REJECTED', 'CANCELLED')
+      ORDER BY o.intended_period_id, o.member_id, o.created_at, o.id`,
+    [periodIds],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    memberId: row.member_id,
+    orderId: row.order_id,
+    status: row.status,
+    amount: Number(row.total_amount),
+    createdAt: row.created_at,
   }));
 }
 async function orderMemberIdsByWeek(executor, periodIds) {
@@ -1704,6 +1729,7 @@ module.exports = {
   countLegacyOrders,
   approvedOrderStats,
   orderTotalsByWeek,
+  kpiOrdersByWeek,
   orderMemberIdsByWeek,
   unreceivedOrdersByWeek,
   receivedOrdersByWeek,

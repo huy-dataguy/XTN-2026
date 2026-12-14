@@ -151,6 +151,12 @@ export interface OrderStatReceivedOrder {
   remainingQuantity: number;
   lines: OrderStatReceivedLine[];
 }
+export interface OrderStatKpiOrder {
+  orderId: string;
+  amount: number;
+  status: Order["status"];
+  createdAt: string;
+}
 export interface OrderStatKpiCheck {
   memberId: string;
   memberName: string;
@@ -162,6 +168,7 @@ export interface OrderStatKpiCheck {
   targetRevenue: number | null;
   achievement: number | null;
   belowKpi: boolean;
+  orderBreakdown: OrderStatKpiOrder[];
 }
 export interface OrderStatWeek {
   periodId: string;

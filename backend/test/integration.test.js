@@ -1254,6 +1254,23 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       ).status,
       400,
     );
+    assert.equal(
+      (
+        await ok("/orders?limit=200&search=ali", "GET", undefined, admin)
+      ).items.some((item) => item.id === order.id),
+      true,
+    );
+    assert.equal(
+      (
+        await ok(
+          "/orders?limit=200&search=khong-co-ai",
+          "GET",
+          undefined,
+          admin,
+        )
+      ).items.some((item) => item.id === order.id),
+      false,
+    );
     await ok(
       `/orders/${order.id}/status`,
       "PUT",
@@ -1334,6 +1351,93 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       ).status,
       400,
     );
+  });
+
+  await t.test("KPI check totals every order in the week", async () => {
+    const password = "kpi-total-2026";
+    const totalMember = await repo.createUser(undefined, {
+      username: "kpi_total",
+      name: "KPI Tổng",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(W1, 0),
+    });
+    const token = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "kpi_total", password },
+        null,
+      )
+    ).token;
+    const kpiProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm KPI tổng",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 30,
+      },
+      admin,
+    );
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: totalMember.id,
+        periodId: W2,
+        targetRevenue: 100000,
+        reason: "Kiểm tra tổng đơn KPI",
+      },
+      admin,
+    );
+    const first = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: kpiProduct.id, quantity: 6 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    const second = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: kpiProduct.id, quantity: 6 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    const stats = await ok(
+      `/orders/statistics?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const check = stats.weeks[0].kpiChecks.find(
+      (item) => item.memberId === totalMember.id,
+    );
+    assert.equal(check.orders, 2);
+    assert.equal(check.pendingOrders, 2);
+    assert.equal(check.amount, 120000);
+    assert.equal(check.targetRevenue, 100000);
+    assert.equal(check.achievement, 120);
+    assert.equal(check.belowKpi, false);
+    assert.equal(check.orderBreakdown.length, 2);
+    assert.equal(
+      check.orderBreakdown.reduce((sum, order) => sum + order.amount, 0),
+      120000,
+    );
+    for (const order of [first, second])
+      await ok(
+        `/orders/${order.id}/status`,
+        "PUT",
+        { status: "CANCELLED", version: 0 },
+        token,
+      );
   });
 
   await t.test("account deletion blocks login and keeps referenced history", async () => {

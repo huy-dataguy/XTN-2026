@@ -100,8 +100,12 @@ orders per intended week: any order with a non-voided receipt, with cumulative
 received quantities, receipt count/times and the actual receipt weeks, so admins
 can see who has already picked up goods. A separate kpiChecks projection sums all
 non-cancelled/non-rejected order value (including pending) per member and intended
-week and compares it with the member-week or global/frozen KPI target; it does not
-change the approved-only stock projection. The fundraising leaderboard is a
+week and compares the total with the member-week or global/frozen KPI target, so
+several smaller orders together can meet the KPI; each check carries the
+per-order breakdown and the total is used for the result. It does not
+change the approved-only stock projection. The active order list accepts an
+optional `search` term and matches it case-insensitively inside the customer-name
+snapshot. The fundraising leaderboard is a
 read-only projection for every authenticated member over approved declarations:
 weekly and whole-phase revenue/contribution totals plus team and individual
 competition rankings. Team attribution follows each week's member-period group
