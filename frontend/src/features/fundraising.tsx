@@ -541,7 +541,9 @@ export default function Fundraising({
     <>
       <header className="page-head">
         <div>
-          <h1>{publicView ? "Bảng xếp hạng thi đua" : "Thi đua gây quỹ"}</h1>
+          <h1>
+            {publicView ? "Bảng xếp hạng thi đua" : "Thành tích thi đua"}
+          </h1>
           <p>
             {view === "week"
               ? `Tuần ${from} · ${weekRange(from, to)}`

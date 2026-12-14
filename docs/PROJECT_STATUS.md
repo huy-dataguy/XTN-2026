@@ -1,5 +1,14 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (bỏ Tổng quan): trang **Tổng quan** đã bỏ; mục đầu tiên và
+trang chủ `/` giờ là **Thành tích thi đua**. Menu chỉ còn **Thành tích**,
+**Orders** và các mục quản trị; `/fundraising` chuyển hướng về `/`. Bảng thi đua
+đầy đủ (tuần/giai đoạn, ban, cá nhân) nằm duy nhất ở trang này; phần spotlight
+và dashboard cũ đã xóa. Các thông tin vận hành còn lại nằm ở Đơn hàng, Đội ngũ,
+Cấu hình. Không đổi API/nghiệp vụ. Đã kiểm chứng typecheck, lint, build;
+Playwright mock 1440/390px thấy trang chủ là **Thành tích thi đua**, menu không
+còn Tổng quan/Thi đua trùng, không lỗi/không tràn ngang.
+
 Cập nhật 2026-12-14 (gộp thi đua): bỏ khối **Thi đua gây quỹ** bị lặp ở trang
 Tổng quan; toàn bộ bảng xếp hạng chỉ còn ở trang **Thi đua**. Tổng quan thêm nút
 **Xem bảng thi đua** giữ nguyên khoảng tuần đang xem; component spotlight cũ đã

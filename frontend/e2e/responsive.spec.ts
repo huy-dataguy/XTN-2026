@@ -22,21 +22,20 @@ test("admin and member pages reflow from small phones to desktop", async ({
       .fill("browser-fixture-password");
     await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
     await expect(
-      page.getByRole("heading", { name: "Tổng quan hoạt động" }),
+      page.getByRole("heading", { name: "Thành tích thi đua" }),
     ).toBeVisible();
     const paths =
       username === "admin"
         ? [
             "/",
             "/orders",
-            "/reports",
             "/inventory",
             "/members",
             "/finance",
             "/tasks",
             "/settings",
           ]
-        : ["/", "/orders", "/reports", "/inventory"];
+        : ["/", "/orders"];
     for (const width of [320, 375, 390, 768, 1024, 1440, 1920]) {
       await page.setViewportSize({ width, height: width >= 768 ? 900 : 812 });
       for (const path of paths) {

@@ -21,7 +21,6 @@ import type { User } from "./shared/types";
 import { Dialog, ErrorNotice, Icon, initials } from "./shared/ui";
 import Login from "./features/auth";
 
-const Dashboard = lazy(() => import("./features/dashboard"));
 const Orders = lazy(() => import("./features/orders"));
 const Inventory = lazy(() => import("./features/inventory"));
 const Fundraising = lazy(() => import("./features/fundraising"));
@@ -67,9 +66,8 @@ class ErrorBoundary extends Component<
 type LinkItem = { path: string; label: string; icon: Parameters<typeof Icon>[0]["name"] };
 
 const staffLinks: LinkItem[] = [
-  { path: "/", label: "Overview", icon: "home" },
+  { path: "/", label: "Thành tích", icon: "trophy" },
   { path: "/orders", label: "Orders", icon: "orders" },
-  { path: "/fundraising", label: "Thi đua", icon: "trophy" },
 ];
 
 const adminLinks: LinkItem[] = [
@@ -254,14 +252,14 @@ function Application() {
               }
             >
               <Routes>
-                <Route path="/" element={<Dashboard user={user} />} />
+                <Route path="/" element={<Fundraising user={user} />} />
                 <Route path="/orders" element={<Orders user={user} />} />
                 {isAdmin && (
                   <Route path="/inventory" element={<Inventory user={user} />} />
                 )}
                 <Route
                   path="/fundraising"
-                  element={<Fundraising user={user} />}
+                  element={<Navigate to="/" replace />}
                 />
                 {isAdmin && (
                   <>

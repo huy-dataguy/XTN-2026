@@ -10,7 +10,7 @@ async function login(page: Page, username: string) {
     .fill("browser-fixture-password");
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Tổng quan", exact: true }),
+    page.getByRole("heading", { name: "Thành tích thi đua", exact: true }),
   ).toBeVisible();
 }
 test("admin creates stock; member requests, receives, reports; server-derived dashboard agrees", async ({
@@ -168,7 +168,7 @@ test("approved correction preserves history and recalculates member stock and re
   await page.getByRole("button", { name: "Lưu báo cáo" }).click();
   await expect(page.getByText("SUPERSEDED", { exact: true })).toBeVisible();
   await expect(page.getByText("APPROVED", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Tổng quan", exact: true }).click();
+  await page.getByRole("link", { name: "Thành tích", exact: true }).click();
   await expect(
     page.getByText("30.000", { exact: false }).first(),
   ).toBeVisible();
@@ -184,7 +184,7 @@ test("approved correction preserves history and recalculates member stock and re
   await expect(page.getByText("5 tốt / 5 vật lý")).toBeVisible();
   await page.goto("/tasks");
   await expect(
-    page.getByRole("heading", { name: "Tổng quan", exact: true }),
+    page.getByRole("heading", { name: "Thành tích thi đua", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Công việc", exact: true }),
