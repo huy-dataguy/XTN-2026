@@ -13,7 +13,6 @@ import {
   monday,
   weekRange,
 } from "../shared/ui";
-import { FundraisingSpotlight } from "./fundraising-spotlight";
 
 export default function Dashboard({ user }: { user: User }) {
   const [params, setParams] = useSearchParams();
@@ -219,6 +218,17 @@ export default function Dashboard({ user }: { user: User }) {
             />
           </div>
 
+          <div className="actions">
+            <Link
+              to={`/fundraising?from=${from}${
+                to !== from ? `&to=${to}` : ""
+              }`}
+              className="btn"
+            >
+              <Icon name="trophy" size={16} /> Xem bảng thi đua
+            </Link>
+          </div>
+
           {isAdmin ? (
             <>
               <section className="panel action-panel">
@@ -248,8 +258,6 @@ export default function Dashboard({ user }: { user: User }) {
                   </div>
                 )}
               </section>
-
-              <FundraisingSpotlight user={user} from={from} to={to} />
 
               <details className="panel disclosure">
                 <summary>
@@ -357,8 +365,6 @@ export default function Dashboard({ user }: { user: User }) {
                   </div>
                 </div>
               </section>
-
-              <FundraisingSpotlight user={user} from={from} to={to} />
 
               <section className="panel">
                 <div className="section-head">

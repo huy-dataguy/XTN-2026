@@ -1,5 +1,11 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (gộp thi đua): bỏ khối **Thi đua gây quỹ** bị lặp ở trang
+Tổng quan; toàn bộ bảng xếp hạng chỉ còn ở trang **Thi đua**. Tổng quan thêm nút
+**Xem bảng thi đua** giữ nguyên khoảng tuần đang xem; component spotlight cũ đã
+xóa. Không đổi API/nghiệp vụ. Đã kiểm chứng typecheck, lint, build; Playwright
+mock 1440/390px thấy nút mới, không còn khối trùng, không lỗi/không tràn ngang.
+
 Cập nhật 2026-12-14 (KPI chỉ tính đơn đã duyệt): tab **Chưa đạt KPI** chỉ cộng
 các đơn **đã duyệt** (`APPROVED`, `PARTIALLY_RECEIVED`, `RECEIVED`); đơn
 `PENDING` chỉ hiện số lượng chờ duyệt và **chưa được tính** cho tới khi quản trị
