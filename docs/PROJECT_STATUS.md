@@ -5,6 +5,8 @@ Tổng quan; toàn bộ bảng xếp hạng chỉ còn ở trang **Thi đua**. T
 **Xem bảng thi đua** giữ nguyên khoảng tuần đang xem; component spotlight cũ đã
 xóa. Không đổi API/nghiệp vụ. Đã kiểm chứng typecheck, lint, build; Playwright
 mock 1440/390px thấy nút mới, không còn khối trùng, không lỗi/không tràn ngang.
+Đã deploy web production ngày 2026-12-14: https://volunteer-vovinam-hcmute.vercel.app
+(`/` và `/fundraising` trả 200; bundle có nút **Xem bảng thi đua**).
 
 Cập nhật 2026-12-14 (KPI chỉ tính đơn đã duyệt): tab **Chưa đạt KPI** chỉ cộng
 các đơn **đã duyệt** (`APPROVED`, `PARTIALLY_RECEIVED`, `RECEIVED`); đơn
