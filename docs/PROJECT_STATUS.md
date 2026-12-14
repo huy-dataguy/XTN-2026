@@ -12,7 +12,10 @@ và hiển thị trên từng thẻ đơn khi đặt hàng, nhưng không còn d
 kê/KPI. Không đổi công thức doanh thu (đơn nhận đủ, tuần duyệt) và không đổi
 nghiệp vụ duyệt/nhận. Đã kiểm chứng typecheck, lint, build; test tích hợp mới
 xác nhận đơn thứ Bảy vào đúng tuần đặt ở KPI, Tổng hợp đơn và Chưa đặt; 2 test
-cũ còn lỗi y như baseline (mục tiêu KPI/ngày tháng, không liên quan).
+cũ còn lỗi y như baseline (mục tiêu KPI/ngày tháng, không liên quan). Đã deploy
+production ngày 2026-12-14: API https://xtn-api.vercel.app (`/health/ready`
+`ready`), web https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200;
+bundle hiển thị **Tuần đặt** và khoảng ngày đặt).
 
 Cập nhật 2026-12-14 (KPI theo tổng khoảng): tab **Chưa đạt KPI** giờ cộng dồn
 **tất cả đơn** của mỗi thành viên trong **khoảng ngày đã chọn** rồi mới so KPI,
