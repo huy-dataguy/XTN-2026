@@ -18,7 +18,9 @@ KPI nhiều đơn chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y nh
 (không liên quan). Đã deploy production ngày 2026-12-14: API
 https://xtn-api.vercel.app (`/health/ready` `ready`), web
 https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200; bundle có
-**KPI cả khoảng** và đọc `kpiRangeChecks`).
+**KPI cả khoảng** và đọc `kpiRangeChecks`). API đã deploy kèm cách nhóm đơn theo
+tuần đặt; ví dụ Vũ Lê Thi Phúc tuần 14/12 có 2 đơn (12/12 và 14/12) tổng
+1.870.000đ nên hiển thị **Đạt** KPI 250.000đ.
 
 Cập nhật 2026-12-14 (bỏ báo cáo, doanh thu tự động theo đơn): đã loại bỏ tính
 năng báo cáo của thành viên (trang, API, duyệt/sửa báo cáo, chốt tuần và gia hạn
