@@ -75,6 +75,7 @@ export interface Order {
   version: number;
   packedAt?: string | null;
   packedBy?: string | null;
+  approvedAt?: string | null;
   status:
     | "PENDING"
     | "APPROVED"

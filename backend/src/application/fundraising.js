@@ -271,8 +271,18 @@ async function coverage(tx) {
          SELECT period_id FROM movements
           WHERE member_id IS NOT NULL AND period_id IS NOT NULL
          UNION ALL
-         SELECT period_id FROM reports
-          WHERE schema_version = 1 AND status <> 'SUPERSEDED'
+         SELECT to_char(
+                  date_trunc(
+                    'week',
+                    COALESCE(approved_at, created_at)
+                      AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                  ),
+                  'YYYY-MM-DD'
+                ) AS period_id
+           FROM orders
+          WHERE schema_version = 1
+            AND deleted_at IS NULL
+            AND status NOT IN ('REJECTED', 'CANCELLED')
        ) activity`,
     [],
   );
@@ -298,38 +308,11 @@ async function statistics(from, to, tx) {
   const periods = await repo.getPeriods(tx, keys);
   const periodMap = new Map(periods.map((period) => [period.id, period]));
   const globalTargets = await kpi.targetsByWeek(tx, keys);
-  const liveReports = memberIds.length
-    ? await many(
-        tx,
-        `SELECT id FROM reports
-          WHERE member_id = ANY($1) AND period_id = ANY($2)
-            AND schema_version = 1 AND status = 'APPROVED'`,
-        [memberIds, keys],
-      )
+  const revenueRows = memberIds.length
+    ? await repo.weeklyOrderRevenue(tx, keys, memberIds)
     : [];
-  const liveIds = liveReports.map((report) => report.id);
-  const financialRows = liveIds.length
-    ? await many(
-        tx,
-        `SELECT member_id, period_id,
-           sum(revenue)::bigint AS revenue, sum(sold)::int AS sold,
-           sum(damaged)::int AS damaged, sum(gift_good)::int AS gift_good,
-           sum(gift_damaged)::int AS gift_damaged, sum(cogs)::bigint AS cogs,
-           sum(damage_cost)::bigint AS damage_cost,
-           sum(gift_cost)::bigint AS gift_cost,
-           count(*) FILTER (
-             WHERE cogs IS NULL OR damage_cost IS NULL OR gift_cost IS NULL
-           )::int AS missing_cost_lines
-         FROM movements
-         WHERE member_id = ANY($1) AND period_id = ANY($2)
-           AND kind = 'DECLARATION' AND source_id = ANY($3)
-           AND effective_at >= $4 AND effective_at < $5
-         GROUP BY member_id, period_id`,
-        [memberIds, keys, liveIds, first, last],
-      )
-    : [];
-  const financialMap = new Map(
-    financialRows.map((row) => [`${row.member_id}:${row.period_id}`, row]),
+  const revenueMap = new Map(
+    revenueRows.map((row) => [`${row.memberId}:${row.periodId}`, row]),
   );
   const endByWeek = new Map(
     keys.map((key) => [key, +bounds(key).end]),
@@ -340,25 +323,15 @@ async function statistics(from, to, tx) {
       if (+new Date(member.createdAt) >= endByWeek.get(key)) continue;
       const slot = `${member.id}:${key}`;
       const state = stateMap.get(slot);
-      const financial = financialMap.get(slot);
+      const orderRevenue = revenueMap.get(slot);
       const target = state?.targetRevenue ?? globalTargets.get(key) ?? null;
-      const revenue = financial ? safeMoney(Number(financial.revenue)) : 0;
-      const sold = financial ? financial.sold : 0;
-      const damaged = financial ? financial.damaged : 0;
-      const giftGood = financial ? financial.gift_good : 0;
-      const giftDamaged = financial ? financial.gift_damaged : 0;
-      const missingCostLines = financial ? financial.missing_cost_lines : 0;
-      const contribution =
-        financial && missingCostLines === 0
-          ? safeMoney(
-              Number(financial.revenue) -
-                Number(financial.cogs) -
-                Number(financial.damage_cost) -
-                Number(financial.gift_cost),
-            )
-          : financial
-            ? null
-            : 0;
+      const revenue = orderRevenue?.revenue || 0;
+      const sold = orderRevenue?.quantity || 0;
+      const contribution = !orderRevenue
+        ? 0
+        : orderRevenue.cogs == null
+          ? null
+          : safeMoney(orderRevenue.revenue - orderRevenue.cogs);
       records.push({
         memberId: member.id,
         memberName: member.name,
@@ -370,9 +343,8 @@ async function statistics(from, to, tx) {
         targetRevenue: target == null ? 0 : safeMoney(target),
         missingTarget: !(target > 0),
         contribution,
-        complete: !!state?.complete,
-        activity:
-          revenue > 0 || sold + damaged + giftGood + giftDamaged > 0,
+        complete: true,
+        activity: revenue > 0,
       });
     }
   }

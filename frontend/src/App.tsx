@@ -23,7 +23,6 @@ import Login from "./features/auth";
 
 const Dashboard = lazy(() => import("./features/dashboard"));
 const Orders = lazy(() => import("./features/orders"));
-const Reports = lazy(() => import("./features/reports"));
 const Inventory = lazy(() => import("./features/inventory"));
 const Fundraising = lazy(() => import("./features/fundraising"));
 const PublicFundraising = lazy(() =>
@@ -70,13 +69,12 @@ type LinkItem = { path: string; label: string; icon: Parameters<typeof Icon>[0][
 const staffLinks: LinkItem[] = [
   { path: "/", label: "Overview", icon: "home" },
   { path: "/orders", label: "Orders", icon: "orders" },
-  { path: "/reports", label: "Reports", icon: "reports" },
-  { path: "/inventory", label: "Inventory", icon: "inventory" },
   { path: "/fundraising", label: "Thi đua", icon: "trophy" },
 ];
 
 const adminLinks: LinkItem[] = [
   ...staffLinks,
+  { path: "/inventory", label: "Inventory", icon: "inventory" },
   { path: "/members", label: "Team", icon: "team" },
   { path: "/finance", label: "Finance", icon: "finance" },
   { path: "/tasks", label: "Tasks", icon: "tasks" },
@@ -258,8 +256,9 @@ function Application() {
               <Routes>
                 <Route path="/" element={<Dashboard user={user} />} />
                 <Route path="/orders" element={<Orders user={user} />} />
-                <Route path="/reports" element={<Reports user={user} />} />
-                <Route path="/inventory" element={<Inventory user={user} />} />
+                {isAdmin && (
+                  <Route path="/inventory" element={<Inventory user={user} />} />
+                )}
                 <Route
                   path="/fundraising"
                   element={<Fundraising user={user} />}

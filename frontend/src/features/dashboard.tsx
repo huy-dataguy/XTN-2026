@@ -4,16 +4,13 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
 import type { Order, Page, Weekly, User } from "../shared/types";
 import {
-  Badge,
   ErrorNotice,
   Icon,
-  MutationStatus,
   PageControls,
   StatCard,
   addDays,
   money,
   monday,
-  useWrite,
   weekRange,
 } from "../shared/ui";
 import { FundraisingSpotlight } from "./fundraising-spotlight";
@@ -49,8 +46,6 @@ export default function Dashboard({ user }: { user: User }) {
     enabled: isAdmin,
   });
 
-  const write = useWrite();
-
   const changeRange = (nextFrom: string, nextTo = nextFrom) => {
     setParams((prev) => {
       prev.set("from", nextFrom);
@@ -79,16 +74,11 @@ export default function Dashboard({ user }: { user: User }) {
 
   const data = query.data;
   const totals = data?.totals;
-  const pendingReports =
-    data?.rows.reduce((sum, row) => sum + row.pendingReports, 0) || 0;
   const pendingOrderCount =
     pendingOrders.data?.items.filter((order) => order.status === "PENDING")
       .length || 0;
   const selfRow = data?.rows.find(
     (row) => row.memberId === user.id && row.periodId === from,
-  );
-  const selfTotal = data?.memberTotals.find(
-    (row) => row.memberId === user.id,
   );
   const workload = [
     {
@@ -97,20 +87,6 @@ export default function Dashboard({ user }: { user: User }) {
       icon: "orders" as const,
       title: `${pendingOrderCount} đơn chờ duyệt`,
       hint: "Duyệt hoặc từ chối yêu cầu cấp hàng",
-    },
-    {
-      show: pendingReports > 0,
-      to: "/reports",
-      icon: "reports" as const,
-      title: `${pendingReports} báo cáo chờ duyệt`,
-      hint: "Kiểm tra và duyệt báo cáo phát sinh",
-    },
-    {
-      show: (totals?.incompleteRows || 0) > 0,
-      to: "/reports",
-      icon: "check" as const,
-      title: `${totals?.incompleteRows} lượt chưa chốt tuần`,
-      hint: "Nhắc thành viên hoàn tất báo cáo tuần",
     },
     {
       show: (totals?.missingTargets || 0) > 0,
@@ -194,7 +170,7 @@ export default function Dashboard({ user }: { user: User }) {
         Object.values(migration.data).some((value) => value > 0) && (
           <div className="notice">
             Còn dữ liệu cũ chưa chuyển đổi: {migration.data.products} sản phẩm,{" "}
-            {migration.data.orders} đơn, {migration.data.reports} báo cáo.
+            {migration.data.orders} đơn.
           </div>
         )}
       {migration.error && <ErrorNotice error={migration.error} />}
@@ -219,7 +195,7 @@ export default function Dashboard({ user }: { user: User }) {
               icon="finance"
             />
             <StatCard
-              label="Đã bán"
+              label="Đã giao"
               value={`${totals.sold} sản phẩm`}
               icon="inventory"
               tone="blue"
@@ -227,7 +203,7 @@ export default function Dashboard({ user }: { user: User }) {
             <StatCard
               label="Lãi đóng góp"
               value={money(totals.contribution)}
-              hint="Doanh thu trừ giá vốn hàng bán, hàng hư và hàng tặng. Chưa trừ hoa hồng và chi phí vận hành."
+              hint="Doanh thu đơn đã giao trừ giá vốn hàng đã giao. Chưa trừ hoa hồng và chi phí vận hành."
               icon="wallet-in"
             />
             <StatCard
@@ -247,10 +223,7 @@ export default function Dashboard({ user }: { user: User }) {
               <section className="panel action-panel">
                 <div className="section-head">
                   <h2>Cần xử lý</h2>
-                  <small>
-                    {totals.incompleteRows} lượt chưa chốt ·{" "}
-                    {totals.missingTargets} thiếu mục tiêu
-                  </small>
+                  <small>{totals.missingTargets} thiếu mục tiêu</small>
                 </div>
                 {workload.length ? (
                   <div className="action-list">
@@ -290,9 +263,8 @@ export default function Dashboard({ user }: { user: User }) {
                         <th>Thành viên / tuần</th>
                         <th>Doanh thu</th>
                         <th>Lãi đóng góp</th>
-                        <th>Tồn cuối</th>
                         <th>KPI</th>
-                        <th>Trạng thái</th>
+                        <th>Kỳ</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -313,24 +285,14 @@ export default function Dashboard({ user }: { user: User }) {
                           </td>
                           <td>{money(row.contribution)}</td>
                           <td>
-                            {row.closing.sellable} tốt
-                            <small>{row.closing.physical} vật lý</small>
-                          </td>
-                          <td>
                             {row.achievement == null
                               ? "—"
                               : `${row.achievement.toFixed(1)}%`}
                           </td>
                           <td>
-                            <Badge tone={row.complete ? "green" : "amber"}>
-                              {row.complete ? "Đã chốt" : "Chưa chốt"}
-                            </Badge>
-                            <small>
-                              {row.pendingReports} chờ duyệt ·{" "}
-                              {row.periodStatus === "CLOSED"
-                                ? "Đã khóa"
-                                : "Đang mở"}
-                            </small>
+                            {row.periodStatus === "CLOSED"
+                              ? "Đã khóa"
+                              : "Đang mở"}
                           </td>
                         </tr>
                       ))}
@@ -359,26 +321,22 @@ export default function Dashboard({ user }: { user: User }) {
             <>
               <section className="panel week-status">
                 <div>
-                  <span className="eyebrow">TRẠNG THÁI TUẦN</span>
-                  <h2>
-                    {selfRow?.complete
-                      ? "Đã chốt kết quả tuần"
-                      : "Chưa chốt kết quả tuần"}
-                  </h2>
+                  <span className="eyebrow">KẾT QUẢ TUẦN</span>
+                  <h2>Doanh thu tuần</h2>
                   <p className="muted">
-                    {selfRow?.complete
-                      ? "Kết quả đã được ghi nhận. Nếu có sai sót, gửi báo cáo điều chỉnh."
-                      : "Khai báo đủ bán, hư, tặng rồi chốt tuần để khóa kết quả."}
+                    Doanh thu tự động từ các đơn đã duyệt và giao thành công
+                    trong tuần.
                   </p>
                   <div className="week-metrics">
                     <span>
-                      <strong>{selfTotal?.closing.sellable ?? 0}</strong> tốt
+                      <strong>{money(selfRow?.revenue ?? 0)}</strong> doanh thu
                     </span>
                     <span>
-                      <strong>{selfTotal?.closing.damaged ?? 0}</strong> hư
+                      <strong>{selfRow?.sold ?? 0}</strong> sản phẩm đã giao
                     </span>
                     <span>
-                      <strong>{selfTotal?.closing.physical ?? 0}</strong> vật lý
+                      <strong>{money(selfRow?.contribution ?? null)}</strong> lãi
+                      đóng góp
                     </span>
                   </div>
                   <div className="week-metrics">
@@ -397,27 +355,6 @@ export default function Dashboard({ user }: { user: User }) {
                     </span>
                   </div>
                 </div>
-                <div className="week-actions">
-                  <Link to="/reports" className="btn">
-                    Báo cáo phát sinh
-                  </Link>
-                  {!selfRow?.complete && (
-                    <button
-                      type="button"
-                      className="btn primary"
-                      disabled={write.isPending}
-                      onClick={() =>
-                        write.mutate({
-                          path: "/periods/complete",
-                          body: { periodId: from },
-                        })
-                      }
-                    >
-                      Chốt kết quả tuần
-                    </button>
-                  )}
-                </div>
-                <MutationStatus pending={write.isPending} error={write.error} />
               </section>
 
               <FundraisingSpotlight user={user} from={from} to={to} />
@@ -452,9 +389,6 @@ export default function Dashboard({ user }: { user: User }) {
                           {row.targetSource === "MEMBER" ? " · riêng" : ""}
                         </small>
                       </div>
-                      <Badge tone={row.complete ? "green" : "amber"}>
-                        {row.complete ? "Đã chốt" : "Chưa chốt"}
-                      </Badge>
                     </div>
                   ))}
                   {!data.rows.length && (
@@ -467,8 +401,8 @@ export default function Dashboard({ user }: { user: User }) {
 
           {totals.contribution != null && isAdmin && (
             <p className="fine-print">
-              Lãi đóng góp = doanh thu − giá vốn hàng bán − hàng hư − hàng tặng.
-              Chưa trừ hoa hồng và chi phí vận hành.
+              Lãi đóng góp = doanh thu đơn đã giao − giá vốn hàng đã giao. Chưa
+              trừ hoa hồng và chi phí vận hành.
             </p>
           )}
         </>

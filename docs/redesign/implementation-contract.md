@@ -1,17 +1,26 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-14: employee reports and declaration movements are removed. Revenue
+is a live projection over fully RECEIVED orders, attributed to the Monday week of
+`approved_at`; a receipt confirmed in a later week still credits the approval week.
+Report routes, report submission/approval/correction, report completeness and
+member report extensions are gone, and historical report rows plus
+DECLARATION/REVERSAL movements are deleted. Period close only freezes KPI; it no
+longer requires member completion. Member-held inventory and sold/damaged/gift
+tracking are not maintained.
+
 Scope: retain Express/Mongoose/React; one operational database; domain policies
 separate from Mongo adapters and HTTP. Versioned /api/v1 replaces legacy writes;
 /api legacy paths return 410 (no unsafe alternate write route).
 
-Confirmed: multiple orders/receipts/delta reports weekly; delayed receipts and
+Confirmed: multiple orders/receipts weekly; delayed receipts and
 explicit member-period extensions; damaged inventory may be gifted. Use Vietnam
 calendar weeks Monday→Monday. Submission deadline is Monday 23:59:59.999 Vietnam
 after that week; admin may extend, with reason. Performance date is explicit and
 separate from submission. Admin configures one KPI amount per date-range phase
 for all members; a member-period target remains an optional override. Editing a
 phase changes only weeks not yet frozen; each week's KPI snapshot is frozen at
-member completion or period close and never rewritten.
+period close and never rewritten.
 
 Inventory: warehouse onHand and reserved separate. New products post opening
 movement. Legacy products without inventoryVersion=1 fail writes until reviewed
@@ -19,7 +28,7 @@ migration; no inference from stock. Allocation reserves atomically; partial rece
 moves physical goods to member at actual receipt time (no separate transport stage
 in this release). Each receipt is a valuation lot, with order snapshot selling price
 and optional unit cost. This is explicit per-receipt costing, not implied FIFO.
-Reports reference lot IDs and effective timestamps; positive integer deltas only.
+Receipts reference order snapshots and effective timestamps; historical balances must stay nonnegative.
 DAMAGE: sellable→damaged, cost expense once. GIFT_DAMAGED: damaged→outside,
 no second expense; GIFT_GOOD: sellable→outside, own cost. Sales are sold units
 at lot snapshot price. Cost missing => profit=null. Refund/returns/commission and
@@ -37,8 +46,7 @@ Mistaken receipts may be corrected with a reason and expected order version:
 receipt lots stay immutable, reversal movements post at the original effective
 time, warehouse onHand/reserved are restored, order received quantities decrease,
 and order status is re-derived. The correction is rejected while a pending or
-approved report references the lot or while a later period is closed; closed
-periods must be reopened first. Voided lots are excluded from member receipt
+the lot while a later period is closed; closed periods must be reopened first. Voided lots are excluded from member receipt
 selection and analytics nets receipt reversals into weekly received quantity.
 
 Transactional command unit: stable actor+operation+idempotency key, canonical
@@ -51,11 +59,10 @@ returns member×week calendar spine, totals, missing-target flags and asOf time;
 closing stock sums across lots, not across weeks. Member group snapshot on period
 target configuration; absent snapshot explicitly uses current group with warning.
 
-Approved reports immutable; corrections post reversals and a replacement under
-admin authority with reason. Old report marked SUPERSEDED; latest revision retained.
-Closed periods need explicit reopen before correction. Final reports require a
-member-week completion marker; a submission alone is not completeness. More
-submissions or receipts reset completion. Close requires all active members complete.
+Order revenue is derived from received orders and is never edited directly. A
+receipt correction or order state change recomputes the approval-week revenue.
+Closed periods only freeze the KPI snapshot; revenue remains live and later
+receipt confirmations still update their approval week.
 
 Auth: no public admin signup; distributor signup requires configured invite.
 Server resolves active user and tokenVersion from DB per request. Password resets,
@@ -129,8 +136,7 @@ read-only inventory/source inspection plus reviewed opening-stock plan.
 
 Posting/closing also writes a shared SystemGuard in the same transaction. This
 serializes backdated receipts/declarations against later period closure, including
-a period newly created during the race. MemberPeriod completion in later weeks
-is invalidated by either receipts or declarations. Receipts in weeks before member creation
+a period newly created during the race. Receipts in weeks before member creation
 are rejected to prevent totals disappearing from the membership calendar spine.
 The shared guard trades posting throughput for correctness at this project scale;
 benchmark before replacing it with a finer-grained scheme.

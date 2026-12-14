@@ -12,10 +12,8 @@ import {
   PageHeader,
   ReasonDialog,
   addDays,
-  date,
   money,
   monday,
-  today,
   useWrite,
   weekRange,
 } from "../shared/ui";
@@ -242,8 +240,6 @@ export default function Settings() {
   const rows = weekQuery.data?.rows || [];
   const loaded = !!weekQuery.data;
   const totalMembers = weekQuery.data?.pagination.total ?? rows.length;
-  const incompleteRows = weekQuery.data?.totals.incompleteRows ?? 0;
-  const completeMembers = Math.max(0, totalMembers - incompleteRows);
   const savedPeriod = write.data as
     | { id?: string; status?: string }
     | undefined;
@@ -252,31 +248,13 @@ export default function Settings() {
       ? savedPeriod.status
       : rows[0]?.periodStatus || "OPEN";
   const closed = periodStatus === "CLOSED";
-  const extensionUntil = rows.reduce<string | null>((latest, row) => {
-    if (!row.hasExtension) return latest;
-    return !latest || row.deadlineAt > latest ? row.deadlineAt : latest;
-  }, null);
-  const extensionActive = extensionUntil
-    ? extensionUntil.slice(0, 10) >= today()
-    : false;
   const finished = week < monday();
-  const canClose =
-    loaded &&
-    !closed &&
-    finished &&
-    !extensionActive &&
-    incompleteRows === 0;
+  const canClose = loaded && !closed && finished;
   const closeHint = closed
-    ? "Kỳ đang khóa. Mở lại chỉ khi cần sửa dữ liệu; thao tác được ghi audit."
+    ? "Kỳ đang khóa KPI. Doanh thu vẫn tự cộng khi đơn được giao; mở lại chỉ khi cần đổi cấu hình KPI."
     : !finished
       ? "Tuần chưa kết thúc; chỉ khóa được sau khi tuần kết thúc."
-      : !totalMembers
-        ? "Không có thành viên cần chốt trong tuần; vẫn có thể khóa kỳ."
-        : extensionActive
-          ? `Còn thời hạn gia hạn đến ${date(extensionUntil!)}.`
-          : incompleteRows > 0
-            ? `Còn ${incompleteRows} lượt chưa chốt tuần (gồm báo cáo chờ duyệt).`
-            : "Mọi thành viên đã chốt và hết hạn gia hạn; có thể khóa kỳ.";
+      : "Khóa kỳ để chốt KPI tuần. Doanh thu vẫn cập nhật tự động khi đơn được xác nhận giao.";
 
   const changeWeek = (value: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
@@ -358,8 +336,8 @@ export default function Settings() {
           </Badge>
         </div>
         <p className="muted">
-          Khóa tuần khi mọi thành viên đã chốt và hết hạn gia hạn. Mở lại kỳ đã
-          khóa chỉ để sửa dữ liệu; mọi thao tác đều ghi audit.
+          Khóa tuần để chốt KPI. Doanh thu tự động lấy từ đơn đã duyệt và giao
+          thành công, kể cả đơn xác nhận muộn vẫn về đúng tuần duyệt.
         </p>
         {weekQuery.isPending && (
           <p className="loading">Đang tải trạng thái kỳ…</p>
@@ -373,21 +351,8 @@ export default function Settings() {
         {loaded && (
           <div className="week-metrics">
             <span>
-              <strong>
-                {completeMembers}/{totalMembers}
-              </strong>{" "}
-              thành viên đã chốt
+              <strong>{totalMembers}</strong> thành viên trong tuần
             </span>
-            {incompleteRows > 0 && (
-              <span>
-                <strong>{incompleteRows}</strong> lượt chưa chốt
-              </span>
-            )}
-            {extensionActive && (
-              <span>
-                <strong>Gia hạn</strong> đến {date(extensionUntil!)}
-              </span>
-            )}
           </div>
         )}
         <p className="fine-print">{closeHint}</p>

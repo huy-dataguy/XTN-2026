@@ -6,7 +6,6 @@ const {
   text,
   timestamp,
   week,
-  reportInput,
 } = require("../domain/policy");
 const items = z
   .array(
@@ -73,11 +72,6 @@ const receiptCorrection = z
 const status = z
   .object({ status: z.enum(["APPROVED", "REJECTED", "CANCELLED"]), version })
   .strict();
-const reportUpdate = reportInput.extend({ version }).strict();
-const reportStatus = z
-  .object({ status: z.enum(["APPROVED", "REJECTED"]), version })
-  .strict();
-const correction = reportUpdate.extend({ reason: text }).strict();
 const memberPeriod = z
   .object({
     memberId: id,
@@ -175,10 +169,6 @@ module.exports = {
   receipt,
   receiptCorrection,
   status,
-  reportInput,
-  reportUpdate,
-  reportStatus,
-  correction,
   memberPeriod,
   kpiPhase,
   kpiPhaseUpdate,

@@ -131,43 +131,13 @@ async function weekly(
     periodMap = new Map(periods.map((p) => [p.id, p]));
   const globalTargets = await kpi.targetsByWeek(tx, keys);
   trace("states");
-  const headers = await many(
-    tx,
-    `SELECT member_id, period_id,
-       count(*) FILTER (WHERE status <> 'SUPERSEDED')::int AS count,
-       count(*) FILTER (WHERE status = 'PENDING')::int AS pending,
-       max(submitted_at) FILTER (WHERE status <> 'SUPERSEDED') AS latest
-     FROM reports WHERE member_id = ANY($1) AND period_id = ANY($2) AND schema_version = 1
-     GROUP BY member_id, period_id`,
-    [ids, keys],
-  );
-  const submissions = new Map(
-    headers.map((row) => [
-      `${row.member_id}:${row.period_id}`,
-      {
-        count: row.count,
-        pending: row.pending,
-        latest: row.latest
-          ? +new Date(row.latest)
-          : row.count
-            ? 0
-            : -Infinity,
-      },
-    ]),
-  );
-  const liveReports = (
-    await many(
-      tx,
-      `SELECT id FROM reports WHERE member_id = ANY($1) AND period_id = ANY($2)
-         AND schema_version = 1 AND status = 'APPROVED'`,
-      [ids, keys],
-    )
-  ).map((row) => row.id);
-  trace("report-headers");
   const opening = new Map(),
     deltas = new Map(),
-    financial = new Map(),
+    revenueBySlot = new Map(),
     received = new Map();
+  for (const row of await repo.weeklyOrderRevenue(tx, keys, pageIds))
+    revenueBySlot.set(`${row.memberId}:${row.periodId}`, row);
+  trace("order-revenue");
   for (const group of await many(
     tx,
     `SELECT member_id, sum(sellable_delta)::int AS sellable_delta,
@@ -205,39 +175,6 @@ async function weekly(
     received.set(key, safeMoney(group.received));
   }
   trace("inventory-range");
-  for (const group of await many(
-    tx,
-    `SELECT member_id, period_id,
-       sum(revenue)::bigint AS revenue, sum(sold)::int AS sold,
-       sum(damaged)::int AS damaged, sum(gift_good)::int AS gift_good,
-       sum(gift_damaged)::int AS gift_damaged, sum(cogs)::bigint AS cogs,
-       sum(damage_cost)::bigint AS damage_cost, sum(gift_cost)::bigint AS gift_cost,
-       count(*) FILTER (WHERE cogs IS NULL)::int AS cogs_missing,
-       count(*) FILTER (WHERE damage_cost IS NULL)::int AS damage_cost_missing,
-       count(*) FILTER (WHERE gift_cost IS NULL)::int AS gift_cost_missing,
-       count(*) FILTER (WHERE cogs IS NULL OR damage_cost IS NULL OR gift_cost IS NULL)::int AS missing_cost_lines
-     FROM movements
-     WHERE member_id = ANY($1) AND effective_at >= $2 AND effective_at < $3
-       AND period_id = ANY($4) AND kind = 'DECLARATION' AND source_id = ANY($5)
-     GROUP BY member_id, period_id`,
-    [ids, first, last, keys, liveReports],
-  )) {
-    const acc = accumulator();
-    acc.sums.revenue = safeMoney(Number(group.revenue));
-    acc.sums.sold = group.sold;
-    acc.sums.damaged = group.damaged;
-    acc.sums.giftGood = group.gift_good;
-    acc.sums.giftDamaged = group.gift_damaged;
-    acc.sums.cogs = safeMoney(Number(group.cogs));
-    acc.sums.damageCost = safeMoney(Number(group.damage_cost));
-    acc.sums.giftCost = safeMoney(Number(group.gift_cost));
-    if (group.cogs_missing) acc.unknown.add("cogs");
-    if (group.damage_cost_missing) acc.unknown.add("damageCost");
-    if (group.gift_cost_missing) acc.unknown.add("giftCost");
-    acc.missingCostLines = group.missing_cost_lines;
-    financial.set(`${group.member_id}:${group.period_id}`, acc);
-  }
-  trace("financial-range");
   const rows = [],
     memberTotals = [],
     totals = {
@@ -269,12 +206,28 @@ async function weekly(
       const slot = `${memberId}:${key}`,
         state = stateMap.get(slot),
         period = periodMap.get(key),
-        stats = submissions.get(slot) || {
-          count: 0,
-          pending: 0,
-          latest: -Infinity,
+        orderRevenue = revenueBySlot.get(slot),
+        summary = {
+          revenue: orderRevenue?.revenue || 0,
+          sold: orderRevenue?.quantity || 0,
+          damaged: 0,
+          giftGood: 0,
+          giftDamaged: 0,
+          cogs: orderRevenue ? orderRevenue.cogs : 0,
+          damageCost: 0,
+          giftCost: 0,
+          grossProfit: !orderRevenue
+            ? 0
+            : orderRevenue.cogs == null
+              ? null
+              : safeMoney(orderRevenue.revenue - orderRevenue.cogs),
+          contribution: !orderRevenue
+            ? 0
+            : orderRevenue.cogs == null
+              ? null
+              : safeMoney(orderRevenue.revenue - orderRevenue.cogs),
+          missingCostLines: orderRevenue?.missingCostOrders || 0,
         },
-        summary = finishMetric(financial.get(slot) || accumulator()),
         globalTarget = globalTargets.get(key) ?? null,
         target = state?.targetRevenue ?? globalTarget,
         targetSource =
@@ -283,7 +236,7 @@ async function weekly(
             : globalTarget != null
               ? "GLOBAL"
               : null,
-        complete = !!state?.complete && stats.pending === 0;
+        complete = true;
       totals.revenue = safeMoney(totals.revenue + summary.revenue);
       totals.sold = safeMoney(totals.sold + summary.sold);
       totals.targetRevenue = safeMoney(totals.targetRevenue + (target || 0));
@@ -292,9 +245,7 @@ async function weekly(
           ? null
           : safeMoney(totals.contribution + summary.contribution);
       totals.missingTargets += target > 0 ? 0 : 1;
-      totals.incompleteRows += complete ? 0 : 1;
-      provisional =
-        provisional || !complete || (period?.status || "OPEN") !== "CLOSED";
+      provisional = provisional || (period?.status || "OPEN") !== "CLOSED";
       if (!includeDetail) continue;
       const before = balanceDTO(balance),
         delta = deltas.get(slot) || { sellable: 0, damaged: 0 },
@@ -318,22 +269,10 @@ async function weekly(
         closing: balanceDTO(balance),
         received: received.get(slot) || 0,
         complete,
-        pendingReports: stats.pending,
+        pendingReports: 0,
         deadlineAt: deadline.toISOString(),
         hasExtension: !!state?.extensionUntil,
-        timeliness: !stats.count
-          ? complete &&
-            !summary.sold &&
-            !summary.damaged &&
-            !summary.giftGood &&
-            !summary.giftDamaged
-            ? "NO_ACTIVITY"
-            : "MISSING"
-          : stats.latest <= +deadline
-            ? state?.extensionUntil
-              ? "ON_TIME_EXTENDED"
-              : "ON_TIME"
-            : "LATE",
+        timeliness: summary.sold ? "ON_TIME" : "NO_ACTIVITY",
         periodStatus: period?.status || "OPEN",
         revision: period?.revision || 0,
       });

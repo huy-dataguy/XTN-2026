@@ -71,6 +71,7 @@ function orderRow(r) {
     version: r.version,
     packedAt: r.packed_at,
     packedBy: r.packed_by,
+    approvedAt: r.approved_at,
     schemaVersion: r.schema_version,
     deletedAt: r.deleted_at,
     deletedBy: r.deleted_by,
@@ -607,7 +608,7 @@ async function saveOrder(executor, order) {
     `UPDATE orders
         SET member_name = $2, items = $3, total_amount = $4,
             status = $5, version = $6, packed_at = $7, packed_by = $8,
-            updated_at = now()
+            approved_at = $9, updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
       order.id,
@@ -618,6 +619,7 @@ async function saveOrder(executor, order) {
       order.version,
       order.packedAt || null,
       order.packedBy || null,
+      order.approvedAt || null,
     ],
   );
   return orderRow(row);
@@ -824,6 +826,63 @@ async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
     status: row.status,
     amount: Number(row.total_amount),
     createdAt: row.created_at,
+  }));
+}
+async function weeklyOrderRevenue(executor, periodIds, memberIds = null) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT o.id AS order_id, o.member_id, o.total_amount,
+              to_char(
+                date_trunc(
+                  'week',
+                  COALESCE(o.approved_at, o.created_at)
+                    AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                ),
+                'YYYY-MM-DD'
+              ) AS period_id,
+              (item->>'quantity')::int AS quantity,
+              (item->>'unitCost')::bigint AS unit_cost
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(o.items) item
+        WHERE o.schema_version = 1
+          AND o.deleted_at IS NULL
+          AND o.status = 'RECEIVED'
+          AND ($2::text[] IS NULL OR o.member_id = ANY($2))
+          AND jsonb_typeof(item) = 'object'
+          AND item ? 'productId'
+          AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+     ),
+     per_order AS (
+       SELECT order_id, member_id, period_id, total_amount,
+              sum(quantity)::int AS quantity,
+              CASE
+                WHEN count(*) FILTER (WHERE unit_cost IS NULL) > 0 THEN NULL
+                ELSE sum(quantity * unit_cost)::bigint
+              END AS cogs
+         FROM lines
+        GROUP BY order_id, member_id, period_id, total_amount
+     )
+     SELECT member_id, period_id,
+            count(*)::int AS order_count,
+            sum(quantity)::int AS quantity,
+            sum(total_amount)::bigint AS revenue,
+            sum(cogs)::bigint AS cogs,
+            count(*) FILTER (WHERE cogs IS NULL)::int AS missing_cost_orders
+       FROM per_order
+      WHERE period_id = ANY($1)
+      GROUP BY member_id, period_id
+      ORDER BY member_id, period_id`,
+    [periodIds, memberIds],
+  );
+  return rows.map((row) => ({
+    memberId: row.member_id,
+    periodId: row.period_id,
+    orderCount: row.order_count,
+    quantity: row.quantity,
+    revenue: Number(row.revenue),
+    cogs: row.cogs == null ? null : Number(row.cogs),
+    missingCostOrders: row.missing_cost_orders,
   }));
 }
 async function orderMemberIdsByWeek(executor, periodIds, createdRange = {}) {
@@ -1743,6 +1802,7 @@ module.exports = {
   approvedOrderStats,
   orderTotalsByWeek,
   kpiOrdersByWeek,
+  weeklyOrderRevenue,
   orderMemberIdsByWeek,
   unreceivedOrdersByWeek,
   receivedOrdersByWeek,

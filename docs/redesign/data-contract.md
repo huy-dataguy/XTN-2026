@@ -13,24 +13,29 @@ Correction movements negate original values and reference source; no mutation.
 A mistaken receipt is corrected by a receipt_voids row plus RECEIPT_REVERSAL
 movements at the original effective time; warehouse onHand/reserved are restored,
 order receivedQuantity/version change, and the lot leaves the member receipt list.
-Voiding is rejected while a PENDING/APPROVED report references the lot or a later
-period is closed. Received metrics net RECEIPT and RECEIPT_REVERSAL deltas.
+Voiding is rejected while a later period is closed. Received metrics net RECEIPT
+and RECEIPT_REVERSAL deltas.
 
-Report: memberId/periodId/lines(lotId,effectiveAt,sold,damaged,giftGood,giftDamaged)/
-notes/status/version/replacesId nullable/submittedAt/approvedAt; totals derived.
+Order revenue: the revenue week is the Vietnam Monday week of `orders.approved_at`.
+Only fully RECEIVED orders contribute their `total_amount`; pending,
+approved-but-not-received, partial, cancelled, rejected and archived orders do not.
+Revenue and sold quantity are a live projection over orders, so a receipt confirmed
+in a later week still credits the approval week. COGS is the sum of item quantity ×
+unitCost; contribution is nullable when any cost line is missing. Employee reports,
+DECLARATION/REVERSAL movements, report completion and report extensions are removed;
+historical report rows and declaration movements are deleted.
 Period: id/revision/status OPEN|CLOSED; MemberPeriod: memberId/periodId,
-extensionUntil/extensionReason/complete/completedAt/targetRevenue nullable/group snapshot.
+targetRevenue nullable/group snapshot (legacy extension/complete fields are unused).
 KpiPhase: id/startPeriod/endPeriod/weeklyTarget/reason/revision, configured by
 admin for all members; phases for the same weeks cannot overlap. KpiSnapshot:
-periodId/weeklyTarget/phaseId, immutable, frozen when a member completes the week
-or the period closes. Effective target = member override ?? weekly snapshot ??
-phase target; `targetSource` reports which one was used. Default deadline is
-calculated from period bounds; API returns deadlineAt.
-Fundraising leaderboard: read-only projection over reports status APPROVED and
-their DECLARATION movements, never over pending/rejected/superseded reports.
+periodId/weeklyTarget/phaseId, immutable, frozen when the period closes. Effective
+target = member override ?? weekly snapshot ?? phase target; `targetSource` reports
+which one was used.
+Fundraising leaderboard: read-only projection over received orders and their
+approval-week revenue, never over pending or incomplete orders.
 Range is one or more Vietnam weeks (max 52). It returns phase totals, per-week
 totals and team/member rankings for every authenticated user. Revenue and sold
-come from accepted declarations; contribution is nullable when any cost line is
+come from fully received orders; contribution is nullable when any cost line is
 missing. `targetRevenue` is the member override ?? weekly KPI snapshot ?? phase
 target; missing targets make achievement null. A member-week is eligible when
 the distributor exists before the week end and was not deleted before the range
@@ -95,9 +100,8 @@ clears legacy admin group assignments with an audit event.
 Command: actor+operation+key identity, requestHash, response (no secrets).
 Audit: actor/action/source/reason/after/time; no password/hash/token in returned DTOs.
 
-A pending or rejected report does not contribute to sales/profit. Missing reports
-are incomplete, not zeros represented as verified performance. Missing targets/cost
-stay nullable. Cash IN-OUT labeled net cash flow, never revenue/profit/bank balance.
+Pending, approved-but-not-received, partial and cancelled/rejected orders do not
+contribute to revenue/profit. Missing targets/cost stay nullable. Cash IN-OUT labeled net cash flow, never revenue/profit/bank balance.
 Cash statements: the client may omit `reference`; the server then generates a
 unique `GD-YYYYMMDD-XXXXXXXX` code inside the write transaction. Supplied
 references remain supported for imported bank data and stay deduplicated by the

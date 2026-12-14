@@ -95,9 +95,10 @@ async function orderStatus(id, input, actor, tx) {
     input.status === "APPROVED" &&
     actor.role === "ADMIN" &&
     order.status === "PENDING"
-  )
+  ) {
     order.status = "APPROVED";
-  else if (
+    order.approvedAt = new Date();
+  } else if (
     ["REJECTED", "CANCELLED"].includes(input.status) &&
     ["PENDING", "APPROVED", "PARTIALLY_RECEIVED"].includes(order.status)
   ) {

@@ -4,7 +4,6 @@ const p = require("../domain/policy");
 const s = require("./schemas");
 const { routerKit } = require("./router-kit");
 const periods = require("../application/periods");
-const kpi = require("../application/kpi");
 function periodRoutes() {
   const { router, admin, mutate } = routerKit();
   router.post(
@@ -33,36 +32,6 @@ function periodRoutes() {
         state.targetRevenue = input.targetRevenue;
       return entity(await repo.saveMemberPeriod(tx, state));
     }),
-  );
-  router.post(
-    "/periods/complete",
-    mutate(
-      "period.complete",
-      p.z.object({ periodId: p.week }).strict(),
-      async (req, input, tx) => {
-        if (req.actor.role !== "DISTRIBUTOR")
-          p.fail(403, "MEMBER_ONLY", "Thành viên tự xác nhận đã khai báo đủ");
-        if (+p.bounds(input.periodId).end > Date.now())
-          p.fail(409, "PERIOD_NOT_FINISHED", "Chưa hết tuần");
-        const state = await periods.reportingAllowed(
-          req.actor,
-          req.actor.id,
-          input.periodId,
-          tx,
-        );
-        if (
-          await repo.pendingReportExists(tx, {
-            memberId: req.actor.id,
-            periodId: input.periodId,
-          })
-        )
-          p.fail(409, "PENDING_REPORTS", "Còn báo cáo chờ duyệt");
-        await kpi.snapshotWeek(input.periodId, tx);
-        state.complete = true;
-        state.completedAt = new Date();
-        return entity(await repo.saveMemberPeriod(tx, state));
-      },
-    ),
   );
   router.post(
     "/periods/close",

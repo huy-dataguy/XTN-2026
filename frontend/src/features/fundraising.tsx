@@ -135,7 +135,7 @@ function GroupBoard({
             </span>
             <div>
               <strong>Chưa có phát sinh trong phạm vi này</strong>
-              <p>Bảng xếp hạng sẽ cập nhật ngay khi báo cáo được duyệt.</p>
+              <p>Bảng xếp hạng sẽ cập nhật ngay khi đơn được giao thành công.</p>
             </div>
           </div>
           <div className="group-roster">
@@ -318,7 +318,7 @@ function MemberBoard({
               <div>
                 <strong>Chưa có phát sinh trong phạm vi này</strong>
                 <p>
-                  Danh sách bên dưới sẽ được xếp hạng khi có báo cáo được duyệt.
+                  Danh sách bên dưới sẽ được xếp hạng khi có đơn được giao thành công.
                 </p>
               </div>
             </div>
@@ -691,7 +691,7 @@ export default function Fundraising({
           {data.provisional && (
             <div className="notice">
               Có tuần đang mở hoặc thành viên chưa chốt; kết quả có thể thay
-              đổi sau khi báo cáo được duyệt.
+              đổi sau khi đơn được giao thành công.
             </div>
           )}
 
@@ -882,13 +882,13 @@ export default function Fundraising({
           />
 
           <p className="fine-print">
-            Chỉ tính báo cáo đã duyệt. Xếp hạng theo doanh thu; bằng doanh thu
+            Chỉ tính đơn đã duyệt và giao thành công. Xếp hạng theo doanh thu; bằng doanh thu
             thì đồng hạng. Ban được tính theo nhóm tại từng tuần, thành viên đổi
             ban có thể xuất hiện ở nhiều ban trong giai đoạn. Lãi đóng góp tính
             trên phần hàng thành viên đã bán/hư/tặng; chưa gồm chi phí tại kho
             trung tâm, hoa hồng và chi phí vận hành.
             {publicView
-              ? " Trang công khai chỉ đọc; dữ liệu cập nhật theo báo cáo đã duyệt."
+              ? " Trang công khai chỉ đọc; dữ liệu cập nhật theo đơn đã giao thành công."
               : ""}
           </p>
         </>
@@ -925,7 +925,7 @@ export function PublicFundraising() {
         <Fundraising publicView />
       </main>
       <footer className="public-foot">
-        <span>Chỉ hiển thị báo cáo đã duyệt · Trang chỉ đọc</span>
+        <span>Chỉ hiển thị đơn đã giao thành công · Trang chỉ đọc</span>
         <a href="/">Cổng thành viên</a>
       </footer>
     </div>

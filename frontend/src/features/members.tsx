@@ -12,7 +12,6 @@ import {
   Icon,
   MutationStatus,
   Segmented,
-  effective,
   initials,
   monday,
   useWrite,
@@ -502,7 +501,6 @@ function TargetDialog({ user, onClose }: { user: User; onClose: () => void }) {
   const write = useWrite();
   const [week, setWeek] = useState(monday());
   const [target, setTarget] = useState("");
-  const [extension, setExtension] = useState("");
   const [reason, setReason] = useState("");
   return (
     <Dialog
@@ -520,7 +518,7 @@ function TargetDialog({ user, onClose }: { user: User; onClose: () => void }) {
             className="btn primary"
             disabled={write.isPending || !reason}
           >
-            Lưu mục tiêu / gia hạn
+            Lưu mục tiêu
           </button>
         </>
       }
@@ -537,7 +535,6 @@ function TargetDialog({ user, onClose }: { user: User; onClose: () => void }) {
                 periodId: week,
                 reason,
                 ...(target !== "" ? { targetRevenue: Number(target) } : {}),
-                ...(extension ? { extensionUntil: effective(extension) } : {}),
               },
             },
             { onSuccess: onClose },
@@ -563,14 +560,6 @@ function TargetDialog({ user, onClose }: { user: User; onClose: () => void }) {
               onChange={(event) => setTarget(event.target.value)}
             />
           </Field>
-          <Field label="Gia hạn đến (Việt Nam)">
-            <input
-              type="datetime-local"
-              step="any"
-              value={extension}
-              onChange={(event) => setExtension(event.target.value)}
-            />
-          </Field>
           <Field label="Lý do">
             <input
               required
@@ -581,8 +570,7 @@ function TargetDialog({ user, onClose }: { user: User; onClose: () => void }) {
         </div>
         <p className="fine-print">
           Để trống mục tiêu để dùng KPI chung theo giai đoạn; nhập số để ghi đè
-          riêng cho thành viên này. Có thể nhập gia hạn, mục tiêu hoặc cả hai.
-          Thao tác được lưu vào lịch sử kỳ.
+          riêng cho thành viên này. Thao tác được lưu vào lịch sử kỳ.
         </p>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>

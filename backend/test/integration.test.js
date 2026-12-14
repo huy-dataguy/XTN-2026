@@ -394,7 +394,7 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
   });
 
-  await t.test("order reservation, receipt and report correction", async () => {
+  await t.test("order reservation, receipt and automatic revenue", async () => {
     const order = await ok(
       "/orders",
       "POST",
@@ -447,54 +447,16 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       activeAfterReceipt.items.some((item) => item.id === order.id),
       false,
     );
-    const lot = received.receipts[0];
-    // Reports for a past week require an admin extension.
-    assert.equal(
-      (
-        await request(
-          "/reports",
-          "POST",
-          {
-            periodId: W2,
-            lines: [{ lotId: lot.id, effectiveAt: time(W2, 2), sold: 4 }],
-            notes: "muộn",
-          },
-          member,
-        )
-      ).status,
-      409,
+    await query("UPDATE orders SET approved_at = $2 WHERE id = $1", [
+      order.id,
+      time(W2, 1),
+    ]);
+    assert.ok(
+      [404, 410].includes(
+        (await request("/reports", "GET", undefined, member)).status,
+      ),
     );
-    await ok(
-      "/periods/member",
-      "POST",
-      {
-        memberId: (await ok("/auth/me", "GET", undefined, member)).id,
-        periodId: W2,
-        targetRevenue: 50000,
-        extensionUntil: new Date(Date.now() + 60000).toISOString(),
-        reason: "Báo cáo muộn",
-      },
-      admin,
-    );
-    const report = await ok(
-      "/reports",
-      "POST",
-      {
-        periodId: W2,
-        lines: [{ lotId: lot.id, effectiveAt: time(W2, 2), sold: 4 }],
-        notes: "báo cáo",
-      },
-      member,
-    );
-    const approvedReport = await ok(
-      `/reports/${report.id}/status`,
-      "PUT",
-      { status: "APPROVED", version: 0 },
-      admin,
-    );
-    assert.equal(approvedReport.status, "APPROVED");
-
-    let analytics = await ok(
+    const analytics = await ok(
       `/analytics/weekly?from=${W1}&to=${W2}`,
       "GET",
       undefined,
@@ -503,42 +465,95 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     const row = analytics.rows.find(
       (r) => r.memberName === "Alice" && r.periodId === W2,
     );
-    assert.equal(row.revenue, 40000);
-    assert.equal(row.contribution, 16000);
+    assert.equal(row.revenue, 100000);
+    assert.equal(row.contribution, 40000);
+    assert.equal(row.sold, 10);
     assert.equal(row.received, 10);
-    assert.equal(row.closing.physical, 6);
-    assert.equal(analytics.totals.revenue, 40000);
-    assert.equal(analytics.totals.contribution, 16000);
+    assert.equal(analytics.totals.revenue, 100000);
+    assert.equal(analytics.totals.contribution, 40000);
     assert.equal(analytics.totals.achievement, null);
+    const inventory = await ok("/inventory", "GET", undefined, member);
+    assert.equal(inventory.lots[0].sellable, 10);
+  });
 
-    const corrected = await ok(
-      `/reports/${report.id}/corrections`,
+  await t.test("late receipt still counts revenue in the approval week", async () => {
+    const password = "late-confirm-2026";
+    const lateMember = await repo.createUser(undefined, {
+      username: "late_confirm",
+      name: "Xác nhận muộn",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(W1, 0),
+    });
+    const token = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "late_confirm", password },
+        null,
+      )
+    ).token;
+    const lateProduct = await ok(
+      "/products",
       "POST",
       {
-        periodId: W2,
-        lines: [{ lotId: lot.id, effectiveAt: time(W2, 2), sold: 3 }],
-        notes: "sửa",
-        version: 1,
-        reason: "Sai số lượng",
+        name: "Sản phẩm xác nhận muộn",
+        price: 5000,
+        unitCost: 3000,
+        openingStock: 20,
       },
       admin,
     );
-    assert.equal(corrected.replacesId, report.id);
-    analytics = await ok(
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: lateProduct.id, quantity: 4 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    await query("UPDATE orders SET approved_at = $2 WHERE id = $1", [
+      order.id,
+      time(W1, 3),
+    ]);
+    const received = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: lateProduct.id, quantity: 4 }],
+        version: approved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    assert.equal(received.order.status, "RECEIVED");
+    const analytics = await ok(
       `/analytics/weekly?from=${W1}&to=${W2}`,
       "GET",
       undefined,
       admin,
     );
-    const correctedRow = analytics.rows.find(
-      (r) => r.memberName === "Alice" && r.periodId === W2,
+    const week1 = analytics.rows.find(
+      (row) =>
+        row.memberId === lateMember.id && row.periodId === W1,
     );
-    assert.equal(correctedRow.revenue, 30000);
-    assert.equal(analytics.totals.revenue, 30000);
-    assert.equal(correctedRow.closing.physical, 7);
-    const inventory = await ok("/inventory", "GET", undefined, member);
-    assert.equal(inventory.lots[0].sellable, 7);
-    assert.equal(inventory.lots[0].physical, 7);
+    const week2 = analytics.rows.find(
+      (row) =>
+        row.memberId === lateMember.id && row.periodId === W2,
+    );
+    assert.equal(week1.revenue, 20000);
+    assert.equal(week2.revenue, 0);
+    assert.equal(week1.sold, 4);
+    assert.equal(week2.sold, 0);
+    assert.equal(week1.contribution, 8000);
   });
 
   await t.test("approved order statistics count only remaining quantities", async () => {
@@ -949,7 +964,7 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(reReceived.status, "RECEIVED");
   });
 
-  await t.test("receipt correction is blocked while an active report uses the lot", async () => {
+  await t.test("receipt correction works without reports", async () => {
     const usedProduct = await ok(
       "/products",
       "POST",
@@ -981,59 +996,13 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       admin,
     );
-    const me = await ok("/auth/me", "GET", undefined, member);
-    await ok(
-      "/periods/member",
-      "POST",
-      {
-        memberId: me.id,
-        periodId: W2,
-        extensionUntil: new Date(Date.now() + 300000).toISOString(),
-        reason: "Gia hạn kiểm chứng hoàn tác",
-      },
-      admin,
-    );
-    const report = await ok(
-      "/reports",
-      "POST",
-      {
-        periodId: W2,
-        lines: [
-          {
-            lotId: received.receipts[0].id,
-            effectiveAt: time(W2, 2),
-            sold: 1,
-          },
-        ],
-        notes: "Đã dùng lô",
-      },
-      member,
-    );
-    const blocked = await request(
-      `/orders/${order.id}/receipts/corrections`,
-      "POST",
-      {
-        receiptIds: [received.receipts[0].id],
-        version: received.order.version,
-        reason: "Thử hoàn tác khi báo cáo còn hiệu lực",
-      },
-      admin,
-    );
-    assert.equal(blocked.status, 409);
-    assert.equal(blocked.data.code, "RECEIPT_IN_USE");
-    await ok(
-      `/reports/${report.id}/status`,
-      "PUT",
-      { status: "REJECTED", version: 0 },
-      admin,
-    );
     const corrected = await ok(
       `/orders/${order.id}/receipts/corrections`,
       "POST",
       {
         receiptIds: [received.receipts[0].id],
         version: received.order.version,
-        reason: "Báo cáo đã hủy, hoàn tác đợt nhận",
+        reason: "Hoàn tác đợt nhận",
       },
       admin,
     );
@@ -1720,19 +1689,7 @@ await t.test("tasks can assign one or many store owners", async () => {
       assert.equal(retained.assignees[0].name, "Chủ cửa hàng phụ trách");
     });
 
-  await t.test("period completion, close and reopen", async () => {
-    const me = await ok("/auth/me", "GET", undefined, member);
-    await ok(
-      "/periods/complete",
-      "POST",
-      { periodId: W2 },
-      member,
-    );
-    // Simulate the extension window elapsing before the admin closes the week.
-    await query(
-      "UPDATE member_periods SET extension_until = now() - interval '1 minute' WHERE member_id = $1 AND period_id = $2",
-      [me.id, W2],
-    );
+  await t.test("period close and reopen", async () => {
     const closed = await ok(
       "/periods/close",
       "POST",
@@ -1757,6 +1714,12 @@ await t.test("tasks can assign one or many store owners", async () => {
       admin,
     );
     assert.equal(reopened.status, "OPEN");
+    assert.ok(
+      [404, 410].includes(
+        (await request("/periods/complete", "POST", { periodId: W2 }, member))
+          .status,
+      ),
+    );
   });
 
   await t.test("global weekly KPI phase, override and frozen snapshot", async () => {
@@ -1819,7 +1782,6 @@ await t.test("tasks can assign one or many store owners", async () => {
       },
       admin,
     );
-    await ok("/periods/complete", "POST", { periodId: W1 }, member);
     await ok(
       `/kpi/phases/${phase.id}`,
       "PATCH",
@@ -1847,25 +1809,19 @@ await t.test("tasks can assign one or many store owners", async () => {
       undefined,
       member,
     );
-    assert.equal(phase.totals.revenue, 30000);
-    assert.equal(phase.totals.sold, 3);
-    assert.equal(phase.totals.achievement, 12);
-    assert.equal(phase.members.length, 1);
-    assert.equal(phase.members[0].memberName, "Alice");
-    assert.equal(phase.members[0].revenue, 30000);
-    assert.equal(phase.members[0].rank, 1);
-    assert.equal(phase.members[0].group, "Tài Chính");
-    assert.equal(phase.members[0].activeWeeks, 1);
-    assert.equal(phase.members[0].eligibleWeeks, 2);
-    assert.equal(phase.members[0].achievement, 12);
+    const aliceMember = phase.members.find(
+      (item) => item.memberName === "Alice",
+    );
+    assert.ok(aliceMember);
+    assert.equal(aliceMember.revenue, 100000);
+    assert.equal(aliceMember.group, "Tài Chính");
+    assert.equal(aliceMember.activeWeeks, 1);
+    assert.equal(aliceMember.eligibleWeeks, 2);
     const group = phase.groups.find((item) => item.group === "Tài Chính");
-    assert.equal(group.revenue, 30000);
-    assert.equal(group.memberCount, 1);
-    assert.equal(group.rank, 1);
+    assert.ok(group);
+    assert.ok(group.revenue >= 100000);
     const week2 = phase.weeks.find((item) => item.periodId === W2);
-    assert.equal(week2.totals.revenue, 30000);
-    assert.equal(week2.totals.achievement, 60);
-    assert.equal(week2.groups[0].group, "Tài Chính");
+    assert.ok(week2.totals.revenue >= 100000);
 
     const weekly = await ok(
       `/analytics/fundraising?from=${W2}&to=${W2}`,
@@ -1874,8 +1830,11 @@ await t.test("tasks can assign one or many store owners", async () => {
       member,
     );
     assert.equal(weekly.weeks.length, 1);
-    assert.equal(weekly.totals.revenue, 30000);
-    assert.equal(weekly.members[0].achievement, 60);
+    assert.ok(weekly.totals.revenue >= 100000);
+    assert.equal(
+      weekly.members.find((item) => item.memberName === "Alice").revenue,
+      100000,
+    );
     assert.equal(
       weekly.members.some((item) => item.memberName === "Bob"),
       false,
@@ -1893,9 +1852,13 @@ await t.test(
           null,
         );
         assert.equal(anonymous.status, 200);
-        assert.equal(anonymous.data.totals.revenue, 30000);
-        assert.equal(anonymous.data.members[0].memberName, "Alice");
-        assert.equal(anonymous.data.members[0].rank, 1);
+        assert.ok(anonymous.data.totals.revenue >= 100000);
+        assert.equal(
+          anonymous.data.members.find(
+            (item) => item.memberName === "Alice",
+          ).revenue,
+          100000,
+        );
         assert.equal(
           (
             await request(

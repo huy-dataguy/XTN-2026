@@ -1,5 +1,24 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (bỏ báo cáo, doanh thu tự động theo đơn): đã loại bỏ tính
+năng báo cáo của thành viên (trang, API, duyệt/sửa báo cáo, chốt tuần và gia hạn
+báo cáo). Doanh thu giờ là projection sống từ **đơn hàng**: một đơn chỉ được tính
+khi **đã nhận đủ (`RECEIVED`)**, lấy **toàn bộ giá trị đơn** và gán vào **tuần
+duyệt đơn** (`approved_at`). Vì vậy đơn duyệt tuần 1 nhưng tuần 2 mới xác nhận
+nhận hàng vẫn cộng doanh thu vào tuần 1, không chờ cuối tuần và không cần job.
+Đơn chờ duyệt, đã duyệt nhưng chưa nhận đủ, nhận một phần, hủy/từ chối hoặc đã
+ẩn không tính. Đã thêm cột `orders.approved_at`, ghi khi duyệt và backfill từ
+audit event (fallback `created_at`). Giá vốn/ lãi đóng góp lấy từ `unitCost`
+snapshot của đơn; đơn thiếu cost thì lãi để trống. Kho thành viên, bán/hư/tặng
+và tồn cuối của thành viên không còn theo dõi; trang Reports và mục Reports đã
+bỏ, Inventory chỉ còn cho quản trị. Đóng kỳ chỉ chốt KPI, không còn yêu cầu
+thành viên hoàn tất hay chặn báo cáo. Dữ liệu báo cáo cũ và movement
+`DECLARATION`/`REVERSAL` sẽ bị xóa bằng script `npm run cleanup:reports` (đã
+chọn xóa hẳn). Đã kiểm chứng typecheck, lint, build; test tích hợp mới cho doanh
+thu đơn nhận đủ, xác nhận muộn vẫn về tuần duyệt, báo cáo trả 404/410 và đóng kỳ
+không cần completion chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y như
+baseline (mục tiêu KPI/ngày tháng, không liên quan thay đổi này).
+
 Cập nhật 2026-12-14 (bộ lọc ngày toàn bộ tab): bộ lọc **Từ ngày/Đến ngày** giờ
 áp dụng cho **cả 7 tab** của trang Đơn cấp hàng. Các tab thống kê gửi thêm
 `createdFrom`/`createdTo` để lọc đơn theo **ngày tạo** trước khi nhóm theo tuần

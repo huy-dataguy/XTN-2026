@@ -7,7 +7,6 @@ const { routerKit } = require("./router-kit");
 const commerce = {
   ...require("../application/inventory"),
   ...require("../application/orders"),
-  ...require("../application/reports"),
 };
 const analytics = require("../application/analytics");
 const fundraising = require("../application/fundraising");
@@ -254,44 +253,6 @@ function commerceRoutes() {
     "/orders/:id/receipts",
     mutate("order.receive", s.receipt, (req, input, tx) =>
       commerce.receiveOrder(req.params.id, input, req.actor, tx),
-    ),
-  );
-  router.get(
-    "/reports",
-    list((req, { limit, offset }) =>
-      repo.listReports(getPool(), {
-        memberId: commerce.scoped(req.actor),
-        limit,
-        offset,
-      }),
-    ),
-  );
-  router.post(
-    "/reports",
-    mutate("report.create", s.reportInput, (req, input, tx) => {
-      if (req.actor.role !== "DISTRIBUTOR")
-        p.fail(403, "MEMBER_ONLY", "Chỉ thành viên gửi báo cáo");
-      return commerce.createReport(input, req.actor, tx);
-    }),
-  );
-  router.put(
-    "/reports/:id",
-    mutate("report.amend", s.reportUpdate, (req, input, tx) =>
-      commerce.amendReport(req.params.id, input, req.actor, tx),
-    ),
-  );
-  router.put(
-    "/reports/:id/status",
-    admin,
-    mutate("report.status", s.reportStatus, (req, input, tx) =>
-      commerce.reportStatus(req.params.id, input, req.actor, tx),
-    ),
-  );
-  router.post(
-    "/reports/:id/corrections",
-    admin,
-    mutate("report.correct", s.correction, (req, input, tx) =>
-      commerce.correctReport(req.params.id, input, req.actor, tx),
     ),
   );
   router.get("/inventory", async (req, res) => {

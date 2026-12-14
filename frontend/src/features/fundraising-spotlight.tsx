@@ -117,7 +117,7 @@ export function FundraisingSpotlight({
                 <div>
                   <strong>Chưa có phát sinh trong phạm vi này</strong>
                   <p>
-                    Bảng thi đua sẽ cập nhật khi báo cáo được duyệt.
+                    Bảng thi đua sẽ cập nhật khi đơn được giao thành công.
                   </p>
                 </div>
               </div>

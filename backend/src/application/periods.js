@@ -49,30 +49,7 @@ async function closePeriod(key, tx) {
   if (+bounds(key).end > Date.now())
     fail(409, "PERIOD_NOT_FINISHED", "Chưa hết tuần");
   const period = await openPeriod(key, tx);
-  if (await repo.pendingReportExists(tx, { periodId: key }))
-    fail(409, "PENDING_REPORTS", "Còn báo cáo trong kỳ chờ duyệt");
   await kpi.snapshotWeek(key, tx);
-  const members = await repo.listMembers(tx, {
-    createdBefore: bounds(key).end,
-    activeOnly: true,
-  });
-  const scopes = await repo.getMemberPeriods(tx, {
-    memberIds: members.map((member) => member.id),
-    keys: [key],
-  });
-  const scopeMap = new Map(scopes.map((state) => [state.memberId, state]));
-  for (const member of members) {
-    const state = scopeMap.get(member.id);
-    if (
-      !state?.complete ||
-      (state.extensionUntil && +state.extensionUntil > Date.now())
-    )
-      fail(
-        409,
-        "INCOMPLETE_PERIOD",
-        "Còn thành viên chưa chốt hoặc còn thời hạn gia hạn",
-      );
-  }
   period.status = "CLOSED";
   period.closedAt = new Date();
   return repo.savePeriod(tx, period);

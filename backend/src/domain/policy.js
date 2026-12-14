@@ -74,27 +74,6 @@ function weeks(from, to, limit = 26) {
   }
   return keys;
 }
-const activity = z
-  .object({
-    lotId: id,
-    effectiveAt: timestamp,
-    sold: qty.default(0),
-    damaged: qty.default(0),
-    giftGood: qty.default(0),
-    giftDamaged: qty.default(0),
-  })
-  .strict()
-  .refine(
-    (v) => v.sold + v.damaged + v.giftGood + v.giftDamaged > 0,
-    "Cần ít nhất một số lượng phát sinh",
-  );
-const reportInput = z
-  .object({
-    periodId: week,
-    lines: z.array(activity).min(1).max(100),
-    notes: z.string().trim().max(2000).default(""),
-  })
-  .strict();
 function quantities(line) {
   return {
     sellableDelta: -line.sold - line.damaged - line.giftGood,
@@ -173,7 +152,6 @@ module.exports = {
   periodId,
   bounds,
   weeks,
-  reportInput,
   quantities,
   validateTimeline,
   valuation,
