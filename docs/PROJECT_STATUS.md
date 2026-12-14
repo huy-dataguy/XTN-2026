@@ -7,7 +7,9 @@ trang chủ `/` giờ là **Thành tích thi đua**. Menu chỉ còn **Thành t�
 và dashboard cũ đã xóa. Các thông tin vận hành còn lại nằm ở Đơn hàng, Đội ngũ,
 Cấu hình. Không đổi API/nghiệp vụ. Đã kiểm chứng typecheck, lint, build;
 Playwright mock 1440/390px thấy trang chủ là **Thành tích thi đua**, menu không
-còn Tổng quan/Thi đua trùng, không lỗi/không tràn ngang.
+còn Tổng quan/Thi đua trùng, không lỗi/không tràn ngang. Đã deploy web production
+ngày 2026-12-14: https://volunteer-vovinam-hcmute.vercel.app (`/` và
+`/fundraising` trả 200; `/` là trang Thành tích).
 
 Cập nhật 2026-12-14 (gộp thi đua): bỏ khối **Thi đua gây quỹ** bị lặp ở trang
 Tổng quan; toàn bộ bảng xếp hạng chỉ còn ở trang **Thi đua**. Tổng quan thêm nút
