@@ -554,6 +554,9 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(week1.sold, 4);
     assert.equal(week2.sold, 0);
     assert.equal(week1.contribution, 8000);
+    await query("UPDATE users SET created_at = now() WHERE id = $1", [
+      lateMember.id,
+    ]);
   });
 
   await t.test("approved order statistics count only remaining quantities", async () => {
@@ -585,6 +588,10 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       member,
     );
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      first.id,
+      time(W2, 1),
+    ]);
     const approvedFirst = await ok(
       `/orders/${first.id}/status`,
       "PUT",
@@ -600,6 +607,10 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       member,
     );
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      second.id,
+      time(W2, 2),
+    ]);
     const approvedSecond = await ok(
       `/orders/${second.id}/status`,
       "PUT",
@@ -653,9 +664,9 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     const kpiCheck = stats.week.kpiChecks.find(
       (item) => item.memberName === "Alice",
     );
-    assert.equal(kpiCheck.orders, 3);
+    assert.equal(kpiCheck.orders, 2);
     assert.equal(kpiCheck.pendingOrders, 0);
-    assert.equal(kpiCheck.amount, 400000);
+    assert.equal(kpiCheck.amount, 300000);
     assert.equal(kpiCheck.targetRevenue, 50000);
     assert.equal(kpiCheck.belowKpi, false);
     assert.equal(stats.week.checkedKpiMembers, 1);
@@ -774,8 +785,8 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     const afterCancel = stats.week.kpiChecks.find(
       (item) => item.memberName === "Alice",
     );
-    assert.equal(afterCancel.orders, 2);
-    assert.equal(afterCancel.amount, 300000);
+    assert.equal(afterCancel.orders, 1);
+    assert.equal(afterCancel.amount, 200000);
     const aliceId = (await ok("/auth/me", "GET", undefined, member)).id;
     await ok(
       "/periods/member",
@@ -831,6 +842,10 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       member,
     );
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      order.id,
+      time(W2, 1),
+    ]);
     const approved = await ok(
       `/orders/${order.id}/status`,
       "PUT",
@@ -1607,6 +1622,18 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       monday.id,
       new Date(weekStart + 10 * 3600000).toISOString(),
     ]);
+    const satApproved = await ok(
+      `/orders/${saturday.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const monApproved = await ok(
+      `/orders/${monday.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
     const stats = await ok(
       `/orders/statistics?from=${W2}&to=${W2}`,
       "GET",
@@ -1620,6 +1647,19 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(check.amount, 190000);
     assert.equal(check.targetRevenue, 100000);
     assert.equal(check.belowKpi, false);
+    const week2 = stats.weeks.find((week) => week.periodId === W2);
+    assert.equal(
+      week2.notOrderedMembers.some(
+        (member) => member.memberId === satMember.id,
+      ),
+      false,
+    );
+    assert.equal(
+      week2.products.find(
+        (product) => product.productId === satProduct.id,
+      ).quantity,
+      19,
+    );
     const outside = await ok(
       `/orders/statistics?from=${W1}&to=${W1}`,
       "GET",
@@ -1630,13 +1670,18 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       outside.kpiRangeChecks.some((item) => item.memberId === satMember.id),
       false,
     );
-    for (const order of [saturday, monday])
-      await ok(
-        `/orders/${order.id}/status`,
-        "PUT",
-        { status: "CANCELLED", version: 0 },
-        token,
-      );
+    await ok(
+      `/orders/${saturday.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: satApproved.version },
+      token,
+    );
+    await ok(
+      `/orders/${monday.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: monApproved.version },
+      token,
+    );
   });
 
   await t.test("account deletion blocks login and keeps referenced history", async () => {

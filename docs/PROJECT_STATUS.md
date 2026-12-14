@@ -1,5 +1,19 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (đồng bộ tuần đặt hàng): toàn bộ tab thống kê đơn
+(**Tổng hợp đơn**, **Chưa đặt**, **Đã nhận**, **Chưa nhận**) giờ nhóm theo
+**tuần đặt hàng** — cửa sổ thứ Bảy trước tuần đến hết thứ Sáu — giống KPI, thay
+vì theo `intendedPeriodId`. Vì vậy đơn đặt thứ Bảy 12/12 (dù chọn tuần dự kiến
+07/12) được tính vào tuần đặt 14/12 ở mọi tab: Trần Lê Bảo Ngọc và Đào Thanh
+Nguyên không còn nằm trong **Chưa đặt** tuần 14/12, còn **Tổng hợp đơn** tuần
+14/12 gồm các đơn thứ Bảy đó. Thẻ tuần hiển thị **Tuần đặt** và khoảng ngày
+12–18/12; CSV đổi tiêu đề thành “Tuần đặt hàng”. `intendedPeriodId` vẫn được lưu
+và hiển thị trên từng thẻ đơn khi đặt hàng, nhưng không còn dùng để nhóm thống
+kê/KPI. Không đổi công thức doanh thu (đơn nhận đủ, tuần duyệt) và không đổi
+nghiệp vụ duyệt/nhận. Đã kiểm chứng typecheck, lint, build; test tích hợp mới
+xác nhận đơn thứ Bảy vào đúng tuần đặt ở KPI, Tổng hợp đơn và Chưa đặt; 2 test
+cũ còn lỗi y như baseline (mục tiêu KPI/ngày tháng, không liên quan).
+
 Cập nhật 2026-12-14 (KPI theo tổng khoảng): tab **Chưa đạt KPI** giờ cộng dồn
 **tất cả đơn** của mỗi thành viên trong **khoảng ngày đã chọn** rồi mới so KPI,
 không xét lẻ từng tuần/từng đơn. Đơn được nhóm theo **tuần đặt** (cửa sổ thứ

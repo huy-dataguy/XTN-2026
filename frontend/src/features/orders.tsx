@@ -34,7 +34,6 @@ import {
   today,
   useOffset,
   useWrite,
-  weekRange,
 } from "../shared/ui";
 
 const fetchProducts = () => api<Page<Product>>("/products?limit=200");
@@ -55,6 +54,8 @@ const rangeLabel = (from: string, to: string) =>
   `${shortDate(`${from}T00:00:00+07:00`)} – ${shortDate(
     `${to}T00:00:00+07:00`,
   )}`;
+const orderWindowLabel = (key: string) =>
+  rangeLabel(addDays(key, -2), addDays(key, 4));
 
 type OrderStageView = "pending" | "preparing" | "delivering";
 type OrderStatsView =
@@ -802,7 +803,7 @@ function downloadReceivedOrders(
 ) {
   const lines = [
     [
-      "Tuần dự kiến",
+      "Tuần đặt hàng",
       "Khách hàng",
       "Ban",
       "Trạng thái",
@@ -1322,9 +1323,9 @@ function OrderStatisticsPanel({
                   />
                 </div>
                 <p className="muted">
-                  Đơn có ít nhất một đợt nhận hàng, nhóm theo tuần dự kiến của
-                  đơn; ngày nhận thực tế có thể ở tuần sau. Số lượng đã nhận là
-                  lũy kế của đơn.
+                  Đơn có ít nhất một đợt nhận hàng, nhóm theo tuần đặt hàng;
+                  ngày nhận thực tế có thể ở tuần sau. Số lượng đã nhận là lũy
+                  kế của đơn.
                   {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
                 </p>
                 <div className="actions">
@@ -1361,7 +1362,7 @@ function OrderStatisticsPanel({
                   />
                 </div>
                 <p className="muted">
-                  Đơn đã duyệt nhưng chưa nhận đủ trong tuần dự kiến; phần đã
+                  Đơn đã duyệt nhưng chưa nhận đủ trong tuần đặt hàng; phần đã
                   nhận được trừ khỏi số lượng còn lại.
                   {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
                 </p>
@@ -1386,8 +1387,8 @@ function OrderStatisticsPanel({
           <section className="panel" key={week.periodId}>
             <div className="section-head">
               <div>
-                <h2>Tuần {week.periodId}</h2>
-                <small>{weekRange(week.periodId, week.periodId)}</small>
+                <h2>Tuần đặt {week.periodId}</h2>
+                <small>{orderWindowLabel(week.periodId)}</small>
               </div>
               <div className="metric-chips">
                 <span>
@@ -1475,8 +1476,8 @@ function OrderStatisticsPanel({
             <section className="panel" key={week.periodId}>
               <div className="section-head">
                 <div>
-                  <h2>Tuần {week.periodId}</h2>
-                  <small>{weekRange(week.periodId, week.periodId)}</small>
+                  <h2>Tuần đặt {week.periodId}</h2>
+                  <small>{orderWindowLabel(week.periodId)}</small>
                 </div>
                 <div className="metric-chips">
                   {!isFiltered && (
@@ -1649,8 +1650,8 @@ function OrderStatisticsPanel({
             <section className="panel" key={week.periodId}>
               <div className="section-head">
                 <div>
-                  <h2>Tuần {week.periodId}</h2>
-                  <small>{weekRange(week.periodId, week.periodId)}</small>
+                  <h2>Tuần đặt {week.periodId}</h2>
+                  <small>{orderWindowLabel(week.periodId)}</small>
                 </div>
                 <div className="metric-chips">
                   <span>
@@ -1766,8 +1767,8 @@ function OrderStatisticsPanel({
             <section className="panel" key={week.periodId}>
               <div className="section-head">
                 <div>
-                  <h2>Tuần {week.periodId}</h2>
-                  <small>{weekRange(week.periodId, week.periodId)}</small>
+                  <h2>Tuần đặt {week.periodId}</h2>
+                  <small>{orderWindowLabel(week.periodId)}</small>
                 </div>
                 <div className="metric-chips">
                   <span>
@@ -1859,7 +1860,7 @@ function OrderStatisticsPanel({
                 <p className="muted">
                   {isFiltered
                     ? "Không có đơn phù hợp với bộ lọc."
-                    : "Chưa có đợt nhận hàng nào trong tuần dự kiến này."}
+                    : "Chưa có đợt nhận hàng nào trong tuần đặt hàng này."}
                 </p>
               )}
             </section>

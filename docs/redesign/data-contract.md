@@ -73,18 +73,20 @@ receipt rows and warehouse movements are never removed. Archived orders are
 excluded from the active order list and exposed separately to admin for restore;
 the command audit keeps the reason and full order snapshot.
 Approved-order statistics count remaining quantity only for APPROVED and
-PARTIALLY_RECEIVED orders, grouped by intendedPeriodId and product; received
-quantity is subtracted and fully received orders do not contribute. The same
-projection returns unreceivedOrders per week (member, order status, ordered/
-received/remaining quantity and product lines) so admins can see who still owes
-a receipt. The same projection also returns receivedOrders per intended week:
-orders with at least one non-voided receipt, with cumulative ordered/received/
-remaining quantities per product, receipt count, first/last receipt time and the
-distinct calendar weeks in which the goods were actually received. Voided receipt
-lots never contribute. Not-ordered members are active members with no order that week. Each week
-also reports active distributors created before the week ends as
-eligibleMembers/orderedMembers; notOrderedMembers lists those without any order
-in that intended week, excluding REJECTED and CANCELLED orders. Each week also
+PARTIALLY_RECEIVED orders, grouped by order-placement week (Saturday-before
+through Friday) and product; received quantity is subtracted and fully received
+orders do not contribute. The same projection returns unreceivedOrders per
+order-placement week (member, order status, ordered/received/remaining quantity
+and product lines) so admins can see who still owes a receipt. The same
+projection also returns receivedOrders per order-placement week: orders with at
+least one non-voided receipt, with cumulative ordered/received/remaining
+quantities per product, receipt count, first/last receipt time and the distinct
+calendar weeks in which the goods were actually received. Voided receipt lots
+never contribute. Not-ordered members are active members with no order placed in
+that order-placement week. Each week also reports active distributors created
+before the week ends as eligibleMembers/orderedMembers; notOrderedMembers lists
+those without any order placed in that week, excluding REJECTED and CANCELLED
+orders. Each week also
 reports kpiChecks: the full ordered value (quantity × order price, including
 PENDING) of all non-REJECTED/non-CANCELLED orders for each member, grouped by the
 order-placement week (Saturday-before through Friday); the intendedPeriodId is

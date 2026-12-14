@@ -2,6 +2,8 @@ const { objectId, one, many } = require("./db");
 
 const number = (value) => (value == null ? null : Number(value));
 const json = (value) => (value == null ? null : JSON.stringify(value));
+const orderWeekSql = (alias = "o") =>
+  `to_char(date_trunc('week', (${alias}.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '2 days'), 'YYYY-MM-DD')`;
 
 function userRow(r) {
   if (!r) return null;
@@ -712,7 +714,7 @@ async function approvedOrderStats(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
-       SELECT o.intended_period_id AS period_id, o.id AS order_id,
+       SELECT ${orderWeekSql("o")} AS period_id, o.id AS order_id,
               o.member_id, o.member_name,
               item->>'productId' AS product_id,
               item->>'productName' AS snapshot_name,
@@ -723,7 +725,7 @@ async function approvedOrderStats(executor, periodIds, createdRange = {}) {
          CROSS JOIN LATERAL jsonb_array_elements(o.items) item
         WHERE o.schema_version = 1
           AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED')
-          AND o.intended_period_id = ANY($1)
+          AND ${orderWeekSql("o")} = ANY($1)
           AND ($2::timestamptz IS NULL OR o.created_at >= $2)
           AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
@@ -764,14 +766,14 @@ async function orderTotalsByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
-       SELECT o.intended_period_id AS period_id, o.id AS order_id,
+       SELECT ${orderWeekSql("o")} AS period_id, o.id AS order_id,
               o.member_id, o.member_name, o.status,
               (item->>'quantity')::int AS quantity,
               (item->>'price')::bigint AS price
          FROM orders o
          CROSS JOIN LATERAL jsonb_array_elements(o.items) item
         WHERE o.schema_version = 1
-          AND o.intended_period_id = ANY($1)
+          AND ${orderWeekSql("o")} = ANY($1)
           AND o.status NOT IN ('REJECTED', 'CANCELLED')
           AND ($2::timestamptz IS NULL OR o.created_at >= $2)
           AND ($3::timestamptz IS NULL OR o.created_at < $3)
@@ -811,14 +813,7 @@ async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
        SELECT o.id AS order_id, o.member_id, o.member_name, o.status,
               o.total_amount, o.created_at,
               COALESCE(u.group_name, '') AS group_name,
-              to_char(
-                date_trunc(
-                  'week',
-                  (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')
-                    + interval '2 days'
-                ),
-                'YYYY-MM-DD'
-              ) AS period_id,
+              ${orderWeekSql("o")} AS period_id,
               COALESCE(
                 (
                   SELECT sum((item->>'quantity')::int)
@@ -915,10 +910,10 @@ async function weeklyOrderRevenue(executor, periodIds, memberIds = null) {
 async function orderMemberIdsByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
-    `SELECT DISTINCT o.intended_period_id AS period_id, o.member_id
+    `SELECT DISTINCT ${orderWeekSql("o")} AS period_id, o.member_id
        FROM orders o
       WHERE o.schema_version = 1
-        AND o.intended_period_id = ANY($1)
+        AND ${orderWeekSql("o")} = ANY($1)
         AND o.status NOT IN ('REJECTED', 'CANCELLED')
         AND ($2::timestamptz IS NULL OR o.created_at >= $2)
         AND ($3::timestamptz IS NULL OR o.created_at < $3)`,
@@ -933,7 +928,7 @@ async function unreceivedOrdersByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
-       SELECT o.id AS order_id, o.intended_period_id AS period_id,
+       SELECT o.id AS order_id, ${orderWeekSql("o")} AS period_id,
               o.member_id, o.member_name, o.status, o.created_at,
               item->>'productId' AS product_id,
               item->>'productName' AS snapshot_name,
@@ -943,7 +938,7 @@ async function unreceivedOrdersByWeek(executor, periodIds, createdRange = {}) {
          CROSS JOIN LATERAL jsonb_array_elements(o.items) item
         WHERE o.schema_version = 1
           AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED')
-          AND o.intended_period_id = ANY($1)
+          AND ${orderWeekSql("o")} = ANY($1)
           AND ($2::timestamptz IS NULL OR o.created_at >= $2)
           AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
@@ -995,7 +990,7 @@ async function receivedOrdersByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
-       SELECT o.id AS order_id, o.intended_period_id AS period_id,
+       SELECT o.id AS order_id, ${orderWeekSql("o")} AS period_id,
               o.member_id, o.member_name, o.status, o.created_at, o.deleted_at,
               item->>'productId' AS product_id,
               item->>'productName' AS snapshot_name,
@@ -1004,7 +999,7 @@ async function receivedOrdersByWeek(executor, periodIds, createdRange = {}) {
          FROM orders o
          CROSS JOIN LATERAL jsonb_array_elements(o.items) item
         WHERE o.schema_version = 1
-          AND o.intended_period_id = ANY($1)
+          AND ${orderWeekSql("o")} = ANY($1)
           AND ($2::timestamptz IS NULL OR o.created_at >= $2)
           AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
