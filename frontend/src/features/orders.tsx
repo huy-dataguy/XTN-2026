@@ -30,12 +30,27 @@ import {
   monday,
   nowLocal,
   orderStatus,
+  shortDate,
+  today,
   useOffset,
   useWrite,
   weekRange,
 } from "../shared/ui";
 
 const fetchProducts = () => api<Page<Product>>("/products?limit=200");
+
+// Đơn của một tuần mở từ thứ Bảy trước tuần (2 ngày trước thứ Hai)
+// và đóng cuối thứ Sáu, nên Chủ nhật thuộc tuần kế tiếp.
+const orderWeekKey = (value: string) =>
+  monday(new Date(`${addDays(value, 2)}T00:00:00Z`));
+const orderWeek = () =>
+  new Date(`${today()}T00:00:00Z`).getUTCDay() === 0
+    ? addDays(today(), 1)
+    : monday();
+const orderWeekRange = (from: string, to: string) =>
+  `${shortDate(`${addDays(from, -2)}T00:00:00+07:00`)} – ${shortDate(
+    `${addDays(to, 4)}T00:00:00+07:00`,
+  )}`;
 
 type OrdersView =
   | "orders"
@@ -50,13 +65,31 @@ export default function Orders({ user }: { user: User }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
   const [receivingId, setReceivingId] = useState<string | null>(null);
-  const [undoing, setUndoing] = useState<Order | null>(null);
+  const [correctingId, setCorrectingId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState<Order | null>(null);
   const [view, setView] = useState<OrdersView>("orders");
+  const [weekRangeFilter, setWeekRangeFilter] = useState<{
+    from: string;
+    to: string;
+  } | null>(() =>
+    user.role === "ADMIN" ? { from: orderWeek(), to: orderWeek() } : null,
+  );
   const query = useQuery({
-    queryKey: ["orders", offset],
-    queryFn: () => api<Page<Order>>(`/orders?offset=${offset}`),
+    queryKey: [
+      "orders",
+      offset,
+      weekRangeFilter?.from || null,
+      weekRangeFilter?.to || null,
+    ],
+    queryFn: () => {
+      const params = new URLSearchParams({ offset: String(offset) });
+      if (weekRangeFilter) {
+        params.set("from", weekRangeFilter.from);
+        params.set("to", weekRangeFilter.to);
+      }
+      return api<Page<Order>>(`/orders?${params.toString()}`);
+    },
   });
   const catalog = useQuery({
     queryKey: ["products", "picker"],
@@ -72,6 +105,18 @@ export default function Orders({ user }: { user: User }) {
       ),
     [catalog.data],
   );
+  const updateWeek = (patch: Partial<{ from: string; to: string }>) => {
+    setOffset(0);
+    setWeekRangeFilter((current) => {
+      const base = current || { from: orderWeek(), to: orderWeek() };
+      const next = { ...base, ...patch };
+      if (next.from > next.to) {
+        if (patch.from) next.to = next.from;
+        else next.from = next.to;
+      }
+      return next;
+    });
+  };
 
   return (
     <>
@@ -82,7 +127,7 @@ export default function Orders({ user }: { user: User }) {
           </h1>
           <p>
             {view === "orders"
-              ? "Theo dõi yêu cầu và xác nhận hàng thực nhận."
+              ? "Theo dõi yêu cầu; đơn đã nhận đủ được ẩn khỏi danh sách."
               : "Tổng hợp đơn đã duyệt, đã nhận và còn thiếu theo tuần."}
           </p>
         </div>
@@ -115,11 +160,50 @@ export default function Orders({ user }: { user: User }) {
       )}
 
       {isAdmin && view !== "orders" && (
-        <OrderStatisticsPanel tab={view} onReceive={setReceivingId} />
+        <OrderStatisticsPanel
+          tab={view}
+          onReceive={setReceivingId}
+          onCorrectReceipt={setCorrectingId}
+        />
       )}
 
       {view === "orders" && (
         <>
+          <div className="toolbar">
+            <small className="muted">
+              {weekRangeFilter
+                ? `Đơn tạo ${orderWeekRange(weekRangeFilter.from, weekRangeFilter.to)}`
+                : "Tất cả đơn đã tạo"}
+            </small>
+            <div className="toolbar-filters">
+              {weekRangeFilter && (
+                <WeekPicker
+                  from={weekRangeFilter.from}
+                  to={weekRangeFilter.to}
+                  setFrom={(value) => updateWeek({ from: value })}
+                  setTo={(value) => updateWeek({ to: value })}
+                  startOffset={-2}
+                  endOffset={4}
+                  toWeek={orderWeekKey}
+                  currentWeek={orderWeek}
+                />
+              )}
+              <button
+                type="button"
+                className="btn sm"
+                onClick={() => {
+                  setOffset(0);
+                  setWeekRangeFilter(
+                    weekRangeFilter
+                      ? null
+                      : { from: orderWeek(), to: orderWeek() },
+                  );
+                }}
+              >
+                {weekRangeFilter ? "Tất cả đơn" : "Đơn tuần này"}
+              </button>
+            </div>
+          </div>
           {query.error && <ErrorNotice error={query.error} />}
       {query.isPending && <p className="loading">Đang tải đơn hàng…</p>}
 
@@ -172,14 +256,31 @@ export default function Orders({ user }: { user: User }) {
       {query.data && !query.data.items.length && (
         <EmptyState
           icon="orders"
-          title="Chưa có yêu cầu cấp hàng"
+          title={
+            weekRangeFilter
+              ? "Không có đơn trong tuần đã chọn"
+              : "Không có đơn đang xử lý"
+          }
           description={
-            user.role === "DISTRIBUTOR"
-              ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm."
-              : "Yêu cầu từ thành viên sẽ xuất hiện tại đây."
+            weekRangeFilter
+              ? "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
+              : user.role === "DISTRIBUTOR"
+                ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
+                : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
           }
           action={
-            user.role === "DISTRIBUTOR" ? (
+            weekRangeFilter ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setOffset(0);
+                  setWeekRangeFilter(null);
+                }}
+              >
+                Xem tất cả đơn
+              </button>
+            ) : user.role === "DISTRIBUTOR" ? (
               <button
                 type="button"
                 className="btn primary"
@@ -199,7 +300,7 @@ export default function Orders({ user }: { user: User }) {
             order={order}
             isAdmin={isAdmin}
             onEdit={() => setEditing(order)}
-            onUndoReceipts={() => setUndoing(order)}
+            onUndoReceipts={() => setCorrectingId(order.id)}
             onCancel={() => setCanceling(order)}
             onDelete={() => setDeleting(order)}
           />
@@ -225,10 +326,10 @@ export default function Orders({ user }: { user: User }) {
         />
       )}
 
-      {undoing && (
+      {correctingId && (
         <ReceiptCorrectionDialog
-          order={undoing}
-          onClose={() => setUndoing(null)}
+          orderId={correctingId}
+          onClose={() => setCorrectingId(null)}
         />
       )}
 
@@ -698,23 +799,31 @@ function WeekPicker({
   to,
   setFrom,
   setTo,
+  startOffset = 0,
+  endOffset = 6,
+  toWeek = (value: string) => monday(new Date(value)),
+  currentWeek = monday,
 }: {
   from: string;
   to: string;
   setFrom: (value: string) => void;
   setTo: (value: string) => void;
+  startOffset?: number;
+  endOffset?: number;
+  toWeek?: (value: string) => string;
+  currentWeek?: () => string;
 }) {
   const weekKey = (value: string) => {
     if (!value) return null;
     const picked = new Date(value);
-    return Number.isNaN(+picked) ? null : monday(picked);
+    return Number.isNaN(+picked) ? null : toWeek(value);
   };
   return (
     <div className="week-picker">
       <input
         type="date"
         aria-label="Từ tuần"
-        value={from}
+        value={addDays(from, startOffset)}
         onChange={(event) => {
           const next = weekKey(event.target.value);
           if (!next) return;
@@ -726,8 +835,8 @@ function WeekPicker({
       <input
         type="date"
         aria-label="Đến tuần"
-        min={from}
-        value={addDays(to, 6)}
+        min={addDays(from, startOffset)}
+        value={addDays(to, endOffset)}
         onChange={(event) => {
           const next = weekKey(event.target.value);
           if (!next) return;
@@ -739,7 +848,7 @@ function WeekPicker({
         type="button"
         className="btn sm"
         onClick={() => {
-          const current = monday();
+          const current = currentWeek();
           setFrom(current);
           setTo(current);
         }}
@@ -753,9 +862,11 @@ function WeekPicker({
 function OrderStatisticsPanel({
   tab,
   onReceive,
+  onCorrectReceipt,
 }: {
   tab: Exclude<OrdersView, "orders">;
   onReceive: (orderId: string) => void;
+  onCorrectReceipt: (orderId: string) => void;
 }) {
   const [from, setFrom] = useState(monday());
   const [to, setTo] = useState(from);
@@ -1607,6 +1718,15 @@ function OrderStatisticsPanel({
                           </span>
                         </span>
                       </summary>
+                      <div className="actions">
+                        <button
+                          type="button"
+                          className="btn sm ghost"
+                          onClick={() => onCorrectReceipt(order.orderId)}
+                        >
+                          Sửa xác nhận nhận hàng
+                        </button>
+                      </div>
                       <div className="line-list">
                         {order.lines.map((line) => (
                           <div className="line-row" key={line.productId}>
@@ -1998,6 +2118,39 @@ function ReceiptForm({
 }
 
 function ReceiptCorrectionDialog({
+  orderId,
+  onClose,
+}: {
+  orderId: string;
+  onClose: () => void;
+}) {
+  const lookup = useQuery({
+    queryKey: ["order", orderId],
+    queryFn: () => api<Order>(`/orders/${orderId}`),
+  });
+  if (lookup.data)
+    return <ReceiptCorrectionForm order={lookup.data} onClose={onClose} />;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Sửa xác nhận nhận hàng"
+      footer={
+        <button type="button" className="btn" onClick={onClose}>
+          Đóng
+        </button>
+      }
+    >
+      {lookup.error ? (
+        <ErrorNotice error={lookup.error} />
+      ) : (
+        <p className="loading">Đang tải đơn…</p>
+      )}
+    </Dialog>
+  );
+}
+
+function ReceiptCorrectionForm({
   order,
   onClose,
 }: {

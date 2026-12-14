@@ -1,5 +1,25 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (đơn hàng): danh sách **Đơn cấp hàng** có bộ lọc tuần giống
+các tab thống kê bên trong. Quản trị mở trang mặc định ở **tuần đơn hiện tại**;
+tuần đơn mở từ **thứ Bảy trước tuần** đến hết **thứ Sáu**, nên Chủ nhật thuộc
+tuần kế tiếp và các tuần order gối nhau; riêng Chủ nhật trang mặc định chuyển
+sang tuần mới bắt đầu thứ Hai hôm sau. Có nút **Tất cả đơn** để bỏ lọc; thành
+viên mặc định xem tất cả đơn của mình. Đơn đã nhận đủ (`RECEIVED`) rời danh sách
+đơn đang xử lý; quản trị xem lại và **Sửa xác nhận nhận hàng** ngay trong tab
+**Đã nhận hàng** của phần thống kê. API `GET /api/v1/orders` nhận thêm cặp
+`from`/`to` (khóa tuần bắt đầu thứ Hai, bắt buộc đi cùng nhau) và lọc theo thời
+điểm tạo đơn trong cửa sổ thứ Bảy–thứ Sáu tương ứng, vẫn giữ phân trang, sắp xếp
+theo tên khách và phạm vi thành viên.
+Không đổi nghiệp vụ duyệt đơn, tồn kho hay tài chính. Đã kiểm chứng typecheck,
+lint, build frontend; Playwright với API mock ở 1440/820/390px cho thấy mặc định
+chỉ hiện đơn trong tuần, nút **Tất cả đơn** hiện thêm đơn cũ, không tràn ngang,
+không lỗi trang. Test tích hợp mới cho lọc tuần (biên Chủ nhật, thứ Sáu 23:00
+và thứ Bảy sang tuần mới) chạy pass trên PostgreSQL tạm;
+8 test tích hợp còn lại vẫn lỗi y như baseline trước thay đổi (môi trường/ngày
+tháng, không liên quan lọc tuần) và cần chạy lại trên database `xtn_test*` chuẩn
+khi có `TEST_DATABASE_URL`.
+
 Cập nhật 2026-12-10 (đơn hàng): danh sách **Đơn cấp hàng** sắp theo tên khách
 để nhiều đơn của cùng một người nằm cạnh nhau (mới nhất trước trong từng khách).
 Quản trị có nút **Đóng gói xong** / **Bỏ đóng gói** trên đơn đã duyệt; dấu

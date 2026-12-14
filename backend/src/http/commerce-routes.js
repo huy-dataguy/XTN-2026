@@ -105,12 +105,21 @@ function commerceRoutes() {
   router.get(
     "/orders",
     list(
-      (req, { limit, offset }) =>
-        repo.listOrders(getPool(), {
+      (req, { limit, offset }) => {
+        const range = p.parse(
+          p.z.object({ from: p.week.optional(), to: p.week.optional() }),
+          req.query,
+        );
+        if (!!range.from !== !!range.to || (range.from && range.from > range.to))
+          p.fail(400, "INVALID_RANGE", "Khoảng tuần không hợp lệ");
+        return repo.listOrders(getPool(), {
           memberId: commerce.scoped(req.actor),
           limit,
           offset,
-        }),
+          from: range.from,
+          to: range.to,
+        });
+      },
       commerce.orderDTO,
     ),
   );

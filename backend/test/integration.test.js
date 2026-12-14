@@ -437,6 +437,16 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       admin,
     );
     assert.equal(received.order.status, "RECEIVED");
+    const activeAfterReceipt = await ok(
+      "/orders?limit=200",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      activeAfterReceipt.items.some((item) => item.id === order.id),
+      false,
+    );
     const lot = received.receipts[0];
     // Reports for a past week require an admin extension.
     assert.equal(
@@ -1176,6 +1186,68 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
     assert.ok(event);
     assert.equal(event.sourceId, order.id);
+  });
+
+  await t.test("order list filters by order week incl. Sunday and Friday close", async () => {
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        intendedPeriodId: W2,
+      },
+      member,
+    );
+    const mondayStart = +bounds(currentWeek).start;
+    const listedIn = async (key) =>
+      (
+        await ok(
+          `/orders?limit=200&from=${key}&to=${key}`,
+          "GET",
+          undefined,
+          admin,
+        )
+      ).items.some((item) => item.id === order.id);
+    const setCreatedAt = (value) =>
+      query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+        order.id,
+        value.toISOString(),
+      ]);
+
+    await setCreatedAt(new Date(mondayStart - 86400000 + 10 * 3600000));
+    assert.equal(await listedIn(currentWeek), true, "Chủ nhật phải thuộc tuần");
+    await setCreatedAt(new Date(mondayStart + 5 * 86400000 - 3600000));
+    assert.equal(await listedIn(currentWeek), true, "Thứ 6 23:00 vẫn trong tuần");
+    await setCreatedAt(new Date(mondayStart + 5 * 86400000 + 10 * 3600000));
+    assert.equal(await listedIn(currentWeek), false, "Thứ 7 đã sang tuần mới");
+    assert.equal(await listedIn(W1), false);
+    assert.equal(
+      (await request(`/orders?from=${currentWeek}`, "GET", undefined, admin))
+        .status,
+      400,
+    );
+    assert.equal(
+      (await request(`/orders?from=${W2}&to=${W1}`, "GET", undefined, admin))
+        .status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "/orders?from=2026-12-15&to=2026-12-15",
+          "GET",
+          undefined,
+          admin,
+        )
+      ).status,
+      400,
+    );
+    await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: 0 },
+      member,
+    );
   });
 
   await t.test("account deletion blocks login and keeps referenced history", async () => {

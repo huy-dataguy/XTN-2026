@@ -1,4 +1,5 @@
 const { objectId, one, many } = require("./db");
+const { bounds } = require("../domain/policy");
 
 const number = (value) => (value == null ? null : Number(value));
 const json = (value) => (value == null ? null : JSON.stringify(value));
@@ -646,15 +647,33 @@ async function restoreOrder(executor, id) {
     ),
   );
 }
-async function listOrders(executor, { memberId, limit, offset }) {
+async function listOrders(executor, { memberId, limit, offset, from, to }) {
   const orderBy = memberId
     ? "created_at DESC, id DESC"
     : "member_name ASC, created_at DESC, id DESC";
+  const where = [
+    "schema_version = 1",
+    "deleted_at IS NULL",
+    "status <> 'RECEIVED'",
+  ];
+  const params = [];
+  if (memberId) {
+    params.push(memberId);
+    where.push(`member_id = $${params.length}`);
+  }
+  if (from && to) {
+    // Order window cua mot tuan: tu thu Bay truoc tuan den het thu Sau.
+    params.push(new Date(+bounds(from).start - 2 * 86400000).toISOString());
+    where.push(`created_at >= $${params.length}`);
+    params.push(new Date(+bounds(to).end - 2 * 86400000).toISOString());
+    where.push(`created_at < $${params.length}`);
+  }
+  params.push(limit, offset);
   const rows = await many(
     executor,
-    `SELECT * FROM orders WHERE schema_version = 1 AND deleted_at IS NULL ${memberId ? "AND member_id = $3" : ""}
-     ORDER BY ${orderBy} OFFSET $1 LIMIT $2`,
-    memberId ? [offset, limit, memberId] : [offset, limit],
+    `SELECT * FROM orders WHERE ${where.join(" AND ")}
+     ORDER BY ${orderBy} OFFSET $${params.length} LIMIT $${params.length - 1}`,
+    params,
   );
   return rows.map(orderRow);
 }
