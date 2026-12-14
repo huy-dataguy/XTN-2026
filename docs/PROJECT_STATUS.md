@@ -18,7 +18,10 @@ Playwright mock ở 1440/390px xác nhận đúng thứ tự 7 tab, mỗi tab đ
 và trạng thái, bộ lọc mặc định tuần hiện tại và đổi tuần được, không tràn ngang,
 không lỗi trang; test tích hợp mới cho lọc tuần, chuyển stage duyệt → đóng gói →
 nhận một phần → nhận đủ chạy pass trên PostgreSQL tạm; 8 test cũ vẫn lỗi y như
-baseline trước thay đổi (môi trường/ngày tháng, không liên quan đơn hàng).
+baseline trước thay đổi (môi trường/ngày tháng, không liên quan đơn hàng). Đã
+deploy production ngày 2026-12-14: API https://xtn-api.vercel.app
+(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
+(`/orders` trả 200; bundle mới có đủ 7 tab và nút **Bộ lọc tuần**).
 
 Cập nhật 2026-12-14 (đơn hàng): danh sách **Đơn cấp hàng** có bộ lọc tuần giống
 các tab thống kê bên trong. Quản trị mở trang mặc định ở **tuần đơn hiện tại**;
