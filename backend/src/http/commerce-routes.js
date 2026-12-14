@@ -144,13 +144,39 @@ function commerceRoutes() {
     "/orders/statistics",
     admin,
     async (req, res) => {
+      const day = p.z.iso.date();
       const input = p.parse(
-        p.z.object({ from: p.week, to: p.week }).strict(),
+        p.z
+          .object({
+            from: p.week,
+            to: p.week,
+            createdFrom: day.optional(),
+            createdTo: day.optional(),
+          })
+          .strict(),
         req.query,
       );
+      if (
+        !!input.createdFrom !== !!input.createdTo ||
+        (input.createdFrom && input.createdFrom > input.createdTo)
+      )
+        p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+      const createdRange = input.createdFrom
+        ? {
+            start: new Date(`${input.createdFrom}T00:00:00+07:00`),
+            end: new Date(
+              +new Date(`${input.createdTo}T00:00:00+07:00`) + 86400000,
+            ),
+          }
+        : null;
       res.json(
         await snapshot((tx) =>
-          orderStatistics.approvedWeekly(input.from, input.to, tx),
+          orderStatistics.approvedWeekly(
+            input.from,
+            input.to,
+            tx,
+            createdRange,
+          ),
         ),
       );
     },

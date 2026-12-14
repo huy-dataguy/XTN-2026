@@ -88,8 +88,11 @@ approved and not packed, delivering is packed or partially received; fully
 received orders leave these stages. In the default window the preceding Saturday
 through Friday covers a week, so Sunday placements belong to the upcoming Monday
 week and consecutive order weeks overlap at the weekend. On Sunday the current
-order week is the new week starting the next day. The three weekly statistics
-tabs map the selected dates to the intended Monday-based weeks. Receipt
+order week is the new week starting the next day. Every tab shares the same
+arbitrary date range; the weekly statistics endpoint receives the selected-range
+weeks plus `createdFrom`/`createdTo` and filters orders by creation date before
+grouping them into intended Monday-based weeks, so partial weeks are honoured.
+Receipt
 confirmation for delivered orders happens in the Đang giao tab and loads the
 selected order through `GET /api/v1/orders/:id`; the Đã nhận tab exposes received
 orders per intended week and allows undoing a receipt confirmation.

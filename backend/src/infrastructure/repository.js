@@ -706,7 +706,7 @@ async function countLegacyOrders(executor) {
   );
   return row.count;
 }
-async function approvedOrderStats(executor, periodIds) {
+async function approvedOrderStats(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
@@ -722,6 +722,8 @@ async function approvedOrderStats(executor, periodIds) {
         WHERE o.schema_version = 1
           AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED')
           AND o.intended_period_id = ANY($1)
+          AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+          AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
           AND item ? 'productId'
           AND (item->>'quantity') ~ '^[0-9]{1,9}$'
@@ -742,7 +744,7 @@ async function approvedOrderStats(executor, periodIds) {
       GROUP BY l.period_id, l.member_id, u.name, l.member_name, l.product_id, p.name
      HAVING sum(GREATEST(l.quantity - l.received_quantity, 0)) > 0
       ORDER BY l.period_id, product_name, member_name`,
-    [periodIds],
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,
@@ -756,7 +758,8 @@ async function approvedOrderStats(executor, periodIds) {
     orderIds: row.order_ids || [],
   }));
 }
-async function orderTotalsByWeek(executor, periodIds) {  const rows = await many(
+async function orderTotalsByWeek(executor, periodIds, createdRange = {}) {
+  const rows = await many(
     executor,
     `WITH lines AS (
        SELECT o.intended_period_id AS period_id, o.id AS order_id,
@@ -768,6 +771,8 @@ async function orderTotalsByWeek(executor, periodIds) {  const rows = await many
         WHERE o.schema_version = 1
           AND o.intended_period_id = ANY($1)
           AND o.status NOT IN ('REJECTED', 'CANCELLED')
+          AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+          AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
           AND item ? 'productId'
           AND (item->>'quantity') ~ '^[0-9]{1,9}$'
@@ -784,7 +789,7 @@ async function orderTotalsByWeek(executor, periodIds) {  const rows = await many
        LEFT JOIN users u ON u.id = l.member_id
       GROUP BY l.period_id, l.member_id, u.group_name
       ORDER BY l.period_id, amount DESC, member_name`,
-    [periodIds],
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,
@@ -797,7 +802,7 @@ async function orderTotalsByWeek(executor, periodIds) {  const rows = await many
     amount: Number(row.amount),
   }));
 }
-async function kpiOrdersByWeek(executor, periodIds) {
+async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `SELECT o.intended_period_id AS period_id, o.member_id, o.id AS order_id,
@@ -807,8 +812,10 @@ async function kpiOrdersByWeek(executor, periodIds) {
         AND o.deleted_at IS NULL
         AND o.intended_period_id = ANY($1)
         AND o.status NOT IN ('REJECTED', 'CANCELLED')
+        AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR o.created_at < $3)
       ORDER BY o.intended_period_id, o.member_id, o.created_at, o.id`,
-    [periodIds],
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,
@@ -819,22 +826,24 @@ async function kpiOrdersByWeek(executor, periodIds) {
     createdAt: row.created_at,
   }));
 }
-async function orderMemberIdsByWeek(executor, periodIds) {
+async function orderMemberIdsByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
-    `SELECT DISTINCT intended_period_id AS period_id, member_id
-       FROM orders
-      WHERE schema_version = 1
-        AND intended_period_id = ANY($1)
-        AND status NOT IN ('REJECTED', 'CANCELLED')`,
-    [periodIds],
+    `SELECT DISTINCT o.intended_period_id AS period_id, o.member_id
+       FROM orders o
+      WHERE o.schema_version = 1
+        AND o.intended_period_id = ANY($1)
+        AND o.status NOT IN ('REJECTED', 'CANCELLED')
+        AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+        AND ($3::timestamptz IS NULL OR o.created_at < $3)`,
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,
     memberId: row.member_id,
   }));
 }
-async function unreceivedOrdersByWeek(executor, periodIds) {
+async function unreceivedOrdersByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
@@ -849,6 +858,8 @@ async function unreceivedOrdersByWeek(executor, periodIds) {
         WHERE o.schema_version = 1
           AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED')
           AND o.intended_period_id = ANY($1)
+          AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+          AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
           AND item ? 'productId'
           AND (item->>'quantity') ~ '^[0-9]{1,9}$'
@@ -878,7 +889,7 @@ async function unreceivedOrdersByWeek(executor, periodIds) {
                l.member_name, l.status, l.created_at
      HAVING sum(GREATEST(l.quantity - l.received_quantity, 0)) > 0
       ORDER BY l.period_id, member_name, l.created_at, l.order_id`,
-    [periodIds],
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,
@@ -894,7 +905,7 @@ async function unreceivedOrdersByWeek(executor, periodIds) {
     lines: row.lines || [],
   }));
 }
-async function receivedOrdersByWeek(executor, periodIds) {
+async function receivedOrdersByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
     `WITH lines AS (
@@ -908,6 +919,8 @@ async function receivedOrdersByWeek(executor, periodIds) {
          CROSS JOIN LATERAL jsonb_array_elements(o.items) item
         WHERE o.schema_version = 1
           AND o.intended_period_id = ANY($1)
+          AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+          AND ($3::timestamptz IS NULL OR o.created_at < $3)
           AND jsonb_typeof(item) = 'object'
           AND item ? 'productId'
           AND (item->>'quantity') ~ '^[0-9]{1,9}$'
@@ -972,7 +985,7 @@ async function receivedOrdersByWeek(executor, periodIds) {
                ro.received_quantity, u.name, u.group_name, ri.receipt_count,
                ri.first_received_at, ri.last_received_at, ri.received_weeks
       ORDER BY ro.period_id, member_name, ro.created_at, ro.order_id`,
-    [periodIds],
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,

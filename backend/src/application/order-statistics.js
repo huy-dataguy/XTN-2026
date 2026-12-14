@@ -23,14 +23,18 @@ const emptyWeek = (periodId) => ({
   belowKpiMembers: 0,
 });
 
-async function approvedWeekly(from, to, tx) {
+async function approvedWeekly(from, to, tx, createdRange = null) {
   const keys = weeks(from, to);
-  const rows = await repo.approvedOrderStats(tx, keys);
-  const orderTotals = await repo.orderTotalsByWeek(tx, keys);
-  const kpiOrderRows = await repo.kpiOrdersByWeek(tx, keys);
-  const orderedRows = await repo.orderMemberIdsByWeek(tx, keys);
-  const unreceivedRows = await repo.unreceivedOrdersByWeek(tx, keys);
-  const receivedRows = await repo.receivedOrdersByWeek(tx, keys);
+  const rows = await repo.approvedOrderStats(tx, keys, createdRange);
+  const orderTotals = await repo.orderTotalsByWeek(tx, keys, createdRange);
+  const kpiOrderRows = await repo.kpiOrdersByWeek(tx, keys, createdRange);
+  const orderedRows = await repo.orderMemberIdsByWeek(tx, keys, createdRange);
+  const unreceivedRows = await repo.unreceivedOrdersByWeek(
+    tx,
+    keys,
+    createdRange,
+  );
+  const receivedRows = await repo.receivedOrdersByWeek(tx, keys, createdRange);
   const activeMembers = await repo.listMembers(tx, {
     createdBefore: bounds(keys[keys.length - 1]).end,
     activeOnly: true,

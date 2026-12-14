@@ -191,12 +191,7 @@ export default function Orders({ user }: { user: User }) {
       {isAdmin && weekRangeFilter && (
         <div className="toolbar">
           <small className="muted">
-            {isStageView(view)
-              ? `Đơn tạo ${rangeLabel(weekRangeFilter.from, weekRangeFilter.to)}`
-              : `Tuần ${weekRange(
-                  orderWeekKey(weekRangeFilter.from),
-                  orderWeekKey(weekRangeFilter.to),
-                )}`}
+            Đơn tạo {rangeLabel(weekRangeFilter.from, weekRangeFilter.to)}
           </small>
           <div className="toolbar-filters">
             {isStageView(view) && (
@@ -241,6 +236,8 @@ export default function Orders({ user }: { user: User }) {
           tab={view}
           from={orderWeekKey(weekRangeFilter.from)}
           to={orderWeekKey(weekRangeFilter.to)}
+          rangeFrom={weekRangeFilter.from}
+          rangeTo={weekRangeFilter.to}
           onReceive={setReceivingId}
           onCorrectReceipt={setCorrectingId}
         />
@@ -946,12 +943,16 @@ function OrderStatisticsPanel({
   tab,
   from,
   to,
+  rangeFrom,
+  rangeTo,
   onReceive,
   onCorrectReceipt,
 }: {
   tab: OrderStatsView;
   from: string;
   to: string;
+  rangeFrom: string;
+  rangeTo: string;
   onReceive: (orderId: string) => void;
   onCorrectReceipt: (orderId: string) => void;
 }) {
@@ -959,9 +960,11 @@ function OrderStatisticsPanel({
   const [banFilter, setBanFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const query = useQuery({
-    queryKey: ["order-statistics", from, to],
+    queryKey: ["order-statistics", from, to, rangeFrom, rangeTo],
     queryFn: () =>
-      api<OrderStatistics>(`/orders/statistics?from=${from}&to=${to}`),
+      api<OrderStatistics>(
+        `/orders/statistics?from=${from}&to=${to}&createdFrom=${rangeFrom}&createdTo=${rangeTo}`,
+      ),
   });
   const groupsQuery = useQuery({
     queryKey: ["groups"],
@@ -1145,7 +1148,7 @@ function OrderStatisticsPanel({
             <h2>{tabTitle}</h2>
             {data && (
               <small>
-                {weekRange(data.from, data.to)} · cập nhật{" "}
+                Đơn tạo {rangeLabel(rangeFrom, rangeTo)} · cập nhật{" "}
                 {date(data.asOfRecordedAt)}
               </small>
             )}

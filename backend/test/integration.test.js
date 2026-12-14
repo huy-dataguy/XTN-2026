@@ -1411,6 +1411,27 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       token,
     );
+    const weekStart = +bounds(W2).start;
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      first.id,
+      new Date(weekStart + 10 * 3600000).toISOString(),
+    ]);
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      second.id,
+      new Date(weekStart + 2 * 86400000 + 10 * 3600000).toISOString(),
+    ]);
+    const mondayStats = await ok(
+      `/orders/statistics?from=${W2}&to=${W2}&createdFrom=${W2}&createdTo=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const mondayCheck = mondayStats.weeks[0].kpiChecks.find(
+      (item) => item.memberId === totalMember.id,
+    );
+    assert.equal(mondayCheck.orders, 1);
+    assert.equal(mondayCheck.amount, 60000);
+    assert.equal(mondayCheck.belowKpi, true);
     const stats = await ok(
       `/orders/statistics?from=${W2}&to=${W2}`,
       "GET",
@@ -1430,6 +1451,17 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(
       check.orderBreakdown.reduce((sum, order) => sum + order.amount, 0),
       120000,
+    );
+    assert.equal(
+      (
+        await request(
+          `/orders/statistics?from=${W2}&to=${W2}&createdFrom=${W2}`,
+          "GET",
+          undefined,
+          admin,
+        )
+      ).status,
+      400,
     );
     for (const order of [first, second])
       await ok(

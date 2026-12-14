@@ -1,5 +1,19 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (bộ lọc ngày toàn bộ tab): bộ lọc **Từ ngày/Đến ngày** giờ
+áp dụng cho **cả 7 tab** của trang Đơn cấp hàng. Các tab thống kê gửi thêm
+`createdFrom`/`createdTo` để lọc đơn theo **ngày tạo** trước khi nhóm theo tuần
+dự kiến, nên chọn `10/12–15/12` là đúng khoảng đó, không bị nới thành trọn tuần.
+Nhãn bộ lọc và tiêu đề panel hiển thị đúng khoảng ngày đã chọn; tuần dự kiến vẫn
+hiện trong từng thẻ tuần. API `GET /api/v1/orders/statistics` nhận thêm cặp
+`createdFrom`/`createdTo` (ngày bất kỳ, bắt buộc đi cùng nhau). Không đổi nghiệp
+vụ duyệt đơn, tồn kho hay tài chính. Đã kiểm chứng typecheck, lint, build;
+Playwright mock 1440/390px xác nhận cả tab thống kê nhận đúng
+`createdFrom`/`createdTo`, nhãn hiển thị đúng khoảng ngày, không tràn ngang,
+không lỗi trang; test tích hợp mới lọc KPI theo đúng một ngày trong tuần (một
+đơn được tính, đơn khác bị loại) chạy pass trên PostgreSQL tạm; 8 test cũ vẫn lỗi
+y như baseline trước thay đổi (môi trường/ngày tháng, không liên quan đơn hàng).
+
 Cập nhật 2026-12-14 (KPI đơn + tìm kiếm): tab **Chưa đạt KPI** tính **tổng tất cả
 đơn** của mỗi thành viên trong tuần dự kiến, gồm cả đơn chờ duyệt và bỏ qua đơn
 đã hủy/từ chối; một người có nhiều đơn nhỏ vẫn được tính theo tổng nên có thể
