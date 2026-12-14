@@ -134,9 +134,18 @@ async function weekly(
   const opening = new Map(),
     deltas = new Map(),
     revenueBySlot = new Map(),
+    kpiAmountBySlot = new Map(),
     received = new Map();
   for (const row of await repo.weeklyOrderRevenue(tx, keys, pageIds))
     revenueBySlot.set(`${row.memberId}:${row.periodId}`, row);
+  for (const order of await repo.kpiOrdersByWeek(tx, keys)) {
+    if (order.status === "PENDING") continue;
+    const slot = `${order.memberId}:${order.periodId}`;
+    kpiAmountBySlot.set(
+      slot,
+      safeMoney((kpiAmountBySlot.get(slot) || 0) + order.amount),
+    );
+  }
   trace("order-revenue");
   for (const group of await many(
     tx,
@@ -179,6 +188,7 @@ async function weekly(
     memberTotals = [],
     totals = {
       revenue: 0,
+      kpiAmount: 0,
       sold: 0,
       contribution: 0,
       targetRevenue: 0,
@@ -195,6 +205,7 @@ async function weekly(
         memberId,
         memberName: member.name,
         revenue: 0,
+        kpiAmount: 0,
         sold: 0,
         contribution: 0,
         targetRevenue: 0,
@@ -237,7 +248,9 @@ async function weekly(
               ? "GLOBAL"
               : null,
         complete = true;
+      const kpiAmount = kpiAmountBySlot.get(slot) || 0;
       totals.revenue = safeMoney(totals.revenue + summary.revenue);
+      totals.kpiAmount = safeMoney(totals.kpiAmount + kpiAmount);
       totals.sold = safeMoney(totals.sold + summary.sold);
       totals.targetRevenue = safeMoney(totals.targetRevenue + (target || 0));
       totals.contribution =
@@ -264,7 +277,8 @@ async function weekly(
         targetRevenue: target,
         globalTargetRevenue: globalTarget,
         targetSource,
-        achievement: target > 0 ? (summary.revenue / target) * 100 : null,
+        kpiAmount,
+        achievement: target > 0 ? (kpiAmount / target) * 100 : null,
         opening: before,
         closing: balanceDTO(balance),
         received: received.get(slot) || 0,
@@ -277,6 +291,7 @@ async function weekly(
         revision: period?.revision || 0,
       });
       part.revenue = safeMoney(part.revenue + summary.revenue);
+      part.kpiAmount = safeMoney((part.kpiAmount || 0) + kpiAmount);
       part.sold = safeMoney(part.sold + summary.sold);
       part.targetRevenue = safeMoney(part.targetRevenue + (target || 0));
       part.contribution =
@@ -291,7 +306,7 @@ async function weekly(
         ...part,
         achievement:
           part.complete && !part.missingTargets && part.targetRevenue > 0
-            ? (part.revenue / part.targetRevenue) * 100
+            ? ((part.kpiAmount || 0) / part.targetRevenue) * 100
             : null,
         closing: balanceDTO(balance),
       });
@@ -316,7 +331,7 @@ async function weekly(
   trace("warehouse-costs");
   totals.achievement =
     !totals.missingTargets && !totals.incompleteRows && totals.targetRevenue > 0
-      ? (totals.revenue / totals.targetRevenue) * 100
+      ? (totals.kpiAmount / totals.targetRevenue) * 100
       : null;
   return {
     from,

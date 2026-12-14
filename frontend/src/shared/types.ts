@@ -280,6 +280,7 @@ export interface WeeklyRow {
   group: string;
   periodId: string;
   revenue: number;
+  kpiAmount: number;
   sold: number;
   damaged: number;
   giftGood: number;
@@ -306,6 +307,7 @@ export interface MemberTotal {
   memberId: string;
   memberName: string;
   revenue: number;
+  kpiAmount: number;
   sold: number;
   contribution: number | null;
   targetRevenue: number;
@@ -329,6 +331,7 @@ export interface Weekly {
   rows: WeeklyRow[];
   totals: {
     revenue: number;
+    kpiAmount: number;
     sold: number;
     contribution: number | null;
     targetRevenue: number;
@@ -340,6 +343,7 @@ export interface Weekly {
 export interface FundraisingGroup {
   group: string;
   revenue: number;
+  kpiAmount: number;
   sold: number;
   contribution: number | null;
   targetRevenue: number;
@@ -357,6 +361,7 @@ export interface FundraisingMember {
   groupChanged: boolean;
   groupSnapshotKnown: boolean;
   revenue: number;
+  kpiAmount: number;
   sold: number;
   contribution: number | null;
   targetRevenue: number;
@@ -370,6 +375,7 @@ export interface FundraisingMember {
 }
 export interface FundraisingTotals {
   revenue: number;
+  kpiAmount: number;
   sold: number;
   contribution: number | null;
   targetRevenue: number;

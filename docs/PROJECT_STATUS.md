@@ -1,5 +1,18 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (KPI chỉ tính đơn đã duyệt): tab **Chưa đạt KPI** chỉ cộng
+các đơn **đã duyệt** (`APPROVED`, `PARTIALLY_RECEIVED`, `RECEIVED`); đơn
+`PENDING` chỉ hiện số lượng chờ duyệt và **chưa được tính** cho tới khi quản trị
+duyệt. Vì vậy đặt đơn nhưng chưa duyệt, hoặc tổng đơn đã duyệt chưa đủ, vẫn là
+**Chưa đạt**. KPI trên Tổng quan/Thi đua cũng chuyển sang **giá trị đơn đã
+duyệt** trên tuần đặt hàng; doanh thu/lãi đóng góp vẫn tính riêng theo đơn **đã
+nhận đủ** (tuần duyệt). Thứ hạng Thi đua vẫn theo doanh thu đã giao. Dòng KPI
+hiển thị đơn đã duyệt và số chờ duyệt; breakdown chỉ gồm đơn đã duyệt để tổng
+khớp. Đã kiểm chứng typecheck, lint, build; test tích hợp mới xác nhận 2 đơn
+60k chờ duyệt → KPI 0/chưa đạt, duyệt 1 đơn → 60k/chưa đạt, duyệt đủ 2 đơn →
+120k/đạt; 2 test cũ còn lỗi y baseline (mục tiêu KPI/ngày tháng, không liên
+quan).
+
 Cập nhật 2026-12-14 (đồng bộ tuần đặt hàng): toàn bộ tab thống kê đơn
 (**Tổng hợp đơn**, **Chưa đặt**, **Đã nhận**, **Chưa nhận**) giờ nhóm theo
 **tuần đặt hàng** — cửa sổ thứ Bảy trước tuần đến hết thứ Sáu — giống KPI, thay

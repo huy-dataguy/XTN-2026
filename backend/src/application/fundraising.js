@@ -39,6 +39,7 @@ function newGroup(name) {
   return {
     group: name,
     revenue: 0,
+    kpiAmount: 0,
     sold: 0,
     contribution: 0,
     targetRevenue: 0,
@@ -51,6 +52,7 @@ function newGroup(name) {
 
 function addGroup(group, row) {
   group.revenue = safeMoney(group.revenue + row.revenue);
+  group.kpiAmount = safeMoney(group.kpiAmount + row.kpiAmount);
   group.sold = safeMoney(group.sold + row.sold);
   group.targetRevenue = safeMoney(group.targetRevenue + row.targetRevenue);
   group.contribution = addContribution(group.contribution, row.contribution);
@@ -64,6 +66,7 @@ function groupOutput(group) {
   return {
     group: group.group,
     revenue: group.revenue,
+    kpiAmount: group.kpiAmount,
     sold: group.sold,
     contribution: group.contribution,
     targetRevenue: group.targetRevenue,
@@ -73,7 +76,7 @@ function groupOutput(group) {
     participatingMembers: group.participating.size,
     achievement:
       group.complete && group.missingTargets === 0
-        ? percent(group.revenue, group.targetRevenue)
+        ? percent(group.kpiAmount, group.targetRevenue)
         : null,
     rank: null,
   };
@@ -88,6 +91,7 @@ function buildReport(records, keys, periods = new Map()) {
   const memberAgg = new Map();
   const phase = {
     revenue: 0,
+    kpiAmount: 0,
     sold: 0,
     contribution: 0,
     targetRevenue: 0,
@@ -100,6 +104,7 @@ function buildReport(records, keys, periods = new Map()) {
     const groups = new Map();
     const total = {
       revenue: 0,
+      kpiAmount: 0,
       sold: 0,
       contribution: 0,
       targetRevenue: 0,
@@ -110,6 +115,7 @@ function buildReport(records, keys, periods = new Map()) {
 
     for (const row of rows) {
       total.revenue = safeMoney(total.revenue + row.revenue);
+      total.kpiAmount = safeMoney(total.kpiAmount + row.kpiAmount);
       total.sold = safeMoney(total.sold + row.sold);
       total.targetRevenue = safeMoney(total.targetRevenue + row.targetRevenue);
       total.contribution = addContribution(total.contribution, row.contribution);
@@ -118,6 +124,7 @@ function buildReport(records, keys, periods = new Map()) {
       if (row.complete) total.completeMembers++;
 
       phase.revenue = safeMoney(phase.revenue + row.revenue);
+      phase.kpiAmount = safeMoney(phase.kpiAmount + row.kpiAmount);
       phase.sold = safeMoney(phase.sold + row.sold);
       phase.targetRevenue = safeMoney(phase.targetRevenue + row.targetRevenue);
       phase.contribution = addContribution(
@@ -149,6 +156,7 @@ function buildReport(records, keys, periods = new Map()) {
           groupSnapshotKnown: row.groupSnapshotKnown,
           groups: new Set(),
           revenue: 0,
+          kpiAmount: 0,
           sold: 0,
           contribution: 0,
           targetRevenue: 0,
@@ -164,6 +172,7 @@ function buildReport(records, keys, periods = new Map()) {
       member.groupSnapshotKnown = row.groupSnapshotKnown;
       member.groups.add(row.group);
       member.revenue = safeMoney(member.revenue + row.revenue);
+      member.kpiAmount = safeMoney(member.kpiAmount + row.kpiAmount);
       member.sold = safeMoney(member.sold + row.sold);
       member.targetRevenue = safeMoney(member.targetRevenue + row.targetRevenue);
       member.contribution = addContribution(
@@ -192,12 +201,13 @@ function buildReport(records, keys, periods = new Map()) {
         (status === "OPEN" || incompleteMembers > 0),
       totals: {
         revenue: total.revenue,
+        kpiAmount: total.kpiAmount,
         sold: total.sold,
         contribution: total.contribution,
         targetRevenue: total.targetRevenue,
         achievement:
           total.missingTargets === 0 && incompleteMembers === 0
-            ? percent(total.revenue, total.targetRevenue)
+            ? percent(total.kpiAmount, total.targetRevenue)
             : null,
         eligibleMembers: rows.length,
         participatingMembers: total.participatingMembers,
@@ -216,12 +226,13 @@ function buildReport(records, keys, periods = new Map()) {
     groupChanged: member.groups.size > 1,
     groupSnapshotKnown: member.groupSnapshotKnown,
     revenue: member.revenue,
+    kpiAmount: member.kpiAmount,
     sold: member.sold,
     contribution: member.contribution,
     targetRevenue: member.targetRevenue,
     achievement:
       member.complete && member.missingTargets === 0
-        ? percent(member.revenue, member.targetRevenue)
+        ? percent(member.kpiAmount, member.targetRevenue)
         : null,
     complete: member.complete,
     missingTargets: member.missingTargets,
@@ -243,12 +254,13 @@ function buildReport(records, keys, periods = new Map()) {
     members,
     totals: {
       revenue: phase.revenue,
+      kpiAmount: phase.kpiAmount,
       sold: phase.sold,
       contribution: phase.contribution,
       targetRevenue: phase.targetRevenue,
       achievement:
         phase.missingTargets === 0 && incompleteMembers === 0
-          ? percent(phase.revenue, phase.targetRevenue)
+          ? percent(phase.kpiAmount, phase.targetRevenue)
           : null,
       eligibleMembers: members.length,
       participatingMembers: members.filter(
@@ -314,6 +326,15 @@ async function statistics(from, to, tx) {
   const revenueMap = new Map(
     revenueRows.map((row) => [`${row.memberId}:${row.periodId}`, row]),
   );
+  const kpiAmountBySlot = new Map();
+  for (const order of await repo.kpiOrdersByWeek(tx, keys)) {
+    if (order.status === "PENDING") continue;
+    const slot = `${order.memberId}:${order.periodId}`;
+    kpiAmountBySlot.set(
+      slot,
+      safeMoney((kpiAmountBySlot.get(slot) || 0) + order.amount),
+    );
+  }
   const endByWeek = new Map(
     keys.map((key) => [key, +bounds(key).end]),
   );
@@ -326,6 +347,7 @@ async function statistics(from, to, tx) {
       const orderRevenue = revenueMap.get(slot);
       const target = state?.targetRevenue ?? globalTargets.get(key) ?? null;
       const revenue = orderRevenue?.revenue || 0;
+      const kpiAmount = kpiAmountBySlot.get(slot) || 0;
       const sold = orderRevenue?.quantity || 0;
       const contribution = !orderRevenue
         ? 0
@@ -339,12 +361,13 @@ async function statistics(from, to, tx) {
         groupSnapshotKnown: !!state,
         periodId: key,
         revenue,
+        kpiAmount,
         sold,
         targetRevenue: target == null ? 0 : safeMoney(target),
         missingTarget: !(target > 0),
         contribution,
         complete: true,
-        activity: revenue > 0,
+        activity: revenue > 0 || kpiAmount > 0,
       });
     }
   }

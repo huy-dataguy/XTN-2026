@@ -207,12 +207,13 @@ export default function Dashboard({ user }: { user: User }) {
               icon="wallet-in"
             />
             <StatCard
-              label="Hoàn thành KPI"
+              label="KPI đặt hàng"
               value={
                 totals.achievement == null
                   ? "Chưa đủ dữ liệu"
                   : `${totals.achievement.toFixed(1)}%`
               }
+              hint="Tổng giá trị đơn đã duyệt / mục tiêu; đơn chờ duyệt chưa tính."
               icon="tasks"
               tone="amber"
             />
@@ -342,7 +343,7 @@ export default function Dashboard({ user }: { user: User }) {
                   <div className="week-metrics">
                     <span>
                       <strong>{money(selfRow?.targetRevenue ?? null)}</strong>{" "}
-                      KPI tuần
+                      KPI đặt hàng tuần
                       {selfRow?.targetSource === "MEMBER" ? " (riêng)" : ""}
                     </span>
                     <span>

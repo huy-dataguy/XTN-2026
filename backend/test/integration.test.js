@@ -1395,6 +1395,18 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       token,
     );
+    const firstApproved = await ok(
+      `/orders/${first.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const secondApproved = await ok(
+      `/orders/${second.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
     const weekStart = +bounds(W2).start;
     await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
       first.id,
@@ -1426,7 +1438,7 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       (item) => item.memberId === totalMember.id,
     );
     assert.equal(check.orders, 2);
-    assert.equal(check.pendingOrders, 2);
+    assert.equal(check.pendingOrders, 0);
     assert.equal(check.amount, 120000);
     assert.equal(check.targetRevenue, 100000);
     assert.equal(check.achievement, 120);
@@ -1447,13 +1459,18 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       ).status,
       400,
     );
-    for (const order of [first, second])
-      await ok(
-        `/orders/${order.id}/status`,
-        "PUT",
-        { status: "CANCELLED", version: 0 },
-        token,
-      );
+    await ok(
+      `/orders/${first.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: firstApproved.version },
+      token,
+    );
+    await ok(
+      `/orders/${second.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: secondApproved.version },
+      token,
+    );
   });
 
   await t.test("KPI range sums weekly orders before comparing", async () => {
@@ -1515,6 +1532,18 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       token,
     );
+    const lowApproved = await ok(
+      `/orders/${low.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const highApproved = await ok(
+      `/orders/${high.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
     await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
       low.id,
       time(W1, 1),
@@ -1546,13 +1575,131 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(week1.belowKpi, true);
     assert.equal(week2.amount, 90000);
     assert.equal(week2.belowKpi, false);
-    for (const order of [low, high])
+    await ok(
+      `/orders/${low.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: lowApproved.version },
+      token,
+    );
+    await ok(
+      `/orders/${high.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: highApproved.version },
+      token,
+    );
+  });
+
+  await t.test("KPI ignores pending orders until approved", async () => {
+    const password = "pending-kpi-2026";
+    const pendingMember = await repo.createUser(undefined, {
+      username: "pending_kpi",
+      name: "KPI Chờ Duyệt",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(W1, 0),
+    });
+    const token = (
       await ok(
-        `/orders/${order.id}/status`,
-        "PUT",
-        { status: "CANCELLED", version: 0 },
+        "/auth/login",
+        "POST",
+        { username: "pending_kpi", password },
+        null,
+      )
+    ).token;
+    const pendingProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm KPI chờ duyệt",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 30,
+      },
+      admin,
+    );
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: pendingMember.id,
+        periodId: W2,
+        targetRevenue: 100000,
+        reason: "KPI chờ duyệt",
+      },
+      admin,
+    );
+    const makeOrder = () =>
+      ok(
+        "/orders",
+        "POST",
+        {
+          items: [{ productId: pendingProduct.id, quantity: 6 }],
+          intendedPeriodId: W2,
+        },
         token,
       );
+    const first = await makeOrder();
+    const second = await makeOrder();
+    const weekStart = +bounds(W2).start;
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      first.id,
+      new Date(weekStart + 10 * 3600000).toISOString(),
+    ]);
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      second.id,
+      new Date(weekStart + 2 * 86400000 + 10 * 3600000).toISOString(),
+    ]);
+    const statsFor = async () => {
+      const data = await ok(
+        `/orders/statistics?from=${W2}&to=${W2}`,
+        "GET",
+        undefined,
+        admin,
+      );
+      return data.kpiRangeChecks.find(
+        (check) => check.memberId === pendingMember.id,
+      );
+    };
+    let check = await statsFor();
+    assert.equal(check.orders, 0);
+    assert.equal(check.pendingOrders, 2);
+    assert.equal(check.amount, 0);
+    assert.equal(check.belowKpi, true);
+    const firstApproved = await ok(
+      `/orders/${first.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    check = await statsFor();
+    assert.equal(check.orders, 1);
+    assert.equal(check.pendingOrders, 1);
+    assert.equal(check.amount, 60000);
+    assert.equal(check.belowKpi, true);
+    const secondApproved = await ok(
+      `/orders/${second.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    check = await statsFor();
+    assert.equal(check.orders, 2);
+    assert.equal(check.pendingOrders, 0);
+    assert.equal(check.amount, 120000);
+    assert.equal(check.belowKpi, false);
+    await ok(
+      `/orders/${first.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: firstApproved.version },
+      token,
+    );
+    await ok(
+      `/orders/${second.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: secondApproved.version },
+      token,
+    );
   });
 
   await t.test("KPI groups Saturday orders into the upcoming order week", async () => {

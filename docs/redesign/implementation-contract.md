@@ -109,10 +109,11 @@ plus active members who have not ordered. The same projection exposes received
 orders per order-placement week: any order with a non-voided receipt, with
 cumulative received quantities, receipt count/times and the actual receipt weeks,
 so admins can see who has already picked up goods. A separate kpiChecks projection
-sums all non-cancelled/non-rejected order value (including pending) per member
-and order-placement week (Saturday-before through Friday) and compares the total
-with the member-week or global/frozen KPI target, so several smaller orders
-together can meet the KPI. A Saturday order for the previous intended week still
+sums APPROVED/PARTIALLY_RECEIVED/RECEIVED order value per member and
+order-placement week (Saturday-before through Friday) and compares the total with
+the member-week or global/frozen KPI target, so several smaller orders together
+can meet the KPI. PENDING orders are shown separately and do not count until an
+admin approves them. A Saturday order for the previous intended week still
 counts in the upcoming KPI week. Each check carries the
 per-order breakdown and the total is used for the result. The API also returns
 `kpiRangeChecks`, which sums every member order and every weekly KPI target in the
@@ -121,9 +122,10 @@ below only when the range total is below the range target. It does not
 change the approved-only stock projection. The active order list accepts an
 optional `search` term and matches it case-insensitively inside the customer-name
 snapshot. The fundraising leaderboard is a
-read-only projection for every authenticated member over approved declarations:
-weekly and whole-phase revenue/contribution totals plus team and individual
-competition rankings. Team attribution follows each week's member-period group
+read-only projection for every authenticated member over fully received orders:
+weekly and whole-phase revenue/contribution totals, approved-order KPI
+achievement, and team/individual competition rankings by revenue. Team
+attribution follows each week's member-period group
 snapshot, ties share rank, zero revenue is unranked, and the response contains no
 inventory, lot-cost, order or customer detail. Phase ranges are bounded to 52
 weeks. The same projection is exposed read-only at `/api/v1/public/fundraising`

@@ -882,11 +882,11 @@ export default function Fundraising({
           />
 
           <p className="fine-print">
-            Chỉ tính đơn đã duyệt và giao thành công. Xếp hạng theo doanh thu; bằng doanh thu
-            thì đồng hạng. Ban được tính theo nhóm tại từng tuần, thành viên đổi
-            ban có thể xuất hiện ở nhiều ban trong giai đoạn. Lãi đóng góp tính
-            trên phần hàng thành viên đã bán/hư/tặng; chưa gồm chi phí tại kho
-            trung tâm, hoa hồng và chi phí vận hành.
+            KPI tính theo giá trị đơn đã duyệt; xếp hạng theo doanh thu đơn đã
+            giao thành công, bằng doanh thu thì đồng hạng. Ban được tính theo
+            nhóm tại từng tuần, thành viên đổi ban có thể xuất hiện ở nhiều ban
+            trong giai đoạn. Lãi đóng góp tính trên đơn đã giao; chưa gồm chi phí
+            tại kho trung tâm, hoa hồng và chi phí vận hành.
             {publicView
               ? " Trang công khai chỉ đọc; dữ liệu cập nhật theo đơn đã giao thành công."
               : ""}

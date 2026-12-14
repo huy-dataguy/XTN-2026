@@ -1276,11 +1276,11 @@ function OrderStatisticsPanel({
                   />
                 </div>
                 <p className="muted">
-                  Tổng giá trị tất cả đơn của từng thành viên trong khoảng đã
-                  chọn, gồm đơn chờ duyệt; không tính đơn hủy hoặc bị từ chối.
-                  Nhiều đơn được cộng gộp trước khi so KPI. Ưu tiên mục tiêu
-                  riêng của thành viên, sau đó mới dùng KPI chung; KPI của
-                  khoảng nhiều tuần là tổng KPI các tuần.
+                  Chỉ tính đơn đã duyệt (gồm đã duyệt, nhận một phần, nhận đủ);
+                  đơn chờ duyệt chưa được tính. Nhiều đơn được cộng gộp trước
+                  khi so KPI. Ưu tiên mục tiêu riêng của thành viên, sau đó mới
+                  dùng KPI chung; KPI của khoảng nhiều tuần là tổng KPI các
+                  tuần.
                   {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
                 </p>
                 <div className="actions">

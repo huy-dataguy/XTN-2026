@@ -155,14 +155,17 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
       ...(kpiOrdersBySlot.get(key)?.values() || []),
     ]
       .map((memberOrders) => {
+        const approvedOrders = memberOrders.filter(
+          (order) => order.status !== "PENDING",
+        );
         const first = memberOrders[0];
         const amount = safeMoney(
-          memberOrders.reduce(
+          approvedOrders.reduce(
             (sum, order) => safeMoney(sum + order.amount),
             0,
           ),
         );
-        const quantity = memberOrders.reduce(
+        const quantity = approvedOrders.reduce(
           (sum, order) => sum + order.quantity,
           0,
         );
@@ -176,17 +179,15 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
           memberId: first.memberId,
           memberName: first.memberName,
           group: first.group || "",
-          orders: memberOrders.length,
-          pendingOrders: memberOrders.filter(
-            (order) => order.status === "PENDING",
-          ).length,
+          orders: approvedOrders.length,
+          pendingOrders: memberOrders.length - approvedOrders.length,
           quantity,
           amount,
           targetRevenue,
           achievement:
             targetRevenue == null ? null : (amount / targetRevenue) * 100,
           belowKpi: targetRevenue != null && amount < targetRevenue,
-          orderBreakdown: memberOrders.map((order) => ({
+          orderBreakdown: approvedOrders.map((order) => ({
             periodId: order.periodId,
             orderId: order.orderId,
             amount: order.amount,

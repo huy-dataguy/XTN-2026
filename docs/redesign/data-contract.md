@@ -36,7 +36,8 @@ approval-week revenue, never over pending or incomplete orders.
 Range is one or more Vietnam weeks (max 52). It returns phase totals, per-week
 totals and team/member rankings for every authenticated user. Revenue and sold
 come from fully received orders; contribution is nullable when any cost line is
-missing. `targetRevenue` is the member override ?? weekly KPI snapshot ?? phase
+missing. KPI achievement uses approved-order value by order-placement week, while
+rank remains revenue. `targetRevenue` is the member override ?? weekly KPI snapshot ?? phase
 target; missing targets make achievement null. A member-week is eligible when
 the distributor exists before the week end and was not deleted before the range
 start. Team attribution uses the `member_periods.group_name` snapshot for that
@@ -87,11 +88,13 @@ that order-placement week. Each week also reports active distributors created
 before the week ends as eligibleMembers/orderedMembers; notOrderedMembers lists
 those without any order placed in that week, excluding REJECTED and CANCELLED
 orders. Each week also
-reports kpiChecks: the full ordered value (quantity × order price, including
-PENDING) of all non-REJECTED/non-CANCELLED orders for each member, grouped by the
-order-placement week (Saturday-before through Friday); the intendedPeriodId is
-not used for KPI grouping, so a Saturday order for the previous intended week
-still belongs to the upcoming KPI week. It is compared with the member-week
+reports kpiChecks: the full ordered value (quantity × order price) of orders that
+are APPROVED, PARTIALLY_RECEIVED or RECEIVED for each member, grouped by the
+order-placement week (Saturday-before through Friday). PENDING orders are counted
+separately as pendingOrders and do not contribute to the KPI amount until an
+admin approves them; CANCELLED/REJECTED orders never contribute. The
+intendedPeriodId is not used for KPI grouping, so a Saturday order for the
+previous intended week still belongs to the upcoming KPI week. It is compared with the member-week
 target or the global KPI phase (frozen snapshot for closed weeks). belowKpi is
 true when a positive target exists and the order total is lower; the
 approved-only stock projection is not affected by this check. The same response
