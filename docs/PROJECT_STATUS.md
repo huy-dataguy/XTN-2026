@@ -13,6 +13,9 @@ Playwright mock 1440/390px xác nhận cả tab thống kê nhận đúng
 không lỗi trang; test tích hợp mới lọc KPI theo đúng một ngày trong tuần (một
 đơn được tính, đơn khác bị loại) chạy pass trên PostgreSQL tạm; 8 test cũ vẫn lỗi
 y như baseline trước thay đổi (môi trường/ngày tháng, không liên quan đơn hàng).
+Đã deploy production ngày 2026-12-14: API https://xtn-api.vercel.app
+(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
+(`/orders` trả 200; bundle gửi `createdFrom`/`createdTo` cho các tab thống kê).
 
 Cập nhật 2026-12-14 (KPI đơn + tìm kiếm): tab **Chưa đạt KPI** tính **tổng tất cả
 đơn** của mỗi thành viên trong tuần dự kiến, gồm cả đơn chờ duyệt và bỏ qua đơn
