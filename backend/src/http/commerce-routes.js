@@ -107,7 +107,11 @@ function commerceRoutes() {
     list(
       (req, { limit, offset }) => {
         const range = p.parse(
-          p.z.object({ from: p.week.optional(), to: p.week.optional() }),
+          p.z.object({
+            from: p.week.optional(),
+            to: p.week.optional(),
+            stage: p.z.enum(["pending", "preparing", "delivering"]).optional(),
+          }),
           req.query,
         );
         if (!!range.from !== !!range.to || (range.from && range.from > range.to))
@@ -118,6 +122,7 @@ function commerceRoutes() {
           offset,
           from: range.from,
           to: range.to,
+          stage: range.stage,
         });
       },
       commerce.orderDTO,

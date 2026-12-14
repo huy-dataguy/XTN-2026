@@ -77,18 +77,20 @@ received order as packed and clear that marker; the versioned, audited
 `packedAt/packedBy` fields are fulfillment metadata only and never change stock,
 receipts, revenue or period projections. The active order list is sorted by the
 customer-name snapshot so multiple orders from the same customer stay together.
-Admins can narrow the active order list to one or more order-creation weeks with
-`GET /api/v1/orders?from=YYYY-MM-DD&to=YYYY-MM-DD`; both keys are Monday-based
-week identifiers and must be sent together. The order window for a key runs from
-the preceding Saturday 00:00 through Friday 23:59 Vietnam time, so Sunday
-placements belong to the upcoming Monday week and consecutive order weeks overlap
-at the weekend. The orders screen opens on the current order week (on Sunday that
-is the new week starting the next day) with an "all orders" toggle, and pagination
-keeps the selected week range. Fully received orders (`RECEIVED`) leave this
-active list; the Đã nhận hàng statistics tab is where admins review them and undo
-a receipt confirmation if needed.
-Receipt confirmation lives in the Chưa nhận hàng statistics tab and loads the
-selected order through `GET /api/v1/orders/:id` before submitting the receipt.
+Admins see seven ordered tabs — Chưa duyệt, Đang chuẩn bị hàng, Đang giao, Đã
+nhận, Chưa đặt, Chưa đạt KPI, Tổng hợp đơn — and the screen opens on Chưa duyệt.
+Every tab defaults to the current order week; another week is only shown after
+using the week filter. The active-order endpoint accepts
+`stage=pending|preparing|delivering` together with the optional `from`/`to` week
+keys (both or neither, Monday-based). Pending is `PENDING`, preparing is approved
+and not packed, delivering is packed or partially received; fully received
+orders leave these stages. The order window for a key runs from the preceding
+Saturday 00:00 through Friday 23:59 Vietnam time, so Sunday placements belong to
+the upcoming Monday week and consecutive order weeks overlap at the weekend. On
+Sunday the current order week is the new week starting the next day. Receipt
+confirmation for delivered orders happens in the Đang giao tab and loads the
+selected order through `GET /api/v1/orders/:id`; the Đã nhận tab exposes received
+orders per intended week and allows undoing a receipt confirmation.
 Weekly approved-order statistics are a read-only projection over orders, excluding
 fully received/cancelled/rejected orders and exposing per-week unreceived orders
 plus active members who have not ordered. The same projection exposes received

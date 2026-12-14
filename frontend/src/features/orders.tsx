@@ -52,13 +52,21 @@ const orderWeekRange = (from: string, to: string) =>
     `${addDays(to, 4)}T00:00:00+07:00`,
   )}`;
 
-type OrdersView =
-  | "orders"
-  | "summary"
+type OrderStageView = "pending" | "preparing" | "delivering";
+type OrderStatsView =
+  | "received"
   | "missing"
   | "kpi"
-  | "unreceived"
-  | "received";
+  | "summary"
+  | "unreceived";
+type OrdersView = OrderStageView | Exclude<OrderStatsView, "unreceived">;
+const isStageView = (value: OrdersView): value is OrderStageView =>
+  value === "pending" || value === "preparing" || value === "delivering";
+const stageLabels: Record<OrderStageView, string> = {
+  pending: "chưa duyệt",
+  preparing: "đang chuẩn bị hàng",
+  delivering: "đang giao",
+};
 
 export default function Orders({ user }: { user: User }) {
   const [offset, setOffset] = useOffset();
@@ -68,22 +76,28 @@ export default function Orders({ user }: { user: User }) {
   const [correctingId, setCorrectingId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState<Order | null>(null);
-  const [view, setView] = useState<OrdersView>("orders");
+  const [view, setView] = useState<OrdersView>("pending");
+  const [filterOpen, setFilterOpen] = useState(false);
   const [weekRangeFilter, setWeekRangeFilter] = useState<{
     from: string;
     to: string;
   } | null>(() =>
     user.role === "ADMIN" ? { from: orderWeek(), to: orderWeek() } : null,
   );
+  const isAdmin = user.role === "ADMIN";
+  const stage = isAdmin && isStageView(view) ? view : undefined;
   const query = useQuery({
     queryKey: [
       "orders",
       offset,
+      stage ?? null,
       weekRangeFilter?.from || null,
       weekRangeFilter?.to || null,
     ],
+    enabled: !isAdmin || !!stage,
     queryFn: () => {
       const params = new URLSearchParams({ offset: String(offset) });
+      if (stage) params.set("stage", stage);
       if (weekRangeFilter) {
         params.set("from", weekRangeFilter.from);
         params.set("to", weekRangeFilter.to);
@@ -97,7 +111,6 @@ export default function Orders({ user }: { user: User }) {
     enabled: user.role !== "ADMIN",
   });
   const write = useWrite();
-  const isAdmin = user.role === "ADMIN";
   const available = useMemo(
     () =>
       (catalog.data?.items || []).filter(
@@ -117,18 +130,20 @@ export default function Orders({ user }: { user: User }) {
       return next;
     });
   };
+  const changeView = (next: OrdersView) => {
+    setView(next);
+    setOffset(0);
+  };
 
   return (
     <>
       <header className="page-head">
         <div>
-          <h1>
-            {view === "orders" ? "Đơn cấp hàng" : "Thống kê đặt hàng"}
-          </h1>
+          <h1>Đơn cấp hàng</h1>
           <p>
-            {view === "orders"
-              ? "Theo dõi yêu cầu; đơn đã nhận đủ được ẩn khỏi danh sách."
-              : "Tổng hợp đơn đã duyệt, đã nhận và còn thiếu theo tuần."}
+            {isAdmin
+              ? "Duyệt, chuẩn bị, giao và theo dõi đơn theo tuần hiện tại."
+              : "Tạo yêu cầu cấp hàng và theo dõi hàng thực nhận."}
           </p>
         </div>
         {user.role === "DISTRIBUTOR" && (
@@ -146,64 +161,106 @@ export default function Orders({ user }: { user: User }) {
         <div className="toolbar">
           <Segmented
             value={view}
-            onChange={setView}
+            onChange={changeView}
             items={[
-              { value: "orders", label: "Đơn hàng" },
-              { value: "summary", label: "Tổng hợp đơn" },
-              { value: "missing", label: "Thành viên chưa đặt" },
+              { value: "pending", label: "Chưa duyệt" },
+              { value: "preparing", label: "Đang chuẩn bị hàng" },
+              { value: "delivering", label: "Đang giao" },
+              { value: "received", label: "Đã nhận" },
+              { value: "missing", label: "Chưa đặt" },
               { value: "kpi", label: "Chưa đạt KPI" },
-              { value: "unreceived", label: "Chưa nhận hàng" },
-              { value: "received", label: "Đã nhận hàng" },
+              { value: "summary", label: "Tổng hợp đơn" },
             ]}
           />
         </div>
       )}
 
-      {isAdmin && view !== "orders" && (
+      {isAdmin && weekRangeFilter && (
+        <div className="toolbar">
+          <small className="muted">
+            {isStageView(view)
+              ? `Đơn tạo ${orderWeekRange(weekRangeFilter.from, weekRangeFilter.to)}`
+              : `Tuần ${weekRange(weekRangeFilter.from, weekRangeFilter.to)}`}
+          </small>
+          <div className="toolbar-filters">
+            <button
+              type="button"
+              className="btn sm"
+              aria-expanded={filterOpen}
+              onClick={() => setFilterOpen((open) => !open)}
+            >
+              <Icon name="calendar" size={16} />
+              {filterOpen ? "Đóng bộ lọc" : "Bộ lọc tuần"}
+            </button>
+            {filterOpen && (
+              <WeekPicker
+                from={weekRangeFilter.from}
+                to={weekRangeFilter.to}
+                setFrom={(value) => updateWeek({ from: value })}
+                setTo={(value) => updateWeek({ to: value })}
+                startOffset={isStageView(view) ? -2 : 0}
+                endOffset={isStageView(view) ? 4 : 6}
+                toWeek={
+                  isStageView(view)
+                    ? orderWeekKey
+                    : (value: string) => monday(new Date(value))
+                }
+                currentWeek={isStageView(view) ? orderWeek : monday}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {isAdmin && !isStageView(view) && weekRangeFilter && (
         <OrderStatisticsPanel
           tab={view}
+          from={weekRangeFilter.from}
+          to={weekRangeFilter.to}
           onReceive={setReceivingId}
           onCorrectReceipt={setCorrectingId}
         />
       )}
 
-      {view === "orders" && (
+      {(!isAdmin || isStageView(view)) && (
         <>
-          <div className="toolbar">
-            <small className="muted">
-              {weekRangeFilter
-                ? `Đơn tạo ${orderWeekRange(weekRangeFilter.from, weekRangeFilter.to)}`
-                : "Tất cả đơn đã tạo"}
-            </small>
-            <div className="toolbar-filters">
-              {weekRangeFilter && (
-                <WeekPicker
-                  from={weekRangeFilter.from}
-                  to={weekRangeFilter.to}
-                  setFrom={(value) => updateWeek({ from: value })}
-                  setTo={(value) => updateWeek({ to: value })}
-                  startOffset={-2}
-                  endOffset={4}
-                  toWeek={orderWeekKey}
-                  currentWeek={orderWeek}
-                />
-              )}
-              <button
-                type="button"
-                className="btn sm"
-                onClick={() => {
-                  setOffset(0);
-                  setWeekRangeFilter(
-                    weekRangeFilter
-                      ? null
-                      : { from: orderWeek(), to: orderWeek() },
-                  );
-                }}
-              >
-                {weekRangeFilter ? "Tất cả đơn" : "Đơn tuần này"}
-              </button>
+          {!isAdmin && (
+            <div className="toolbar">
+              <small className="muted">
+                {weekRangeFilter
+                  ? `Đơn tạo ${orderWeekRange(weekRangeFilter.from, weekRangeFilter.to)}`
+                  : "Tất cả đơn đã tạo"}
+              </small>
+              <div className="toolbar-filters">
+                {weekRangeFilter && (
+                  <WeekPicker
+                    from={weekRangeFilter.from}
+                    to={weekRangeFilter.to}
+                    setFrom={(value) => updateWeek({ from: value })}
+                    setTo={(value) => updateWeek({ to: value })}
+                    startOffset={-2}
+                    endOffset={4}
+                    toWeek={orderWeekKey}
+                    currentWeek={orderWeek}
+                  />
+                )}
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => {
+                    setOffset(0);
+                    setWeekRangeFilter(
+                      weekRangeFilter
+                        ? null
+                        : { from: orderWeek(), to: orderWeek() },
+                    );
+                  }}
+                >
+                  {weekRangeFilter ? "Tất cả đơn" : "Đơn tuần này"}
+                </button>
+              </div>
             </div>
-          </div>
+          )}
           {query.error && <ErrorNotice error={query.error} />}
       {query.isPending && <p className="loading">Đang tải đơn hàng…</p>}
 
@@ -258,28 +315,42 @@ export default function Orders({ user }: { user: User }) {
           icon="orders"
           title={
             weekRangeFilter
-              ? "Không có đơn trong tuần đã chọn"
+              ? isAdmin && isStageView(view)
+                ? `Không có đơn ${stageLabels[view]} trong tuần đã chọn`
+                : "Không có đơn trong tuần đã chọn"
               : "Không có đơn đang xử lý"
           }
           description={
             weekRangeFilter
-              ? "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
+              ? isAdmin
+                ? "Bấm “Bộ lọc tuần” để chọn tuần khác."
+                : "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
               : user.role === "DISTRIBUTOR"
                 ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
                 : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
           }
           action={
             weekRangeFilter ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setOffset(0);
-                  setWeekRangeFilter(null);
-                }}
-              >
-                Xem tất cả đơn
-              </button>
+              isAdmin ? (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => setFilterOpen(true)}
+                >
+                  Đổi tuần
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setOffset(0);
+                    setWeekRangeFilter(null);
+                  }}
+                >
+                  Xem tất cả đơn
+                </button>
+              )
             ) : user.role === "DISTRIBUTOR" ? (
               <button
                 type="button"
@@ -299,6 +370,7 @@ export default function Orders({ user }: { user: User }) {
             key={order.id}
             order={order}
             isAdmin={isAdmin}
+            onReceive={() => setReceivingId(order.id)}
             onEdit={() => setEditing(order)}
             onUndoReceipts={() => setCorrectingId(order.id)}
             onCancel={() => setCanceling(order)}
@@ -323,13 +395,6 @@ export default function Orders({ user }: { user: User }) {
             setCreating(false);
             setEditing(null);
           }}
-        />
-      )}
-
-      {correctingId && (
-        <ReceiptCorrectionDialog
-          orderId={correctingId}
-          onClose={() => setCorrectingId(null)}
         />
       )}
 
@@ -369,6 +434,13 @@ export default function Orders({ user }: { user: User }) {
           onClose={() => setReceivingId(null)}
         />
       )}
+
+      {correctingId && (
+        <ReceiptCorrectionDialog
+          orderId={correctingId}
+          onClose={() => setCorrectingId(null)}
+        />
+      )}
     </>
   );
 }
@@ -376,6 +448,7 @@ export default function Orders({ user }: { user: User }) {
 function OrderCard({
   order,
   isAdmin,
+  onReceive,
   onEdit,
   onUndoReceipts,
   onCancel,
@@ -383,6 +456,7 @@ function OrderCard({
 }: {
   order: Order;
   isAdmin: boolean;
+  onReceive: () => void;
   onEdit: () => void;
   onUndoReceipts: () => void;
   onCancel: () => void;
@@ -495,6 +569,13 @@ function OrderCard({
             {packed ? "Bỏ đóng gói" : "Đóng gói xong"}
           </button>
         )}
+        {isAdmin &&
+          (order.status === "PARTIALLY_RECEIVED" ||
+            (order.status === "APPROVED" && packed)) && (
+            <button type="button" className="btn sm primary" onClick={onReceive}>
+              Xác nhận nhận hàng
+            </button>
+          )}
         {["RECEIVED", "PARTIALLY_RECEIVED"].includes(order.status) && (
           <button type="button" className="btn sm ghost" onClick={onUndoReceipts}>
             Sửa xác nhận nhận hàng
@@ -861,15 +942,17 @@ function WeekPicker({
 
 function OrderStatisticsPanel({
   tab,
+  from,
+  to,
   onReceive,
   onCorrectReceipt,
 }: {
-  tab: Exclude<OrdersView, "orders">;
+  tab: OrderStatsView;
+  from: string;
+  to: string;
   onReceive: (orderId: string) => void;
   onCorrectReceipt: (orderId: string) => void;
 }) {
-  const [from, setFrom] = useState(monday());
-  const [to, setTo] = useState(from);
   const [onlyBelow, setOnlyBelow] = useState(true);
   const [banFilter, setBanFilter] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -1065,7 +1148,6 @@ function OrderStatisticsPanel({
               </small>
             )}
           </div>
-          <WeekPicker from={from} to={to} setFrom={setFrom} setTo={setTo} />
         </div>
         {tab !== "summary" && (
           <div className="toolbar stats-filters">

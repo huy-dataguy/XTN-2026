@@ -647,7 +647,10 @@ async function restoreOrder(executor, id) {
     ),
   );
 }
-async function listOrders(executor, { memberId, limit, offset, from, to }) {
+async function listOrders(
+  executor,
+  { memberId, limit, offset, from, to, stage },
+) {
   const orderBy = memberId
     ? "created_at DESC, id DESC"
     : "member_name ASC, created_at DESC, id DESC";
@@ -661,6 +664,13 @@ async function listOrders(executor, { memberId, limit, offset, from, to }) {
     params.push(memberId);
     where.push(`member_id = $${params.length}`);
   }
+  if (stage === "pending") where.push("status = 'PENDING'");
+  else if (stage === "preparing")
+    where.push("status = 'APPROVED' AND packed_at IS NULL");
+  else if (stage === "delivering")
+    where.push(
+      "(status = 'PARTIALLY_RECEIVED' OR (status = 'APPROVED' AND packed_at IS NOT NULL))",
+    );
   if (from && to) {
     // Order window cua mot tuan: tu thu Bay truoc tuan den het thu Sau.
     params.push(new Date(+bounds(from).start - 2 * 86400000).toISOString());

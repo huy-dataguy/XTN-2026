@@ -1250,6 +1250,80 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
   });
 
+  await t.test("active order stages follow approval, packing and receipt", async () => {
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 2 }],
+        intendedPeriodId: W2,
+      },
+      member,
+    );
+    const stageList = async (stage) =>
+      (
+        await ok(
+          `/orders?limit=200&stage=${stage}`,
+          "GET",
+          undefined,
+          admin,
+        )
+      ).items.some((item) => item.id === order.id);
+    assert.equal(await stageList("pending"), true);
+    assert.equal(await stageList("preparing"), false);
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    assert.equal(await stageList("pending"), false);
+    assert.equal(await stageList("preparing"), true);
+    const packed = await ok(
+      `/orders/${order.id}/packing`,
+      "PUT",
+      { packed: true, version: approved.version },
+      admin,
+    );
+    assert.equal(await stageList("preparing"), false);
+    assert.equal(await stageList("delivering"), true);
+    const partial = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        version: packed.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
+    assert.equal(partial.order.status, "PARTIALLY_RECEIVED");
+    assert.equal(await stageList("delivering"), true);
+    const rest = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        version: partial.order.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
+    assert.equal(rest.order.status, "RECEIVED");
+    assert.equal(await stageList("delivering"), false);
+    assert.equal(
+      (
+        await request(
+          "/orders?limit=200&stage=unknown",
+          "GET",
+          undefined,
+          admin,
+        )
+      ).status,
+      400,
+    );
+  });
+
   await t.test("account deletion blocks login and keeps referenced history", async () => {
     const empty = await ok(
       "/users",
