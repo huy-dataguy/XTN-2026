@@ -11,6 +11,9 @@ Dòng KPI có **Tổng**, số đơn và mở **Cộng N đơn · xem từng đ�
 khoảng 120k/KPI 120k hiển thị Đạt dù một tuần 30k chưa đạt, mở được 2 đơn, không
 lỗi trang; test tích hợp mới (tuần 30k chưa đạt + tuần 90k đạt → tổng 120k đạt)
 chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y như baseline (không liên quan).
+Đã deploy production ngày 2026-12-14: API https://xtn-api.vercel.app
+(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
+(`/orders` trả 200; bundle có **KPI cả khoảng** và đọc `kpiRangeChecks`).
 
 Cập nhật 2026-12-14 (bỏ báo cáo, doanh thu tự động theo đơn): đã loại bỏ tính
 năng báo cáo của thành viên (trang, API, duyệt/sửa báo cáo, chốt tuần và gia hạn
