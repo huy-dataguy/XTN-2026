@@ -18,7 +18,10 @@ không lỗi trang. Test tích hợp mới cho lọc tuần (biên Chủ nhật,
 và thứ Bảy sang tuần mới) chạy pass trên PostgreSQL tạm;
 8 test tích hợp còn lại vẫn lỗi y như baseline trước thay đổi (môi trường/ngày
 tháng, không liên quan lọc tuần) và cần chạy lại trên database `xtn_test*` chuẩn
-khi có `TEST_DATABASE_URL`.
+khi có `TEST_DATABASE_URL`. Đã deploy production ngày 2026-12-14: API
+https://xtn-api.vercel.app (`/health/live` ok, `/health/ready` `ready`) và web
+https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200, bundle mới có bộ
+lọc tuần và nhãn ẩn đơn đã nhận đủ).
 
 Cập nhật 2026-12-10 (đơn hàng): danh sách **Đơn cấp hàng** sắp theo tên khách
 để nhiều đơn của cùng một người nằm cạnh nhau (mới nhất trước trong từng khách).
