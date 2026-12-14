@@ -47,9 +47,13 @@ const orderWeek = () =>
   new Date(`${today()}T00:00:00Z`).getUTCDay() === 0
     ? addDays(today(), 1)
     : monday();
-const orderWeekRange = (from: string, to: string) =>
-  `${shortDate(`${addDays(from, -2)}T00:00:00+07:00`)} – ${shortDate(
-    `${addDays(to, 4)}T00:00:00+07:00`,
+const orderWindow = () => ({
+  from: addDays(orderWeek(), -2),
+  to: addDays(orderWeek(), 4),
+});
+const rangeLabel = (from: string, to: string) =>
+  `${shortDate(`${from}T00:00:00+07:00`)} – ${shortDate(
+    `${to}T00:00:00+07:00`,
   )}`;
 
 type OrderStageView = "pending" | "preparing" | "delivering";
@@ -81,9 +85,7 @@ export default function Orders({ user }: { user: User }) {
   const [weekRangeFilter, setWeekRangeFilter] = useState<{
     from: string;
     to: string;
-  } | null>(() =>
-    user.role === "ADMIN" ? { from: orderWeek(), to: orderWeek() } : null,
-  );
+  } | null>(() => (user.role === "ADMIN" ? orderWindow() : null));
   const isAdmin = user.role === "ADMIN";
   const stage = isAdmin && isStageView(view) ? view : undefined;
   const query = useQuery({
@@ -121,7 +123,7 @@ export default function Orders({ user }: { user: User }) {
   const updateWeek = (patch: Partial<{ from: string; to: string }>) => {
     setOffset(0);
     setWeekRangeFilter((current) => {
-      const base = current || { from: orderWeek(), to: orderWeek() };
+      const base = current || orderWindow();
       const next = { ...base, ...patch };
       if (next.from > next.to) {
         if (patch.from) next.to = next.from;
@@ -179,8 +181,11 @@ export default function Orders({ user }: { user: User }) {
         <div className="toolbar">
           <small className="muted">
             {isStageView(view)
-              ? `Đơn tạo ${orderWeekRange(weekRangeFilter.from, weekRangeFilter.to)}`
-              : `Tuần ${weekRange(weekRangeFilter.from, weekRangeFilter.to)}`}
+              ? `Đơn tạo ${rangeLabel(weekRangeFilter.from, weekRangeFilter.to)}`
+              : `Tuần ${weekRange(
+                  orderWeekKey(weekRangeFilter.from),
+                  orderWeekKey(weekRangeFilter.to),
+                )}`}
           </small>
           <div className="toolbar-filters">
             <button
@@ -190,7 +195,7 @@ export default function Orders({ user }: { user: User }) {
               onClick={() => setFilterOpen((open) => !open)}
             >
               <Icon name="calendar" size={16} />
-              {filterOpen ? "Đóng bộ lọc" : "Bộ lọc tuần"}
+              {filterOpen ? "Đóng bộ lọc" : "Bộ lọc"}
             </button>
             {filterOpen && (
               <WeekPicker
@@ -198,14 +203,10 @@ export default function Orders({ user }: { user: User }) {
                 to={weekRangeFilter.to}
                 setFrom={(value) => updateWeek({ from: value })}
                 setTo={(value) => updateWeek({ to: value })}
-                startOffset={isStageView(view) ? -2 : 0}
-                endOffset={isStageView(view) ? 4 : 6}
-                toWeek={
-                  isStageView(view)
-                    ? orderWeekKey
-                    : (value: string) => monday(new Date(value))
-                }
-                currentWeek={isStageView(view) ? orderWeek : monday}
+                onCurrent={() => {
+                  setOffset(0);
+                  setWeekRangeFilter(orderWindow());
+                }}
               />
             )}
           </div>
@@ -215,8 +216,8 @@ export default function Orders({ user }: { user: User }) {
       {isAdmin && !isStageView(view) && weekRangeFilter && (
         <OrderStatisticsPanel
           tab={view}
-          from={weekRangeFilter.from}
-          to={weekRangeFilter.to}
+          from={orderWeekKey(weekRangeFilter.from)}
+          to={orderWeekKey(weekRangeFilter.to)}
           onReceive={setReceivingId}
           onCorrectReceipt={setCorrectingId}
         />
@@ -228,7 +229,7 @@ export default function Orders({ user }: { user: User }) {
             <div className="toolbar">
               <small className="muted">
                 {weekRangeFilter
-                  ? `Đơn tạo ${orderWeekRange(weekRangeFilter.from, weekRangeFilter.to)}`
+                  ? `Đơn tạo ${rangeLabel(weekRangeFilter.from, weekRangeFilter.to)}`
                   : "Tất cả đơn đã tạo"}
               </small>
               <div className="toolbar-filters">
@@ -238,10 +239,10 @@ export default function Orders({ user }: { user: User }) {
                     to={weekRangeFilter.to}
                     setFrom={(value) => updateWeek({ from: value })}
                     setTo={(value) => updateWeek({ to: value })}
-                    startOffset={-2}
-                    endOffset={4}
-                    toWeek={orderWeekKey}
-                    currentWeek={orderWeek}
+                    onCurrent={() => {
+                      setOffset(0);
+                      setWeekRangeFilter(orderWindow());
+                    }}
                   />
                 )}
                 <button
@@ -250,9 +251,7 @@ export default function Orders({ user }: { user: User }) {
                   onClick={() => {
                     setOffset(0);
                     setWeekRangeFilter(
-                      weekRangeFilter
-                        ? null
-                        : { from: orderWeek(), to: orderWeek() },
+                      weekRangeFilter ? null : orderWindow(),
                     );
                   }}
                 >
@@ -323,7 +322,7 @@ export default function Orders({ user }: { user: User }) {
           description={
             weekRangeFilter
               ? isAdmin
-                ? "Bấm “Bộ lọc tuần” để chọn tuần khác."
+                ? "Bấm “Bộ lọc” để chọn khoảng ngày khác."
                 : "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
               : user.role === "DISTRIBUTOR"
                 ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
@@ -880,60 +879,36 @@ function WeekPicker({
   to,
   setFrom,
   setTo,
-  startOffset = 0,
-  endOffset = 6,
-  toWeek = (value: string) => monday(new Date(value)),
-  currentWeek = monday,
+  onCurrent,
 }: {
   from: string;
   to: string;
   setFrom: (value: string) => void;
   setTo: (value: string) => void;
-  startOffset?: number;
-  endOffset?: number;
-  toWeek?: (value: string) => string;
-  currentWeek?: () => string;
+  onCurrent: () => void;
 }) {
-  const weekKey = (value: string) => {
-    if (!value) return null;
-    const picked = new Date(value);
-    return Number.isNaN(+picked) ? null : toWeek(value);
-  };
   return (
     <div className="week-picker">
       <input
         type="date"
-        aria-label="Từ tuần"
-        value={addDays(from, startOffset)}
+        aria-label="Từ ngày"
+        value={from}
         onChange={(event) => {
-          const next = weekKey(event.target.value);
-          if (!next) return;
-          setFrom(next);
-          if (next > to) setTo(next);
+          if (!event.target.value) return;
+          setFrom(event.target.value);
         }}
       />
       <span className="range-dash">–</span>
       <input
         type="date"
-        aria-label="Đến tuần"
-        min={addDays(from, startOffset)}
-        value={addDays(to, endOffset)}
+        aria-label="Đến ngày"
+        value={to}
         onChange={(event) => {
-          const next = weekKey(event.target.value);
-          if (!next) return;
-          setTo(next);
-          if (next < from) setFrom(next);
+          if (!event.target.value) return;
+          setTo(event.target.value);
         }}
       />
-      <button
-        type="button"
-        className="btn sm"
-        onClick={() => {
-          const current = currentWeek();
-          setFrom(current);
-          setTo(current);
-        }}
-      >
+      <button type="button" className="btn sm" onClick={onCurrent}>
         Tuần này
       </button>
     </div>

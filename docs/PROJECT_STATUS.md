@@ -3,20 +3,23 @@
 Cập nhật 2026-12-14 (đơn hàng — tab vận hành): trang **Đơn cấp hàng** có 7 tab
 đúng thứ tự **Chưa duyệt**, **Đang chuẩn bị hàng**, **Đang giao**, **Đã nhận**,
 **Chưa đặt**, **Chưa đạt KPI**, **Tổng hợp đơn**; tab mặc định là **Chưa duyệt**.
-Mọi tab mặc định theo **tuần hiện tại**; muốn xem tuần khác phải bấm **Bộ lọc
-tuần** (tuần đơn mở từ thứ Bảy trước tuần đến hết thứ Sáu, Chủ nhật thuộc tuần kế
-tiếp; riêng Chủ nhật trang chuyển sang tuần mới bắt đầu thứ Hai hôm sau). Các tab
+Mọi tab mặc định theo **tuần hiện tại**; muốn xem khoảng khác phải bấm **Bộ
+lọc**. Bộ lọc cho chọn **khoảng ngày tùy ý**; mặc định là cửa sổ tuần đơn từ thứ
+Bảy trước tuần đến hết thứ Sáu (Chủ nhật thuộc tuần kế tiếp; riêng Chủ nhật trang
+chuyển sang tuần mới bắt đầu thứ Hai hôm sau). Các tab
 vận hành chia theo trạng thái: chưa duyệt = `PENDING`; đang chuẩn bị hàng =
 `APPROVED` chưa đóng gói; đang giao = đã đóng gói hoặc `PARTIALLY_RECEIVED`; đã
 nhận = `RECEIVED` (đơn đã nhận đủ không còn trong danh sách đang xử lý). Tab
 **Đã nhận** cho xem lại và **Sửa xác nhận nhận hàng**. Ba tab còn lại dùng thống
 kê theo tuần dự kiến. API `GET /api/v1/orders` nhận thêm
-`stage=pending|preparing|delivering` cùng cặp `from`/`to` (khóa tuần bắt đầu thứ
-Hai, bắt buộc đi cùng nhau) và lọc theo cửa sổ thứ Bảy–thứ Sáu. Không đổi nghiệp
+`stage=pending|preparing|delivering` cùng cặp `from`/`to` là **ngày bất kỳ**
+(YYYY-MM-DD, bắt buộc đi cùng nhau, tính trọn ngày đến) và lọc theo thời điểm tạo
+đơn. Không đổi nghiệp
 vụ duyệt đơn, tồn kho hay tài chính. Đã kiểm chứng typecheck, lint, build;
 Playwright mock ở 1440/390px xác nhận đúng thứ tự 7 tab, mỗi tab đúng danh sách
-và trạng thái, bộ lọc mặc định tuần hiện tại và đổi tuần được, không tràn ngang,
-không lỗi trang; test tích hợp mới cho lọc tuần, chuyển stage duyệt → đóng gói →
+và trạng thái, bộ lọc mặc định tuần hiện tại, chọn được khoảng ngày tùy ý (ví dụ
+10/12–15/12), không tràn ngang, không lỗi trang; test tích hợp mới cho lọc khoảng
+ngày tùy ý (kể cả ngày cuối) và chuyển stage duyệt → đóng gói →
 nhận một phần → nhận đủ chạy pass trên PostgreSQL tạm; 8 test cũ vẫn lỗi y như
 baseline trước thay đổi (môi trường/ngày tháng, không liên quan đơn hàng). Đã
 deploy production ngày 2026-12-14: API https://xtn-api.vercel.app

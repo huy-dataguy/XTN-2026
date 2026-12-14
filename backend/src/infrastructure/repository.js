@@ -1,5 +1,4 @@
 const { objectId, one, many } = require("./db");
-const { bounds } = require("../domain/policy");
 
 const number = (value) => (value == null ? null : Number(value));
 const json = (value) => (value == null ? null : JSON.stringify(value));
@@ -672,10 +671,10 @@ async function listOrders(
       "(status = 'PARTIALLY_RECEIVED' OR (status = 'APPROVED' AND packed_at IS NOT NULL))",
     );
   if (from && to) {
-    // Order window cua mot tuan: tu thu Bay truoc tuan den het thu Sau.
-    params.push(new Date(+bounds(from).start - 2 * 86400000).toISOString());
+    params.push(new Date(`${from}T00:00:00+07:00`).toISOString());
     where.push(`created_at >= $${params.length}`);
-    params.push(new Date(+bounds(to).end - 2 * 86400000).toISOString());
+    const end = new Date(`${to}T00:00:00+07:00`);
+    params.push(new Date(+end + 86400000).toISOString());
     where.push(`created_at < $${params.length}`);
   }
   params.push(limit, offset);

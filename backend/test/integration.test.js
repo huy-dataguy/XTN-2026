@@ -1188,7 +1188,7 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(event.sourceId, order.id);
   });
 
-  await t.test("order list filters by order week incl. Sunday and Friday close", async () => {
+  await t.test("order list filters by arbitrary date range", async () => {
     const order = await ok(
       "/orders",
       "POST",
@@ -1198,11 +1198,15 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       member,
     );
-    const mondayStart = +bounds(currentWeek).start;
-    const listedIn = async (key) =>
+    const base = +bounds(currentWeek).start;
+    const day = (offset) =>
+      new Date(base + offset * 86400000 + 7 * 3600000)
+        .toISOString()
+        .slice(0, 10);
+    const listedIn = async (from, to) =>
       (
         await ok(
-          `/orders?limit=200&from=${key}&to=${key}`,
+          `/orders?limit=200&from=${from}&to=${to}`,
           "GET",
           undefined,
           admin,
@@ -1214,27 +1218,35 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
         value.toISOString(),
       ]);
 
-    await setCreatedAt(new Date(mondayStart - 86400000 + 10 * 3600000));
-    assert.equal(await listedIn(currentWeek), true, "Chủ nhật phải thuộc tuần");
-    await setCreatedAt(new Date(mondayStart + 5 * 86400000 - 3600000));
-    assert.equal(await listedIn(currentWeek), true, "Thứ 6 23:00 vẫn trong tuần");
-    await setCreatedAt(new Date(mondayStart + 5 * 86400000 + 10 * 3600000));
-    assert.equal(await listedIn(currentWeek), false, "Thứ 7 đã sang tuần mới");
-    assert.equal(await listedIn(W1), false);
-    assert.equal(
-      (await request(`/orders?from=${currentWeek}`, "GET", undefined, admin))
-        .status,
-      400,
+    await setCreatedAt(new Date(base + 3 * 86400000 + 10 * 3600000));
+    assert.equal(await listedIn(day(2), day(4)), true);
+    assert.equal(await listedIn(day(4), day(4)), false);
+    await setCreatedAt(
+      new Date(base + 3 * 86400000 + 23 * 3600000 + 59 * 60000),
     );
+    assert.equal(await listedIn(day(3), day(3)), true, "Hết ngày vẫn tính");
+    await setCreatedAt(new Date(base + 4 * 86400000));
+    assert.equal(await listedIn(day(3), day(3)), false, "Sang ngày mới");
     assert.equal(
-      (await request(`/orders?from=${W2}&to=${W1}`, "GET", undefined, admin))
+      (await request(`/orders?from=${day(3)}`, "GET", undefined, admin))
         .status,
       400,
     );
     assert.equal(
       (
         await request(
-          "/orders?from=2026-12-15&to=2026-12-15",
+          `/orders?from=${day(4)}&to=${day(2)}`,
+          "GET",
+          undefined,
+          admin,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "/orders?from=2026-13-01&to=2026-13-02",
           "GET",
           undefined,
           admin,

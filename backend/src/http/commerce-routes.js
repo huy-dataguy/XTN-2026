@@ -106,16 +106,17 @@ function commerceRoutes() {
     "/orders",
     list(
       (req, { limit, offset }) => {
+        const day = p.z.iso.date();
         const range = p.parse(
           p.z.object({
-            from: p.week.optional(),
-            to: p.week.optional(),
+            from: day.optional(),
+            to: day.optional(),
             stage: p.z.enum(["pending", "preparing", "delivering"]).optional(),
           }),
           req.query,
         );
         if (!!range.from !== !!range.to || (range.from && range.from > range.to))
-          p.fail(400, "INVALID_RANGE", "Khoảng tuần không hợp lệ");
+          p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
         return repo.listOrders(getPool(), {
           memberId: commerce.scoped(req.actor),
           limit,

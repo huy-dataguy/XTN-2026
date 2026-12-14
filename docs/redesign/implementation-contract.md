@@ -79,15 +79,17 @@ receipts, revenue or period projections. The active order list is sorted by the
 customer-name snapshot so multiple orders from the same customer stay together.
 Admins see seven ordered tabs — Chưa duyệt, Đang chuẩn bị hàng, Đang giao, Đã
 nhận, Chưa đặt, Chưa đạt KPI, Tổng hợp đơn — and the screen opens on Chưa duyệt.
-Every tab defaults to the current order week; another week is only shown after
-using the week filter. The active-order endpoint accepts
-`stage=pending|preparing|delivering` together with the optional `from`/`to` week
-keys (both or neither, Monday-based). Pending is `PENDING`, preparing is approved
-and not packed, delivering is packed or partially received; fully received
-orders leave these stages. The order window for a key runs from the preceding
-Saturday 00:00 through Friday 23:59 Vietnam time, so Sunday placements belong to
-the upcoming Monday week and consecutive order weeks overlap at the weekend. On
-Sunday the current order week is the new week starting the next day. Receipt
+Every tab defaults to the current order week; another range is only shown after
+opening the filter, which accepts arbitrary calendar dates and defaults to the
+Saturday-before through Friday order window. The active-order endpoint accepts
+`stage=pending|preparing|delivering` together with optional inclusive `from`/`to`
+calendar dates (`YYYY-MM-DD`, both or neither). Pending is `PENDING`, preparing is
+approved and not packed, delivering is packed or partially received; fully
+received orders leave these stages. In the default window the preceding Saturday
+through Friday covers a week, so Sunday placements belong to the upcoming Monday
+week and consecutive order weeks overlap at the weekend. On Sunday the current
+order week is the new week starting the next day. The three weekly statistics
+tabs map the selected dates to the intended Monday-based weeks. Receipt
 confirmation for delivered orders happens in the Đang giao tab and loads the
 selected order through `GET /api/v1/orders/:id`; the Đã nhận tab exposes received
 orders per intended week and allows undoing a receipt confirmation.
