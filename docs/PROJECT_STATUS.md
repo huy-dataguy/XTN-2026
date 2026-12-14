@@ -11,7 +11,9 @@ hiển thị đơn đã duyệt và số chờ duyệt; breakdown chỉ gồm đ
 khớp. Đã kiểm chứng typecheck, lint, build; test tích hợp mới xác nhận 2 đơn
 60k chờ duyệt → KPI 0/chưa đạt, duyệt 1 đơn → 60k/chưa đạt, duyệt đủ 2 đơn →
 120k/đạt; 2 test cũ còn lỗi y baseline (mục tiêu KPI/ngày tháng, không liên
-quan).
+quan). Đã deploy production ngày 2026-12-14: API https://xtn-api.vercel.app
+(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
+(`/orders` trả 200; bundle có **Chỉ tính đơn đã duyệt**).
 
 Cập nhật 2026-12-14 (đồng bộ tuần đặt hàng): toàn bộ tab thống kê đơn
 (**Tổng hợp đơn**, **Chưa đặt**, **Đã nhận**, **Chưa nhận**) giờ nhóm theo
