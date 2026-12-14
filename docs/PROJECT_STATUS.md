@@ -22,9 +22,10 @@ và trạng thái, bộ lọc mặc định tuần hiện tại, chọn được
 ngày tùy ý (kể cả ngày cuối) và chuyển stage duyệt → đóng gói →
 nhận một phần → nhận đủ chạy pass trên PostgreSQL tạm; 8 test cũ vẫn lỗi y như
 baseline trước thay đổi (môi trường/ngày tháng, không liên quan đơn hàng). Đã
-deploy production ngày 2026-12-14: API https://xtn-api.vercel.app
-(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
-(`/orders` trả 200; bundle mới có đủ 7 tab và nút **Bộ lọc tuần**).
+deploy production ngày 2026-12-14 (sau khi bổ sung khoảng ngày tùy ý): API
+https://xtn-api.vercel.app (`/health/ready` `ready`), web
+https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200; bundle mới có đủ
+7 tab, nút **Bộ lọc** và ô **Từ ngày/Đến ngày**).
 
 Cập nhật 2026-12-14 (đơn hàng): danh sách **Đơn cấp hàng** có bộ lọc tuần giống
 các tab thống kê bên trong. Quản trị mở trang mặc định ở **tuần đơn hiện tại**;
