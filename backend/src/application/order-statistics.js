@@ -56,7 +56,6 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
   );
   const unreceivedByWeek = new Map(keys.map((key) => [key, []]));
   const receivedByWeek = new Map(keys.map((key) => [key, []]));
-  const orderTotalsMap = new Map(keys.map((key) => [key, []]));
   const kpiOrdersBySlot = new Map(keys.map((key) => [key, new Map()]));
 
   for (const row of kpiOrderRows) {
@@ -67,8 +66,6 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
     byMember.set(row.memberId, list);
   }
 
-  for (const row of orderTotals)
-    orderTotalsMap.get(row.periodId)?.push(row);
   for (const row of orderedRows)
     orderedSets.get(row.periodId)?.add(row.memberId);
 
@@ -154,32 +151,36 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
         +new Date(a.createdAt) - +new Date(b.createdAt) ||
         a.orderId.localeCompare(b.orderId),
     );
-    const kpiChecks = (orderTotalsMap.get(key) || [])
-      .map((row) => {
-        const memberOrders = kpiOrdersBySlot.get(key)?.get(row.memberId) || [];
-        const amount = memberOrders.length
-          ? safeMoney(
-              memberOrders.reduce(
-                (sum, order) => safeMoney(sum + order.amount),
-                0,
-              ),
-            )
-          : safeMoney(row.amount);
+    const kpiChecks = [
+      ...(kpiOrdersBySlot.get(key)?.values() || []),
+    ]
+      .map((memberOrders) => {
+        const first = memberOrders[0];
+        const amount = safeMoney(
+          memberOrders.reduce(
+            (sum, order) => safeMoney(sum + order.amount),
+            0,
+          ),
+        );
+        const quantity = memberOrders.reduce(
+          (sum, order) => sum + order.quantity,
+          0,
+        );
         const memberTarget =
-          stateBySlot.get(`${row.memberId}:${key}`)?.targetRevenue ??
+          stateBySlot.get(`${first.memberId}:${key}`)?.targetRevenue ??
           globalTargets.get(key) ??
           null;
         const targetRevenue =
           memberTarget != null && memberTarget > 0 ? memberTarget : null;
         return {
-          memberId: row.memberId,
-          memberName: row.memberName,
-          group: row.group || "",
-          orders: memberOrders.length || row.orderCount,
-          pendingOrders: memberOrders.length
-            ? memberOrders.filter((order) => order.status === "PENDING").length
-            : row.pendingOrderCount,
-          quantity: row.quantity,
+          memberId: first.memberId,
+          memberName: first.memberName,
+          group: first.group || "",
+          orders: memberOrders.length,
+          pendingOrders: memberOrders.filter(
+            (order) => order.status === "PENDING",
+          ).length,
+          quantity,
           amount,
           targetRevenue,
           achievement:

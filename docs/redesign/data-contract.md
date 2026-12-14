@@ -86,14 +86,16 @@ also reports active distributors created before the week ends as
 eligibleMembers/orderedMembers; notOrderedMembers lists those without any order
 in that intended week, excluding REJECTED and CANCELLED orders. Each week also
 reports kpiChecks: the full ordered value (quantity × order price, including
-PENDING) of all non-REJECTED/non-CANCELLED orders for each member in the
-intended week, compared with the member-week target or the global KPI phase
-(frozen snapshot for closed weeks). belowKpi is true when a positive target
-exists and the order total is lower; the approved-only stock projection is
-not affected by this check. The same response exposes kpiRangeChecks, summing
-every member order and every weekly target across the requested range; the UI
-uses that cumulative total, so a member is below only when the range total is
-below the sum of weekly targets.
+PENDING) of all non-REJECTED/non-CANCELLED orders for each member, grouped by the
+order-placement week (Saturday-before through Friday); the intendedPeriodId is
+not used for KPI grouping, so a Saturday order for the previous intended week
+still belongs to the upcoming KPI week. It is compared with the member-week
+target or the global KPI phase (frozen snapshot for closed weeks). belowKpi is
+true when a positive target exists and the order total is lower; the
+approved-only stock projection is not affected by this check. The same response
+exposes kpiRangeChecks, summing every member order and every weekly target across
+the requested range; the UI uses that cumulative total, so a member is below only
+when the range total is below the sum of weekly targets.
 User: id/username/name/role/group/active/tokenVersion; deletedAt marks a tombstone
 (no login, hidden from team list, id retained for history). A user without business
 history may be hard-deleted; username claims are released on deletion. ADMIN

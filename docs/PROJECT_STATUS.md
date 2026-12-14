@@ -2,18 +2,23 @@
 
 Cập nhật 2026-12-14 (KPI theo tổng khoảng): tab **Chưa đạt KPI** giờ cộng dồn
 **tất cả đơn** của mỗi thành viên trong **khoảng ngày đã chọn** rồi mới so KPI,
-không xét lẻ từng tuần/từng đơn. KPI của khoảng nhiều tuần là tổng KPI các tuần;
-một tuần lẻ có thể chưa đạt nhưng tổng khoảng đạt thì thành viên hiển thị **Đạt**.
-Dòng KPI có **Tổng**, số đơn và mở **Cộng N đơn · xem từng đơn** (kèm tuần từng
-đơn). API `GET /api/v1/orders/statistics` trả thêm `kpiRangeChecks`; dữ liệu
-`kpiChecks` theo tuần vẫn giữ để đối soát. Không đổi nghiệp vụ đơn/tồn kho.
-Đã kiểm chứng typecheck, lint, build; Playwright mock 1440/390px xác nhận tổng
-khoảng 120k/KPI 120k hiển thị Đạt dù một tuần 30k chưa đạt, mở được 2 đơn, không
-lỗi trang; test tích hợp mới (tuần 30k chưa đạt + tuần 90k đạt → tổng 120k đạt)
-chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y như baseline (không liên quan).
-Đã deploy production ngày 2026-12-14: API https://xtn-api.vercel.app
-(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
-(`/orders` trả 200; bundle có **KPI cả khoảng** và đọc `kpiRangeChecks`).
+không xét lẻ từng tuần/từng đơn. Đơn được nhóm theo **tuần đặt** (cửa sổ thứ
+Bảy–thứ Sáu), không theo tuần dự kiến của đơn: đơn đặt thứ Bảy 12/12 dù chọn
+tuần dự kiến 07/12 vẫn thuộc KPI tuần 14/12, nên Vũ Lê Thi Phúc có 2 đơn
+(12/12 và 14/12) tổng 1.870.000đ, đạt KPI 250.000đ thay vì bị báo chưa đạt.
+KPI của khoảng nhiều tuần là tổng KPI các tuần; một tuần lẻ có thể chưa đạt
+nhưng tổng khoảng đạt thì thành viên hiển thị **Đạt**. Dòng KPI có **Tổng**, số
+đơn và mở **Cộng N đơn · xem từng đơn** (kèm tuần từng đơn). API
+`GET /api/v1/orders/statistics` trả thêm `kpiRangeChecks`; dữ liệu `kpiChecks`
+theo tuần vẫn giữ để đối soát. Không đổi nghiệp vụ đơn/tồn kho. Đã kiểm chứng
+typecheck, lint, build; Playwright mock 1440/390px xác nhận tổng khoảng
+120k/KPI 120k hiển thị Đạt dù một tuần 30k chưa đạt, mở được 2 đơn, không lỗi
+trang; test tích hợp mới cho cộng dồn khoảng, đơn thứ Bảy vào tuần kế tiếp và
+KPI nhiều đơn chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y như baseline
+(không liên quan). Đã deploy production ngày 2026-12-14: API
+https://xtn-api.vercel.app (`/health/ready` `ready`), web
+https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200; bundle có
+**KPI cả khoảng** và đọc `kpiRangeChecks`).
 
 Cập nhật 2026-12-14 (bỏ báo cáo, doanh thu tự động theo đơn): đã loại bỏ tính
 năng báo cáo của thành viên (trang, API, duyệt/sửa báo cáo, chốt tuần và gia hạn

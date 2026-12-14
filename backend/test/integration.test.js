@@ -1500,6 +1500,14 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       },
       token,
     );
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      low.id,
+      time(W1, 1),
+    ]);
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      high.id,
+      time(W2, 1),
+    ]);
     const stats = await ok(
       `/orders/statistics?from=${W1}&to=${W2}`,
       "GET",
@@ -1524,6 +1532,105 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(week2.amount, 90000);
     assert.equal(week2.belowKpi, false);
     for (const order of [low, high])
+      await ok(
+        `/orders/${order.id}/status`,
+        "PUT",
+        { status: "CANCELLED", version: 0 },
+        token,
+      );
+  });
+
+  await t.test("KPI groups Saturday orders into the upcoming order week", async () => {
+    const password = "sat-kpi-2026";
+    const satMember = await repo.createUser(undefined, {
+      username: "sat_kpi",
+      name: "KPI Thứ Bảy",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(W1, 0),
+    });
+    const token = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "sat_kpi", password },
+        null,
+      )
+    ).token;
+    const satProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm KPI thứ Bảy",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 30,
+      },
+      admin,
+    );
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: satMember.id,
+        periodId: W2,
+        targetRevenue: 100000,
+        reason: "KPI thứ Bảy",
+      },
+      admin,
+    );
+    const saturday = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: satProduct.id, quantity: 10 }],
+        intendedPeriodId: W1,
+      },
+      token,
+    );
+    const monday = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: satProduct.id, quantity: 9 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    const weekStart = +bounds(W2).start;
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      saturday.id,
+      new Date(weekStart - 2 * 86400000 + 15 * 3600000 + 49 * 60000).toISOString(),
+    ]);
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      monday.id,
+      new Date(weekStart + 10 * 3600000).toISOString(),
+    ]);
+    const stats = await ok(
+      `/orders/statistics?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const check = stats.kpiRangeChecks.find(
+      (item) => item.memberId === satMember.id,
+    );
+    assert.equal(check.orders, 2);
+    assert.equal(check.amount, 190000);
+    assert.equal(check.targetRevenue, 100000);
+    assert.equal(check.belowKpi, false);
+    const outside = await ok(
+      `/orders/statistics?from=${W1}&to=${W1}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      outside.kpiRangeChecks.some((item) => item.memberId === satMember.id),
+      false,
+    );
+    for (const order of [saturday, monday])
       await ok(
         `/orders/${order.id}/status`,
         "PUT",

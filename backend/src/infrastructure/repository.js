@@ -807,24 +807,51 @@ async function orderTotalsByWeek(executor, periodIds, createdRange = {}) {
 async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
   const rows = await many(
     executor,
-    `SELECT o.intended_period_id AS period_id, o.member_id, o.id AS order_id,
-            o.status, o.total_amount, o.created_at
-       FROM orders o
-      WHERE o.schema_version = 1
-        AND o.deleted_at IS NULL
-        AND o.intended_period_id = ANY($1)
-        AND o.status NOT IN ('REJECTED', 'CANCELLED')
-        AND ($2::timestamptz IS NULL OR o.created_at >= $2)
-        AND ($3::timestamptz IS NULL OR o.created_at < $3)
-      ORDER BY o.intended_period_id, o.member_id, o.created_at, o.id`,
+    `WITH kpi_orders AS (
+       SELECT o.id AS order_id, o.member_id, o.member_name, o.status,
+              o.total_amount, o.created_at,
+              COALESCE(u.group_name, '') AS group_name,
+              to_char(
+                date_trunc(
+                  'week',
+                  (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                    + interval '2 days'
+                ),
+                'YYYY-MM-DD'
+              ) AS period_id,
+              COALESCE(
+                (
+                  SELECT sum((item->>'quantity')::int)
+                    FROM jsonb_array_elements(o.items) item
+                   WHERE jsonb_typeof(item) = 'object'
+                     AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+                ),
+                0
+              )::int AS quantity
+         FROM orders o
+         LEFT JOIN users u ON u.id = o.member_id
+        WHERE o.schema_version = 1
+          AND o.deleted_at IS NULL
+          AND o.status NOT IN ('REJECTED', 'CANCELLED')
+          AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+          AND ($3::timestamptz IS NULL OR o.created_at < $3)
+     )
+     SELECT period_id, member_id, member_name, group_name, order_id,
+            status, total_amount, created_at, quantity
+       FROM kpi_orders
+      WHERE period_id = ANY($1)
+      ORDER BY period_id, member_id, created_at, order_id`,
     [periodIds, createdRange?.start || null, createdRange?.end || null],
   );
   return rows.map((row) => ({
     periodId: row.period_id,
     memberId: row.member_id,
+    memberName: row.member_name,
+    group: row.group_name,
     orderId: row.order_id,
     status: row.status,
     amount: Number(row.total_amount),
+    quantity: row.quantity,
     createdAt: row.created_at,
   }));
 }

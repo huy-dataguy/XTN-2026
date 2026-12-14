@@ -109,9 +109,11 @@ plus active members who have not ordered. The same projection exposes received
 orders per intended week: any order with a non-voided receipt, with cumulative
 received quantities, receipt count/times and the actual receipt weeks, so admins
 can see who has already picked up goods. A separate kpiChecks projection sums all
-non-cancelled/non-rejected order value (including pending) per member and intended
-week and compares the total with the member-week or global/frozen KPI target, so
-several smaller orders together can meet the KPI; each check carries the
+non-cancelled/non-rejected order value (including pending) per member and
+order-placement week (Saturday-before through Friday), not per intended week, and
+compares the total with the member-week or global/frozen KPI target, so several
+smaller orders together can meet the KPI. A Saturday order for the previous
+intended week still counts in the upcoming KPI week. Each check carries the
 per-order breakdown and the total is used for the result. The API also returns
 `kpiRangeChecks`, which sums every member order and every weekly KPI target in the
 selected range; the Chưa đạt KPI tab uses this cumulative check, so a member is
