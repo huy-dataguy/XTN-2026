@@ -13,7 +13,10 @@ lint, build; Playwright mock 1440/390px xác nhận ô tìm gửi `search` đún
 hiển thị tổng và mở được chi tiết đơn, không tràn ngang, không lỗi trang; test
 tích hợp mới cho tổng KPI nhiều đơn (2 đơn 60k, KPI 100k → đạt 120%) và tìm theo
 tên chạy pass trên PostgreSQL tạm; 8 test cũ vẫn lỗi y như baseline trước thay
-đổi (môi trường/ngày tháng, không liên quan đơn hàng).
+đổi (môi trường/ngày tháng, không liên quan đơn hàng). Đã deploy production ngày
+2026-12-14: API https://xtn-api.vercel.app (`/health/ready` `ready`), web
+https://volunteer-vovinam-hcmute.vercel.app (`/orders` trả 200; bundle có ô tìm
+tên khách, nhãn **Tổng** và **Cộng N đơn · xem từng đơn**).
 
 Cập nhật 2026-12-14 (đơn hàng — tab vận hành): trang **Đơn cấp hàng** có 7 tab
 đúng thứ tự **Chưa duyệt**, **Đang chuẩn bị hàng**, **Đang giao**, **Đã nhận**,
