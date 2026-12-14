@@ -186,6 +186,7 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
             targetRevenue == null ? null : (amount / targetRevenue) * 100,
           belowKpi: targetRevenue != null && amount < targetRevenue,
           orderBreakdown: memberOrders.map((order) => ({
+            periodId: order.periodId,
             orderId: order.orderId,
             amount: order.amount,
             status: order.status,
@@ -232,6 +233,53 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
   const allMembers = new Set();
   const allReceivedOrders = new Set();
   const allReceivedMembers = new Set();
+  const rangeByMember = new Map();
+  for (const key of keys) {
+    for (const check of weeksById.get(key).kpiChecks) {
+      const agg = rangeByMember.get(check.memberId) || {
+        memberId: check.memberId,
+        memberName: check.memberName,
+        group: check.group,
+        orders: 0,
+        pendingOrders: 0,
+        quantity: 0,
+        amount: 0,
+        targetRevenue: 0,
+        hasTarget: false,
+        orderBreakdown: [],
+      };
+      agg.memberName = check.memberName;
+      agg.group = check.group;
+      agg.orders += check.orders;
+      agg.pendingOrders += check.pendingOrders;
+      agg.quantity += check.quantity;
+      agg.amount = safeMoney(agg.amount + check.amount);
+      if (check.targetRevenue != null) {
+        agg.targetRevenue = safeMoney(agg.targetRevenue + check.targetRevenue);
+        agg.hasTarget = true;
+      }
+      agg.orderBreakdown.push(...check.orderBreakdown);
+      rangeByMember.set(check.memberId, agg);
+    }
+  }
+  const kpiRangeChecks = [...rangeByMember.values()]
+    .map(({ hasTarget, ...check }) => ({
+      ...check,
+      targetRevenue: hasTarget ? check.targetRevenue : null,
+      achievement:
+        hasTarget && check.targetRevenue > 0
+          ? (check.amount / check.targetRevenue) * 100
+          : null,
+      belowKpi: hasTarget && check.targetRevenue > 0
+        ? check.amount < check.targetRevenue
+        : false,
+    }))
+    .sort(
+      (a, b) =>
+        Number(b.belowKpi) - Number(a.belowKpi) ||
+        (a.achievement ?? Infinity) - (b.achievement ?? Infinity) ||
+        a.memberName.localeCompare(b.memberName),
+    );
   const totals = {
     orders: 0,
     members: 0,
@@ -277,6 +325,7 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
     asOfRecordedAt: new Date().toISOString(),
     policy: "APPROVED_OR_PARTIALLY_RECEIVED_REMAINING",
     totals,
+    kpiRangeChecks,
     weeks: keys.map((key) => weeksById.get(key)),
   };
 }

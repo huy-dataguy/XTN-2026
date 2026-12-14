@@ -1,5 +1,17 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-14 (KPI theo tổng khoảng): tab **Chưa đạt KPI** giờ cộng dồn
+**tất cả đơn** của mỗi thành viên trong **khoảng ngày đã chọn** rồi mới so KPI,
+không xét lẻ từng tuần/từng đơn. KPI của khoảng nhiều tuần là tổng KPI các tuần;
+một tuần lẻ có thể chưa đạt nhưng tổng khoảng đạt thì thành viên hiển thị **Đạt**.
+Dòng KPI có **Tổng**, số đơn và mở **Cộng N đơn · xem từng đơn** (kèm tuần từng
+đơn). API `GET /api/v1/orders/statistics` trả thêm `kpiRangeChecks`; dữ liệu
+`kpiChecks` theo tuần vẫn giữ để đối soát. Không đổi nghiệp vụ đơn/tồn kho.
+Đã kiểm chứng typecheck, lint, build; Playwright mock 1440/390px xác nhận tổng
+khoảng 120k/KPI 120k hiển thị Đạt dù một tuần 30k chưa đạt, mở được 2 đơn, không
+lỗi trang; test tích hợp mới (tuần 30k chưa đạt + tuần 90k đạt → tổng 120k đạt)
+chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y như baseline (không liên quan).
+
 Cập nhật 2026-12-14 (bỏ báo cáo, doanh thu tự động theo đơn): đã loại bỏ tính
 năng báo cáo của thành viên (trang, API, duyệt/sửa báo cáo, chốt tuần và gia hạn
 báo cáo). Doanh thu giờ là projection sống từ **đơn hàng**: một đơn chỉ được tính

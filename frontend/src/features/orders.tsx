@@ -1087,49 +1087,37 @@ function OrderStatisticsPanel({
         .length,
     0,
   );
-  const kpiChecksFor = (week: OrderStatistics["weeks"][number]) =>
-    week.kpiChecks.filter(
-      (check) =>
-        inBan(check.group) &&
-        (!term ||
-          check.memberName.toLowerCase().includes(term) ||
-          (check.group || "").toLowerCase().includes(term)),
-    );
-  const kpiWeeks = data
-    ? data.weeks.map((week) => {
-        const checks = kpiChecksFor(week);
-        return {
-          periodId: week.periodId,
-          checks,
-          rows: checks.filter((check) => !onlyBelow || check.belowKpi),
-          below: checks.filter((check) => check.belowKpi).length,
-          noKpi: checks.filter((check) => check.targetRevenue == null).length,
-        };
-      })
-    : [];
-  const kpiOrderedTotal = kpiWeeks.reduce(
-    (sum, week) => sum + week.checks.length,
-    0,
+  const kpiChecks = (data?.kpiRangeChecks || []).filter(
+    (check) =>
+      inBan(check.group) &&
+      (!term ||
+        check.memberName.toLowerCase().includes(term) ||
+        (check.group || "").toLowerCase().includes(term)),
   );
-  const kpiBelowTotal = kpiWeeks.reduce((sum, week) => sum + week.below, 0);
-  const kpiNoKpiTotal = kpiWeeks.reduce((sum, week) => sum + week.noKpi, 0);
-  const kpiGapTotal = kpiWeeks.reduce(
-    (sum, week) =>
+  const kpiRows = kpiChecks.filter(
+    (check) => !onlyBelow || check.belowKpi,
+  );
+  const kpiOrderedTotal = kpiChecks.length;
+  const kpiBelowTotal = kpiChecks.filter((check) => check.belowKpi).length;
+  const kpiNoKpiTotal = kpiChecks.filter(
+    (check) => check.targetRevenue == null,
+  ).length;
+  const kpiGapTotal = kpiChecks.reduce(
+    (sum, check) =>
       sum +
-      week.checks.reduce(
-        (weekSum, check) =>
-          weekSum +
-          (check.belowKpi && check.targetRevenue != null
-            ? check.targetRevenue - check.amount
-            : 0),
-        0,
-      ),
+      (check.belowKpi && check.targetRevenue != null
+        ? check.targetRevenue - check.amount
+        : 0),
     0,
   );
-  const kpiExportWeeks = kpiWeeks.map((week) => ({
-    periodId: week.periodId,
-    rows: week.rows,
-  }));
+  const kpiExportWeeks = data
+    ? [
+        {
+          periodId: `${data.from} → ${data.to}`,
+          rows: kpiRows,
+        },
+      ]
+    : [];
   const tabTitle =
     tab === "summary"
       ? "Đơn đã duyệt cần lấy"
@@ -1287,9 +1275,11 @@ function OrderStatisticsPanel({
                   />
                 </div>
                 <p className="muted">
-                  Tổng giá trị tất cả đơn đã đặt trong tuần, gồm đơn chờ duyệt;
-                  không tính đơn hủy hoặc bị từ chối. Ưu tiên mục tiêu riêng
-                  của thành viên, sau đó mới dùng KPI chung theo giai đoạn.
+                  Tổng giá trị tất cả đơn của từng thành viên trong khoảng đã
+                  chọn, gồm đơn chờ duyệt; không tính đơn hủy hoặc bị từ chối.
+                  Nhiều đơn được cộng gộp trước khi so KPI. Ưu tiên mục tiêu
+                  riêng của thành viên, sau đó mới dùng KPI chung; KPI của
+                  khoảng nhiều tuần là tổng KPI các tuần.
                   {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
                 </p>
                 <div className="actions">
@@ -1529,116 +1519,121 @@ function OrderStatisticsPanel({
           );
         })}
 
-      {tab === "kpi" &&
-        kpiWeeks.map((week) => (
-          <section className="panel" key={week.periodId}>
-            <div className="section-head">
-              <div>
-                <h2>Tuần {week.periodId}</h2>
-                <small>{weekRange(week.periodId, week.periodId)}</small>
-              </div>
-              <div className="metric-chips">
-                <span>
-                  <strong>{week.checks.length}</strong> thành viên đặt
-                </span>
-                <span>
-                  <strong>{week.below}</strong> chưa đạt
-                </span>
-                {week.noKpi > 0 && (
-                  <span>
-                    <strong>{week.noKpi}</strong> chưa có KPI
-                  </span>
-                )}
-              </div>
+      {tab === "kpi" && data && (
+        <section className="panel">
+          <div className="section-head">
+            <div>
+              <h2>KPI cả khoảng</h2>
+              <small>
+                Đơn tạo {rangeLabel(rangeFrom, rangeTo)} · tổng{" "}
+                {kpiChecks.length} thành viên
+              </small>
             </div>
-            {week.rows.length ? (
-              <div className="line-list">
-                {week.rows.map((check) => {
-                  const gap =
-                    check.targetRevenue == null
-                      ? null
-                      : Math.max(0, check.targetRevenue - check.amount);
-                  return (
-                    <div className="kpi-member" key={check.memberId}>
-                      <div className="line-row">
-                        <span>
-                          <strong>{check.memberName}</strong>
-                          <small>
-                            {check.group || "Chưa xếp ban"} · {check.orders} đơn
-                            {check.pendingOrders > 0
-                              ? ` · ${check.pendingOrders} chờ duyệt`
-                              : ""}
-                          </small>
-                        </span>
-                        <span>
-                          <strong>Tổng {money(check.amount)}</strong>
-                          <small>
-                            KPI{" "}
-                            {check.targetRevenue == null
-                              ? "—"
-                              : money(check.targetRevenue)}
-                            {check.achievement == null
-                              ? ""
-                              : ` · ${check.achievement.toFixed(1)}%`}
-                            {check.belowKpi && gap
-                              ? ` · thiếu ${money(gap)}`
-                              : ""}
-                          </small>
-                          <Badge
-                            tone={
-                              check.targetRevenue == null
-                                ? "gray"
-                                : check.belowKpi
-                                  ? "red"
-                                  : "green"
-                            }
-                          >
-                            {check.targetRevenue == null
-                              ? "Chưa có KPI"
+            <div className="metric-chips">
+              <span>
+                <strong>{kpiChecks.length}</strong> thành viên đặt
+              </span>
+              <span>
+                <strong>{kpiBelowTotal}</strong> chưa đạt
+              </span>
+              {kpiNoKpiTotal > 0 && (
+                <span>
+                  <strong>{kpiNoKpiTotal}</strong> chưa có KPI
+                </span>
+              )}
+            </div>
+          </div>
+          {kpiRows.length ? (
+            <div className="line-list">
+              {kpiRows.map((check) => {
+                const gap =
+                  check.targetRevenue == null
+                    ? null
+                    : Math.max(0, check.targetRevenue - check.amount);
+                return (
+                  <div className="kpi-member" key={check.memberId}>
+                    <div className="line-row">
+                      <span>
+                        <strong>{check.memberName}</strong>
+                        <small>
+                          {check.group || "Chưa xếp ban"} · {check.orders} đơn
+                          {check.pendingOrders > 0
+                            ? ` · ${check.pendingOrders} chờ duyệt`
+                            : ""}
+                        </small>
+                      </span>
+                      <span>
+                        <strong>Tổng {money(check.amount)}</strong>
+                        <small>
+                          KPI{" "}
+                          {check.targetRevenue == null
+                            ? "—"
+                            : money(check.targetRevenue)}
+                          {check.achievement == null
+                            ? ""
+                            : ` · ${check.achievement.toFixed(1)}%`}
+                          {check.belowKpi && gap
+                            ? ` · thiếu ${money(gap)}`
+                            : ""}
+                        </small>
+                        <Badge
+                          tone={
+                            check.targetRevenue == null
+                              ? "gray"
                               : check.belowKpi
-                                ? "Chưa đạt"
-                                : "Đạt"}
-                          </Badge>
-                        </span>
-                      </div>
-                      {check.orderBreakdown?.length > 1 && (
-                        <details className="kpi-order-breakdown">
-                          <summary>
-                            Cộng {check.orders} đơn · xem từng đơn
-                          </summary>
-                          <div className="line-list">
-                            {check.orderBreakdown.map((order) => (
-                              <div className="line-row" key={order.orderId}>
-                                <span>
-                                  <strong>{money(order.amount)}</strong>
-                                  <small>{date(order.createdAt)}</small>
-                                </span>
-                                <span>
-                                  {orderStatus[order.status]?.label ||
-                                    order.status}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        </details>
-                      )}
+                                ? "red"
+                                : "green"
+                          }
+                        >
+                          {check.targetRevenue == null
+                            ? "Chưa có KPI"
+                            : check.belowKpi
+                              ? "Chưa đạt"
+                              : "Đạt"}
+                        </Badge>
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="muted">
-                {!week.checks.length
-                  ? "Chưa có thành viên nào đặt hàng trong tuần."
-                  : week.checks.every(
-                        (check) => check.targetRevenue == null,
-                      )
-                    ? "Chưa cấu hình KPI cho tuần này."
-                    : "Tất cả thành viên đã đặt hàng đều đạt KPI."}
-              </p>
-            )}
-          </section>
-        ))}
+                    {check.orderBreakdown?.length > 1 && (
+                      <details className="kpi-order-breakdown">
+                        <summary>
+                          Cộng {check.orders} đơn · xem từng đơn
+                        </summary>
+                        <div className="line-list">
+                          {check.orderBreakdown.map((order) => (
+                            <div className="line-row" key={order.orderId}>
+                              <span>
+                                <strong>{money(order.amount)}</strong>
+                                <small>
+                                  {order.periodId
+                                    ? `Tuần ${order.periodId} · `
+                                    : ""}
+                                  {date(order.createdAt)}
+                                </small>
+                              </span>
+                              <span>
+                                {orderStatus[order.status]?.label ||
+                                  order.status}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="muted">
+              {!kpiChecks.length
+                ? "Chưa có thành viên nào đặt hàng trong khoảng đã chọn."
+                : kpiChecks.every((check) => check.targetRevenue == null)
+                  ? "Chưa cấu hình KPI cho khoảng này."
+                  : "Tất cả thành viên đã đặt hàng đều đạt KPI."}
+            </p>
+          )}
+        </section>
+      )}
 
       {tab === "unreceived" &&
         data?.weeks.map((week) => {

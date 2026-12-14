@@ -112,7 +112,10 @@ can see who has already picked up goods. A separate kpiChecks projection sums al
 non-cancelled/non-rejected order value (including pending) per member and intended
 week and compares the total with the member-week or global/frozen KPI target, so
 several smaller orders together can meet the KPI; each check carries the
-per-order breakdown and the total is used for the result. It does not
+per-order breakdown and the total is used for the result. The API also returns
+`kpiRangeChecks`, which sums every member order and every weekly KPI target in the
+selected range; the Chưa đạt KPI tab uses this cumulative check, so a member is
+below only when the range total is below the range target. It does not
 change the approved-only stock projection. The active order list accepts an
 optional `search` term and matches it case-insensitively inside the customer-name
 snapshot. The fundraising leaderboard is a

@@ -153,6 +153,7 @@ export interface OrderStatReceivedOrder {
   lines: OrderStatReceivedLine[];
 }
 export interface OrderStatKpiOrder {
+  periodId?: string;
   orderId: string;
   amount: number;
   status: Order["status"];
@@ -210,6 +211,7 @@ export interface OrderStatistics {
     belowKpiMembers: number;
   };
   weeks: OrderStatWeek[];
+  kpiRangeChecks: OrderStatKpiCheck[];
 }
 export interface Activity {
   lotId: string;

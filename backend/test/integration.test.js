@@ -1441,6 +1441,97 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       );
   });
 
+  await t.test("KPI range sums weekly orders before comparing", async () => {
+    const password = "range-kpi-2026";
+    const rangeMember = await repo.createUser(undefined, {
+      username: "range_kpi",
+      name: "KPI Khoảng",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(W1, 0),
+    });
+    const token = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "range_kpi", password },
+        null,
+      )
+    ).token;
+    const rangeProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm KPI khoảng",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 30,
+      },
+      admin,
+    );
+    for (const periodId of [W1, W2])
+      await ok(
+        "/periods/member",
+        "POST",
+        {
+          memberId: rangeMember.id,
+          periodId,
+          targetRevenue: 60000,
+          reason: "KPI khoảng",
+        },
+        admin,
+      );
+    const low = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: rangeProduct.id, quantity: 3 }],
+        intendedPeriodId: W1,
+      },
+      token,
+    );
+    const high = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: rangeProduct.id, quantity: 9 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    const stats = await ok(
+      `/orders/statistics?from=${W1}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const rangeCheck = stats.kpiRangeChecks.find(
+      (check) => check.memberId === rangeMember.id,
+    );
+    assert.equal(rangeCheck.orders, 2);
+    assert.equal(rangeCheck.amount, 120000);
+    assert.equal(rangeCheck.targetRevenue, 120000);
+    assert.equal(rangeCheck.belowKpi, false);
+    const week1 = stats.weeks
+      .find((week) => week.periodId === W1)
+      .kpiChecks.find((check) => check.memberId === rangeMember.id);
+    const week2 = stats.weeks
+      .find((week) => week.periodId === W2)
+      .kpiChecks.find((check) => check.memberId === rangeMember.id);
+    assert.equal(week1.amount, 30000);
+    assert.equal(week1.belowKpi, true);
+    assert.equal(week2.amount, 90000);
+    assert.equal(week2.belowKpi, false);
+    for (const order of [low, high])
+      await ok(
+        `/orders/${order.id}/status`,
+        "PUT",
+        { status: "CANCELLED", version: 0 },
+        token,
+      );
+  });
+
   await t.test("account deletion blocks login and keeps referenced history", async () => {
     const empty = await ok(
       "/users",
