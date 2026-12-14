@@ -17,7 +17,12 @@ thành viên hoàn tất hay chặn báo cáo. Dữ liệu báo cáo cũ và mov
 chọn xóa hẳn). Đã kiểm chứng typecheck, lint, build; test tích hợp mới cho doanh
 thu đơn nhận đủ, xác nhận muộn vẫn về tuần duyệt, báo cáo trả 404/410 và đóng kỳ
 không cần completion chạy pass trên PostgreSQL tạm; 2 test cũ còn lỗi y như
-baseline (mục tiêu KPI/ngày tháng, không liên quan thay đổi này).
+baseline (mục tiêu KPI/ngày tháng, không liên quan thay đổi này). Đã deploy
+production ngày 2026-12-14: API https://xtn-api.vercel.app
+(`/health/ready` `ready`), web https://volunteer-vovinam-hcmute.vercel.app
+(`/orders` trả 200, không còn mục Reports). Migration đã backfill `approved_at`
+cho toàn bộ 70 đơn hiện có; script dọn báo cáo đã chạy: xóa 1 báo cáo cũ và 0
+movement `DECLARATION`/`REVERSAL`.
 
 Cập nhật 2026-12-14 (bộ lọc ngày toàn bộ tab): bộ lọc **Từ ngày/Đến ngày** giờ
 áp dụng cho **cả 7 tab** của trang Đơn cấp hàng. Các tab thống kê gửi thêm
