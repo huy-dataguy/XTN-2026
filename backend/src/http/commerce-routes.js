@@ -110,6 +110,8 @@ function commerceRoutes() {
           p.z.object({
             from: day.optional(),
             to: day.optional(),
+            orderWeekFrom: p.week.optional(),
+            orderWeekTo: p.week.optional(),
             stage: p.z.enum(["pending", "preparing", "delivering"]).optional(),
             search: p.z.string().trim().min(1).max(100).optional(),
           }),
@@ -117,12 +119,19 @@ function commerceRoutes() {
         );
         if (!!range.from !== !!range.to || (range.from && range.from > range.to))
           p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+        if (
+          !!range.orderWeekFrom !== !!range.orderWeekTo ||
+          (range.orderWeekFrom && range.orderWeekFrom > range.orderWeekTo)
+        )
+          p.fail(400, "INVALID_RANGE", "Khoảng tuần đặt hàng không hợp lệ");
         return repo.listOrders(getPool(), {
           memberId: commerce.scoped(req.actor),
           limit,
           offset,
           from: range.from,
           to: range.to,
+          orderWeekFrom: range.orderWeekFrom,
+          orderWeekTo: range.orderWeekTo,
           stage: range.stage,
           search: range.search,
         });

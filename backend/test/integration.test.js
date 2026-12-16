@@ -53,7 +53,7 @@ before(async () => {
   if (!enabled) return;
   await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
-    system_guards, kpi_phases, kpi_snapshots`);
+    system_guards, kpi_phases, kpi_snapshots, order_weeks`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
   const users = await Promise.all([
     repo.createUser(undefined, {
@@ -2634,5 +2634,368 @@ await t.test(
       ).status,
       409,
     );
+  });
+
+  await t.test("configured order weeks drive order selection and all projections", async () => {
+    const plusDays = (iso, days) =>
+      new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    const weekStart = currentWeek;
+    const nextStart = plusDays(weekStart, 7);
+    const afterNextStart = plusDays(weekStart, 14);
+    const memberView = await ok("/order-weeks", "GET", undefined, member);
+    assert.deepEqual(memberView.items, []);
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 1,
+            startDate: weekStart,
+            endDate: plusDays(weekStart, 6),
+          },
+          member,
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 1,
+            startDate: plusDays(weekStart, 1),
+            endDate: plusDays(weekStart, 7),
+          },
+          admin,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 1,
+            startDate: weekStart,
+            endDate: plusDays(weekStart, 5),
+          },
+          admin,
+        )
+      ).status,
+      400,
+    );
+    const week1 = await ok(
+      "/order-weeks",
+      "POST",
+      {
+        weekNumber: 1,
+        startDate: weekStart,
+        endDate: plusDays(weekStart, 6),
+      },
+      admin,
+    );
+    assert.equal(week1.weekNumber, 1);
+    assert.equal(week1.startDate, weekStart);
+    assert.equal(week1.endDate, plusDays(weekStart, 6));
+    const week2 = await ok(
+      "/order-weeks",
+      "POST",
+      {
+        weekNumber: 2,
+        startDate: nextStart,
+        endDate: plusDays(nextStart, 6),
+      },
+      admin,
+    );
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 0,
+            startDate: afterNextStart,
+            endDate: plusDays(afterNextStart, 6),
+          },
+          admin,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 1,
+            startDate: afterNextStart,
+            endDate: plusDays(afterNextStart, 6),
+          },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    // Week numbers must follow chronological start dates.
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 1,
+            startDate: afterNextStart,
+            endDate: plusDays(afterNextStart, 6),
+          },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    assert.equal(
+      (
+        await request(
+          "/order-weeks",
+          "POST",
+          {
+            weekNumber: 3,
+            startDate: weekStart,
+            endDate: plusDays(weekStart, 6),
+          },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    const disposable = await ok(
+      "/order-weeks",
+      "POST",
+      {
+        weekNumber: 3,
+        startDate: afterNextStart,
+        endDate: plusDays(afterNextStart, 6),
+      },
+      admin,
+    );
+    const updatedDisposable = await ok(
+      `/order-weeks/${disposable.id}`,
+      "PATCH",
+      {
+        version: disposable.revision,
+        weekNumber: 4,
+        startDate: plusDays(weekStart, 21),
+        endDate: plusDays(weekStart, 27),
+      },
+      admin,
+    );
+    assert.equal(updatedDisposable.weekNumber, 4);
+    assert.equal(updatedDisposable.revision, 1);
+    assert.equal(
+      (
+        await request(
+          `/order-weeks/${disposable.id}`,
+          "PATCH",
+          { version: 0, weekNumber: 5 },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    await ok(
+      `/order-weeks/${disposable.id}`,
+      "DELETE",
+      { version: updatedDisposable.revision },
+      admin,
+    );
+
+    const password = "week-config-2026";
+    const weekMember = await repo.createUser(undefined, {
+      username: "week_config_member",
+      name: "Thành viên chọn tuần",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(weekStart, 0),
+    });
+    const token = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "week_config_member", password },
+        null,
+      )
+    ).token;
+    const weekProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm tuần cấu hình",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 30,
+      },
+      admin,
+    );
+    await ok(
+      "/periods/member",
+      "POST",
+      {
+        memberId: weekMember.id,
+        periodId: weekStart,
+        targetRevenue: 100000,
+        reason: "KPI tuần cấu hình",
+      },
+      admin,
+    );
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: weekProduct.id, quantity: 10 }],
+        orderWeekId: week1.id,
+      },
+      token,
+    );
+    assert.equal(order.orderWeekId, week1.id);
+    assert.equal(order.orderWeekNumber, 1);
+    assert.equal(order.orderWeekStart, weekStart);
+    assert.equal(order.orderWeekEnd, plusDays(weekStart, 6));
+    assert.equal(order.intendedPeriodId, weekStart);
+    // Simulate Saturday placement before the chosen week: explicit week wins.
+    const saturday = new Date(+bounds(weekStart).start - 2 * 86400000 + 9 * 3600000);
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      order.id,
+      saturday.toISOString(),
+    ]);
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    assert.equal(
+      (
+        await request(
+          "/orders",
+          "POST",
+          {
+            items: [{ productId: weekProduct.id, quantity: 1 }],
+            orderWeekId: week2.id,
+          },
+          admin,
+        )
+      ).status,
+      403,
+    );
+    const listedByWeek = await ok(
+      `/orders?limit=200&orderWeekFrom=${weekStart}&orderWeekTo=${weekStart}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const listed = listedByWeek.items.find((item) => item.id === order.id);
+    assert.ok(listed);
+    assert.equal(listed.orderWeekNumber, 1);
+    const listedNext = await ok(
+      `/orders?limit=200&orderWeekFrom=${nextStart}&orderWeekTo=${nextStart}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      listedNext.items.some((item) => item.id === order.id),
+      false,
+    );
+    const stats = await ok(
+      `/orders/statistics?from=${weekStart}&to=${weekStart}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(stats.weeks[0].weekNumber, 1);
+    assert.equal(stats.weeks[0].weekStartDate, weekStart);
+    assert.equal(stats.weeks[0].weekEndDate, plusDays(weekStart, 6));
+    assert.equal(
+      stats.weeks[0].products.find(
+        (item) => item.productId === weekProduct.id,
+      ).quantity,
+      10,
+    );
+    const kpiCheck = stats.kpiRangeChecks.find(
+      (item) => item.memberId === weekMember.id,
+    );
+    assert.equal(kpiCheck.amount, 100000);
+    assert.equal(kpiCheck.belowKpi, false);
+    assert.equal(kpiCheck.orderBreakdown[0].weekNumber, 1);
+    const fundraising = await ok(
+      `/analytics/fundraising?from=${weekStart}&to=${weekStart}`,
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal(fundraising.weeks[0].weekNumber, 1);
+    assert.equal(
+      fundraising.orderWeeks.some((item) => item.id === week1.id),
+      true,
+    );
+    assert.equal(
+      fundraising.members.find((item) => item.memberId === weekMember.id)
+        .kpiAmount,
+      100000,
+    );
+    const pending = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: weekProduct.id, quantity: 1 }],
+        orderWeekId: week1.id,
+      },
+      token,
+    );
+    const amended = await ok(
+      `/orders/${pending.id}`,
+      "PUT",
+      {
+        items: [{ productId: weekProduct.id, quantity: 2 }],
+        orderWeekId: week2.id,
+        version: pending.version,
+      },
+      token,
+    );
+    assert.equal(amended.orderWeekNumber, 2);
+    assert.equal(amended.orderWeekStart, nextStart);
+    assert.equal(amended.intendedPeriodId, nextStart);
+    await ok(
+      `/orders/${pending.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: amended.version },
+      token,
+    );
+    assert.equal(
+      (
+        await request(
+          `/order-weeks/${week1.id}`,
+          "DELETE",
+          { version: week1.revision },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    const cancelled = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: approved.version },
+      token,
+    );
+    assert.equal(cancelled.status, "CANCELLED");
   });
 });

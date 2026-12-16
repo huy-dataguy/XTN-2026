@@ -2,8 +2,20 @@ const { objectId, one, many } = require("./db");
 
 const number = (value) => (value == null ? null : Number(value));
 const json = (value) => (value == null ? null : JSON.stringify(value));
+const dateKey = (value) => {
+  if (value == null) return null;
+  if (typeof value === "string") return value.slice(0, 10);
+  const d = new Date(value);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+// Orders placed with an explicit configured week keep that snapshot forever.
+// Legacy orders without an explicit week fall back to the original
+// Saturday-before through Friday order-placement window.
 const orderWeekSql = (alias = "o") =>
-  `to_char(date_trunc('week', (${alias}.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '2 days'), 'YYYY-MM-DD')`;
+  `to_char(COALESCE(${alias}.order_week_start, date_trunc('week', (${alias}.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '2 days')::date), 'YYYY-MM-DD')`;
 
 function userRow(r) {
   if (!r) return null;
@@ -67,6 +79,10 @@ function orderRow(r) {
     memberId: r.member_id,
     memberName: r.member_name,
     intendedPeriodId: r.intended_period_id,
+    orderWeekId: r.order_week_id || null,
+    orderWeekNumber: r.order_week_number == null ? null : Number(r.order_week_number),
+    orderWeekStart: dateKey(r.order_week_start),
+    orderWeekEnd: dateKey(r.order_week_end),
     items: r.items || [],
     totalAmount: number(r.total_amount),
     status: r.status,
@@ -78,6 +94,19 @@ function orderRow(r) {
     deletedAt: r.deleted_at,
     deletedBy: r.deleted_by,
     deleteReason: r.delete_reason,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
+function orderWeekRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    weekNumber: Number(r.week_number),
+    startDate: dateKey(r.start_date),
+    endDate: dateKey(r.end_date),
+    revision: r.revision,
+    createdBy: r.created_by || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
   };
@@ -580,16 +609,101 @@ async function countReceiptsByProduct(executor, productId) {
   return row.count;
 }
 
+async function listOrderWeeks(executor) {
+  const rows = await many(
+    executor,
+    "SELECT * FROM order_weeks ORDER BY week_number ASC, start_date ASC",
+  );
+  return rows.map(orderWeekRow);
+}
+async function getOrderWeek(executor, id) {
+  return orderWeekRow(
+    await one(executor, "SELECT * FROM order_weeks WHERE id = $1", [id]),
+  );
+}
+async function getOrderWeekForUpdate(executor, id) {
+  return orderWeekRow(
+    await one(executor, "SELECT * FROM order_weeks WHERE id = $1 FOR UPDATE", [
+      id,
+    ]),
+  );
+}
+async function getOrderWeekByStart(executor, startDate) {
+  return orderWeekRow(
+    await one(
+      executor,
+      "SELECT * FROM order_weeks WHERE start_date = $1::date",
+      [startDate],
+    ),
+  );
+}
+async function createOrderWeek(executor, data) {
+  const row = await one(
+    executor,
+    `INSERT INTO order_weeks
+       (id, week_number, start_date, end_date, revision, created_by)
+     VALUES ($1, $2, $3::date, $4::date, $5, $6) RETURNING *`,
+    [
+      data.id,
+      data.weekNumber,
+      data.startDate,
+      data.endDate,
+      data.revision || 0,
+      data.createdBy || null,
+    ],
+  );
+  return orderWeekRow(row);
+}
+async function saveOrderWeek(executor, week) {
+  const row = await one(
+    executor,
+    `UPDATE order_weeks
+        SET week_number = $2, start_date = $3::date, end_date = $4::date,
+            revision = $5, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [
+      week.id,
+      week.weekNumber,
+      week.startDate,
+      week.endDate,
+      week.revision,
+    ],
+  );
+  return orderWeekRow(row);
+}
+async function deleteOrderWeek(executor, id) {
+  return orderWeekRow(
+    await one(executor, "DELETE FROM order_weeks WHERE id = $1 RETURNING *", [
+      id,
+    ]),
+  );
+}
+async function countOrdersByOrderWeek(executor, id) {
+  const row = await one(
+    executor,
+    "SELECT count(*)::int AS count FROM orders WHERE order_week_id = $1",
+    [id],
+  );
+  return row.count;
+}
 async function createOrder(executor, data) {
   const row = await one(
     executor,
-    `INSERT INTO orders (id, member_id, member_name, intended_period_id, items, total_amount, status, version, schema_version)
-     VALUES ($1, $2, $3, $4, $5, $6, 'PENDING', 0, 1) RETURNING *`,
+    `INSERT INTO orders
+       (id, member_id, member_name, intended_period_id, order_week_id,
+        order_week_number, order_week_start, order_week_end, items,
+        total_amount, status, version, schema_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::date, $9, $10, 'PENDING', 0, 1)
+     RETURNING *`,
     [
       objectId(),
       data.memberId,
       data.memberName,
       data.intendedPeriodId,
+      data.orderWeekId || null,
+      data.orderWeekNumber ?? null,
+      data.orderWeekStart || null,
+      data.orderWeekEnd || null,
       json(data.items),
       data.totalAmount,
     ],
@@ -608,13 +722,16 @@ async function saveOrder(executor, order) {
   const row = await one(
     executor,
     `UPDATE orders
-        SET member_name = $2, items = $3, total_amount = $4,
-            status = $5, version = $6, packed_at = $7, packed_by = $8,
-            approved_at = $9, updated_at = now()
+        SET member_name = $2, intended_period_id = $3, items = $4,
+            total_amount = $5, status = $6, version = $7, packed_at = $8,
+            packed_by = $9, approved_at = $10, order_week_id = $11,
+            order_week_number = $12, order_week_start = $13::date,
+            order_week_end = $14::date, updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
       order.id,
       order.memberName,
+      order.intendedPeriodId || null,
       json(order.items),
       order.totalAmount,
       order.status,
@@ -622,6 +739,10 @@ async function saveOrder(executor, order) {
       order.packedAt || null,
       order.packedBy || null,
       order.approvedAt || null,
+      order.orderWeekId || null,
+      order.orderWeekNumber ?? null,
+      order.orderWeekStart || null,
+      order.orderWeekEnd || null,
     ],
   );
   return orderRow(row);
@@ -652,43 +773,49 @@ async function restoreOrder(executor, id) {
 }
 async function listOrders(
   executor,
-  { memberId, limit, offset, from, to, stage, search },
+  { memberId, limit, offset, from, to, orderWeekFrom, orderWeekTo, stage, search },
 ) {
   const orderBy = memberId
-    ? "created_at DESC, id DESC"
-    : "member_name ASC, created_at DESC, id DESC";
+    ? "o.created_at DESC, o.id DESC"
+    : "o.member_name ASC, o.created_at DESC, o.id DESC";
   const where = [
-    "schema_version = 1",
-    "deleted_at IS NULL",
-    "status <> 'RECEIVED'",
+    "o.schema_version = 1",
+    "o.deleted_at IS NULL",
+    "o.status <> 'RECEIVED'",
   ];
   const params = [];
   if (memberId) {
     params.push(memberId);
-    where.push(`member_id = $${params.length}`);
+    where.push(`o.member_id = $${params.length}`);
   }
   if (search) {
     params.push(search.toLowerCase());
-    where.push(`strpos(lower(member_name), $${params.length}) > 0`);
+    where.push(`strpos(lower(o.member_name), $${params.length}) > 0`);
   }
-  if (stage === "pending") where.push("status = 'PENDING'");
+  if (stage === "pending") where.push("o.status = 'PENDING'");
   else if (stage === "preparing")
-    where.push("status = 'APPROVED' AND packed_at IS NULL");
+    where.push("o.status = 'APPROVED' AND o.packed_at IS NULL");
   else if (stage === "delivering")
     where.push(
-      "(status = 'PARTIALLY_RECEIVED' OR (status = 'APPROVED' AND packed_at IS NOT NULL))",
+      "(o.status = 'PARTIALLY_RECEIVED' OR (o.status = 'APPROVED' AND o.packed_at IS NOT NULL))",
     );
   if (from && to) {
     params.push(new Date(`${from}T00:00:00+07:00`).toISOString());
-    where.push(`created_at >= $${params.length}`);
+    where.push(`o.created_at >= $${params.length}`);
     const end = new Date(`${to}T00:00:00+07:00`);
     params.push(new Date(+end + 86400000).toISOString());
-    where.push(`created_at < $${params.length}`);
+    where.push(`o.created_at < $${params.length}`);
+  }
+  if (orderWeekFrom && orderWeekTo) {
+    params.push(orderWeekFrom);
+    where.push(`${orderWeekSql("o")} >= $${params.length}`);
+    params.push(orderWeekTo);
+    where.push(`${orderWeekSql("o")} <= $${params.length}`);
   }
   params.push(limit, offset);
   const rows = await many(
     executor,
-    `SELECT * FROM orders WHERE ${where.join(" AND ")}
+    `SELECT o.* FROM orders o WHERE ${where.join(" AND ")}
      ORDER BY ${orderBy} OFFSET $${params.length} LIMIT $${params.length - 1}`,
     params,
   );
@@ -1824,6 +1951,14 @@ module.exports = {
   createProductRevision,
   listProductRevisions,
   countReceiptsByProduct,
+  listOrderWeeks,
+  getOrderWeek,
+  getOrderWeekForUpdate,
+  getOrderWeekByStart,
+  createOrderWeek,
+  saveOrderWeek,
+  deleteOrderWeek,
+  countOrdersByOrderWeek,
   createOrder,
   getOrder,
   getOrderForUpdate,

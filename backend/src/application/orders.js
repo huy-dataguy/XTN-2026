@@ -53,12 +53,28 @@ async function reserveItems(items, oldItems, tx) {
   }
   return snapshots;
 }
+async function resolveOrderWeek(input, tx) {
+  if (input.orderWeekId) {
+    const week = await repo.getOrderWeek(tx, input.orderWeekId);
+    if (!week)
+      fail(400, "INVALID_ORDER_WEEK", "Tuần đặt hàng không tồn tại");
+    return week;
+  }
+  if (input.intendedPeriodId)
+    return repo.getOrderWeekByStart(tx, input.intendedPeriodId);
+  return null;
+}
 async function createOrder(input, actor, tx) {
+  const week = await resolveOrderWeek(input, tx);
   const items = await reserveItems(input.items, [], tx);
   const order = await repo.createOrder(tx, {
     memberId: actor.id,
     memberName: actor.name,
-    intendedPeriodId: input.intendedPeriodId,
+    intendedPeriodId: week ? week.startDate : input.intendedPeriodId,
+    orderWeekId: week?.id || null,
+    orderWeekNumber: week?.weekNumber ?? null,
+    orderWeekStart: week?.startDate || null,
+    orderWeekEnd: week?.endDate || null,
     items,
     totalAmount: safeMoney(
       items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),
@@ -77,6 +93,16 @@ async function amendOrder(id, input, actor, tx) {
       "STATE_CONFLICT",
       "Đơn đã duyệt/đã đổi hoặc đã nhận hàng; tạo yêu cầu bổ sung",
     );
+  if (input.orderWeekId !== undefined) {
+    const week = await repo.getOrderWeek(tx, input.orderWeekId);
+    if (!week)
+      fail(400, "INVALID_ORDER_WEEK", "Tuần đặt hàng không tồn tại");
+    order.orderWeekId = week.id;
+    order.orderWeekNumber = week.weekNumber;
+    order.orderWeekStart = week.startDate;
+    order.orderWeekEnd = week.endDate;
+    order.intendedPeriodId = week.startDate;
+  }
   order.items = await reserveItems(input.items, order.items, tx);
   order.totalAmount = safeMoney(
     order.items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),

@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
-import type { KpiOverview, KpiPhase, Weekly } from "../shared/types";
+import type { KpiOverview, KpiPhase, OrderWeek, Weekly } from "../shared/types";
 import {
   Badge,
+  ConfirmDialog,
   Dialog,
   ErrorNotice,
   Field,
@@ -22,7 +23,238 @@ function normalizeWeek(value: string) {
   return monday(new Date(`${value}T00:00:00+07:00`));
 }
 
-function KpiSettings({ week }: { week: string }) {
+const dayLabel = (value: string) =>
+  new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date(`${value}T00:00:00+07:00`));
+const orderWeekRange = (week: Pick<OrderWeek, "startDate" | "endDate">) =>
+  `${dayLabel(week.startDate)} – ${dayLabel(week.endDate)}`;
+const orderWeekTitle = (weeks: OrderWeek[], periodId: string) => {
+  const match = weeks.find((week) => week.startDate === periodId);
+  return match
+    ? `Tuần ${match.weekNumber} · ${orderWeekRange(match)}`
+    : `Tuần ${periodId} · ${weekRange(periodId, periodId)}`;
+};
+
+function OrderWeekSettings() {
+  const write = useWrite();
+  const query = useQuery({
+    queryKey: ["order-weeks"],
+    queryFn: () => api<{ items: OrderWeek[] }>("/order-weeks"),
+  });
+  const [editing, setEditing] = useState<OrderWeek | "new" | null>(null);
+  const [deleting, setDeleting] = useState<OrderWeek | null>(null);
+  const [form, setForm] = useState({
+    weekNumber: "",
+    startDate: monday(),
+    endDate: addDays(monday(), 6),
+  });
+  const weeks = query.data?.items || [];
+
+  const openCreate = () => {
+    const last = weeks[weeks.length - 1];
+    const start = last ? addDays(last.endDate, 1) : monday();
+    setForm({
+      weekNumber: String((last?.weekNumber ?? 0) + 1),
+      startDate: start,
+      endDate: addDays(start, 6),
+    });
+    setEditing("new");
+  };
+  const openEdit = (week: OrderWeek) => {
+    setForm({
+      weekNumber: String(week.weekNumber),
+      startDate: week.startDate,
+      endDate: week.endDate,
+    });
+    setEditing(week);
+  };
+  const save = (event: FormEvent) => {
+    event.preventDefault();
+    if (!editing) return;
+    const body = {
+      weekNumber: Number(form.weekNumber),
+      startDate: normalizeWeek(form.startDate),
+      endDate: form.endDate,
+    };
+    write.mutate(
+      editing === "new"
+        ? { path: "/order-weeks", body }
+        : {
+            path: `/order-weeks/${editing.id}`,
+            method: "PATCH",
+            body: { ...body, version: editing.revision },
+          },
+      { onSuccess: () => setEditing(null) },
+    );
+  };
+
+  return (
+    <section className="panel">
+      <div className="section-head">
+        <div>
+          <h2>Cấu hình thứ tự tuần</h2>
+          <small>
+            Đánh số tuần đặt hàng (thứ Hai–Chủ nhật). Thành viên chọn tuần đặt
+            khi tạo đơn; mọi thống kê, KPI và thi đua nhóm theo tuần đặt này.
+          </small>
+        </div>
+        <Badge tone="blue">{weeks.length} tuần</Badge>
+      </div>
+      {query.isPending && <p className="loading">Đang tải cấu hình tuần…</p>}
+      {query.error && (
+        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      )}
+      {query.data && !weeks.length && (
+        <p className="muted">Chưa cấu hình tuần đặt hàng.</p>
+      )}
+      {weeks.length > 0 && (
+        <div className="kpi-list">
+          {weeks.map((week) => (
+            <div className="kpi-row" key={week.id}>
+              <div>
+                <strong>Tuần {week.weekNumber}</strong>
+                <small>
+                  {orderWeekRange(week)} · phiên bản {week.revision}
+                </small>
+              </div>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn sm"
+                  onClick={() => openEdit(week)}
+                >
+                  Sửa
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost danger-text"
+                  onClick={() => setDeleting(week)}
+                >
+                  Xóa
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="actions">
+        <button type="button" className="btn primary" onClick={openCreate}>
+          <Icon name="plus" size={16} /> Thêm tuần
+        </button>
+      </div>
+      <MutationStatus pending={write.isPending} error={write.error} />
+      {editing && (
+        <Dialog
+          open
+          onClose={() => setEditing(null)}
+          title={
+            editing === "new" ? "Thêm tuần đặt hàng" : "Sửa tuần đặt hàng"
+          }
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setEditing(null)}
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                form="order-week-form"
+                className="btn primary"
+                disabled={
+                  write.isPending ||
+                  !form.weekNumber ||
+                  !form.startDate ||
+                  !form.endDate
+                }
+              >
+                Lưu
+              </button>
+            </>
+          }
+        >
+          <form id="order-week-form" onSubmit={save}>
+            <div className="form-grid">
+              <Field label="Số thứ tự tuần">
+                <input
+                  type="number"
+                  min="1"
+                  max="999"
+                  step="1"
+                  required
+                  value={form.weekNumber}
+                  onChange={(event) =>
+                    setForm({ ...form, weekNumber: event.target.value })
+                  }
+                />
+              </Field>
+              <Field label="Từ ngày (thứ Hai)">
+                <input
+                  type="date"
+                  required
+                  value={form.startDate}
+                  onChange={(event) => {
+                    const value = normalizeWeek(event.target.value);
+                    setForm({
+                      ...form,
+                      startDate: value,
+                      endDate: addDays(value, 6),
+                    });
+                  }}
+                />
+              </Field>
+              <Field label="Đến ngày (Chủ nhật)">
+                <input
+                  type="date"
+                  required
+                  readOnly
+                  value={form.endDate}
+                />
+              </Field>
+            </div>
+            <p className="fine-print">
+              Mỗi tuần gồm đúng 7 ngày từ thứ Hai đến Chủ nhật. Số thứ tự tuần
+              tăng dần theo ngày bắt đầu. Tuần đã có đơn không thể xóa nhưng có
+              thể sửa; đơn cũ giữ nguyên tuần đã chọn.
+            </p>
+          </form>
+        </Dialog>
+      )}
+      <ConfirmDialog
+        open={!!deleting}
+        title="Xóa tuần đặt hàng?"
+        description={
+          deleting
+            ? `Tuần ${deleting.weekNumber} (${orderWeekRange(deleting)}) sẽ bị xóa khỏi cấu hình. Chỉ xóa được khi chưa có đơn nào chọn tuần này.`
+            : ""
+        }
+        confirmLabel="Xóa tuần"
+        danger
+        pending={write.isPending}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => {
+          if (!deleting) return;
+          write.mutate(
+            {
+              path: `/order-weeks/${deleting.id}`,
+              method: "DELETE",
+              body: { version: deleting.revision },
+            },
+            { onSuccess: () => setDeleting(null) },
+          );
+        }}
+      />
+    </section>
+  );
+}
+
+function KpiSettings({ week, weeks }: { week: string; weeks: OrderWeek[] }) {
   const write = useWrite();
   const query = useQuery({
     queryKey: ["kpi", week, week],
@@ -80,9 +312,7 @@ function KpiSettings({ week }: { week: string }) {
       <div className="section-head">
         <div>
           <h2>Cấu hình KPI doanh thu</h2>
-          <small>
-            Tuần {week} · {weekRange(week, week)}
-          </small>
+          <small>{orderWeekTitle(weeks, week)}</small>
         </div>
         {activePhase && (
           <Badge tone="blue">{money(activePhase.weeklyTarget)} / tuần</Badge>
@@ -227,6 +457,11 @@ function KpiSettings({ week }: { week: string }) {
 
 export default function Settings() {
   const [week, setWeek] = useState(monday());
+  const weeksQuery = useQuery({
+    queryKey: ["order-weeks"],
+    queryFn: () => api<{ items: OrderWeek[] }>("/order-weeks"),
+  });
+  const orderWeeks = weeksQuery.data?.items || [];
   const [periodAction, setPeriodAction] = useState<"close" | "reopen" | null>(
     null,
   );
@@ -265,7 +500,7 @@ export default function Settings() {
     <>
       <PageHeader
         title="Cấu hình"
-        description="Quản lý kỳ tuần và KPI doanh thu dùng chung cho toàn đội."
+        description="Quản lý thứ tự tuần đặt hàng, kỳ tuần và KPI doanh thu dùng chung cho toàn đội."
         actions={
           <div className="week-picker">
             <button
@@ -323,13 +558,13 @@ export default function Settings() {
         }
       />
 
+      <OrderWeekSettings />
+
       <section className="panel">
         <div className="section-head">
           <div>
             <h2>Quản lý kỳ</h2>
-            <small>
-              Tuần {week} · {weekRange(week, week)}
-            </small>
+            <small>{orderWeekTitle(orderWeeks, week)}</small>
           </div>
           <Badge tone={closed ? "gray" : "green"}>
             {closed ? "Đã khóa" : "Đang mở"}
@@ -396,7 +631,7 @@ export default function Settings() {
         />
       </section>
 
-      <KpiSettings week={week} />
+      <KpiSettings week={week} weeks={orderWeeks} />
     </>
   );
 }

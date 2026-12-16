@@ -1,5 +1,33 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-16 (cấu hình thứ tự tuần + chọn tuần đặt khi tạo đơn): thêm
+bảng/bộ API `order_weeks` và mục **Cấu hình thứ tự tuần** trong trang Cấu hình
+(chỉ quản trị được thêm/sửa/xóa). Mặc định migration tạo sẵn 7 tuần: Tuần 1
+07/12–13/12/2026, Tuần 2 14/12–20/12, Tuần 3 21/12–27/12, Tuần 4 28/12/2026–
+03/01/2027, Tuần 5 04/01–10/01/2027, Tuần 6 11/01–17/01, Tuần 7 18/01–24/01;
+mỗi tuần bắt đầu thứ Hai, dài đúng 7 ngày, số tuần tăng dần theo thời gian và
+không chồng lấn. Khi bấm **Tạo yêu cầu**, thành viên bắt buộc chọn **Tuần đặt**
+từ cấu hình; đơn lưu snapshot `orderWeekId/orderWeekNumber/orderWeekStart/
+orderWeekEnd` (đồng thời `intendedPeriodId` theo ngày bắt đầu tuần) nên thứ Bảy
+đặt hàng không còn bị suy đoán theo cửa sổ thứ Bảy–thứ Sáu. Đơn cũ được backfill
+vào tuần cấu hình chứa ngày tạo (giờ Việt Nam); đơn ngoài mọi tuần cấu hình giữ
+cách nhóm cũ để tương thích. Toàn bộ danh sách đơn, 7 tab thống kê (tổng hợp,
+chưa đặt, chưa nhận, đã nhận, KPI), KPI tuần/khoảng, `/analytics/weekly` và bảng
+thi đua `/analytics/fundraising` + `/public/fundraising` giờ nhóm theo **tuần
+đặt** đã chọn (bộ lọc trang Đơn hàng chọn theo tuần cấu hình; API `GET /orders`
+nhận thêm `orderWeekFrom/orderWeekTo`, `GET /orders/statistics` trả thêm
+`weekNumber/weekStartDate/weekEndDate`). Trang Cấu hình, Đơn hàng và Thi đua hiển
+thị số tuần + khoảng ngày theo cấu hình; bảng thi đua có chip chọn nhanh từng
+tuần. `GET/POST/PATCH/DELETE /api/v1/order-weeks` (quản trị cho ghi/xóa, mọi tài
+khoản đã đăng nhập được đọc); không xóa được tuần đã có đơn. Không đổi công thức
+doanh thu (đơn nhận đủ, tuần duyệt) hay nghiệp vụ duyệt/nhận/tồn kho. Đã kiểm
+chứng migration (seed 7 tuần + backfill đơn thứ Bảy vào tuần chứa ngày tạo),
+typecheck/lint/build frontend, unit test backend, và test tích hợp mới trên
+PostgreSQL tạm xác nhận tạo/sửa/xóa tuần, validation thứ tự/chồng lấn, chọn tuần
+khi tạo/sửa đơn, lọc đơn theo tuần, thống kê/KPI/thi đua theo tuần đã chọn; 2
+test tích hợp cũ vẫn lỗi y baseline (mục tiêu KPI/ngày tháng, không liên quan).
+`contracts/requests.v1.json` đã xuất lại.
+
 Cập nhật 2026-12-16 (mặc định 7 tuần + lọc khoảng ngày): trang **Thành tích thi
 đua** mặc định lấy tổng thành tích **7 tuần tính lên từ tuần 1** (tuần 1 là
 07/12–13/12/2026; mặc định 26/10–13/12/2026) thay vì mặc định theo tuần. Bộ lọc

@@ -487,13 +487,22 @@ export default function Fundraising({
     : false;
   const isAllData = from === allFrom && to === allTo;
   const isDefaultRange = from === defaultFrom && to === defaultTo;
-  const isCurrentWeek = from === current && to === defaultTo;
+  const isCurrentWeek = from === current && to === addDays(current, 6);
   const isSingleWeek =
     weekFrom === from && to === addDays(from, 6);
+  const configuredWeekFor = (startDate: string) =>
+    data?.orderWeeks?.find((week) => week.startDate === startDate) ||
+    data?.weeks.find(
+      (week) => week.periodId === startDate && week.weekNumber != null,
+    ) ||
+    null;
+  const singleWeek = isSingleWeek ? configuredWeekFor(from) : null;
   const periodLabel = isDefaultRange
     ? `7 tuần · ${dateRangeLabel(from, to)}`
     : isSingleWeek
-      ? `Tuần ${from}`
+      ? singleWeek?.weekNumber != null
+        ? `Tuần ${singleWeek.weekNumber} · ${dateRangeLabel(from, to)}`
+        : `Tuần ${from} · ${dateRangeLabel(from, to)}`
       : `Giai đoạn ${dateRangeLabel(from, to)}`;
   const phaseOptions = (kpiQuery.data?.phases || [])
     .filter((phase) => phase.startPeriod <= current)
@@ -529,7 +538,8 @@ export default function Fundraising({
     });
   };
   const chooseDefault = () => setRange(defaultFrom, defaultTo);
-  const chooseCurrentWeek = () => setRange(current, defaultTo);
+  const chooseCurrentWeek = () =>
+    setRange(current, addDays(current, 6));
   const chooseAll = () => setRange(allFrom, allTo);
   const choosePhase = (phase: KpiPhase) => {
     const end = phase.endPeriod > current ? current : phase.endPeriod;
@@ -563,11 +573,7 @@ export default function Fundraising({
             {publicView ? "Bảng xếp hạng thi đua" : "Thành tích thi đua"}
           </h1>
           <p>
-            {isDefaultRange
-              ? periodLabel
-              : isSingleWeek
-                ? `Tuần ${from} · ${dateRangeLabel(from, to)}`
-                : `Giai đoạn ${dateRangeLabel(from, to)}`}
+            {periodLabel}
             {data?.provisional ? " · Số liệu tạm thời" : ""}
             {publicView ? " · Chỉ đọc" : ""}
           </p>
@@ -624,6 +630,19 @@ export default function Fundraising({
         >
           Toàn bộ dữ liệu
         </button>
+        {(data?.orderWeeks || []).map((week) => (
+          <button
+            type="button"
+            key={week.id}
+            className={`chip ${
+              from === week.startDate && to === week.endDate ? "active" : ""
+            }`}
+            onClick={() => setRange(week.startDate, week.endDate)}
+            title={dateRangeLabel(week.startDate, week.endDate)}
+          >
+            Tuần {week.weekNumber}
+          </button>
+        ))}
         {phaseOptions.map((phase) => {
           const end = phase.endPeriod > current ? current : phase.endPeriod;
           return (
@@ -780,8 +799,22 @@ export default function Fundraising({
                       return (
                         <tr key={week.periodId}>
                           <td>
-                            <strong>{week.periodId}</strong>
+                            <strong>
+                              {week.weekNumber != null
+                                ? `Tuần ${week.weekNumber}`
+                                : week.periodId}
+                            </strong>
                             <small>
+                              {week.weekStartDate && week.weekEndDate
+                                ? dateRangeLabel(
+                                    week.weekStartDate,
+                                    week.weekEndDate,
+                                  )
+                                : dateRangeLabel(
+                                    week.periodId,
+                                    addDays(week.periodId, 6),
+                                  )}
+                              {" · "}
                               <Badge
                                 tone={
                                   week.status === "CLOSED" ? "gray" : "amber"

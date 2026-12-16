@@ -6,6 +6,7 @@ import type {
   Order,
   OrderStatKpiCheck,
   OrderStatistics,
+  OrderWeek,
   Page,
   Product,
   Receipt,
@@ -27,7 +28,6 @@ import {
   date,
   effective,
   money,
-  monday,
   nowLocal,
   orderStatus,
   shortDate,
@@ -38,24 +38,69 @@ import {
 
 const fetchProducts = () => api<Page<Product>>("/products?limit=200");
 
-// Đơn của một tuần mở từ thứ Bảy trước tuần (2 ngày trước thứ Hai)
-// và đóng cuối thứ Sáu, nên Chủ nhật thuộc tuần kế tiếp.
-const orderWeekKey = (value: string) =>
-  monday(new Date(`${addDays(value, 2)}T00:00:00Z`));
-const orderWeek = () =>
-  new Date(`${today()}T00:00:00Z`).getUTCDay() === 0
-    ? addDays(today(), 1)
-    : monday();
-const orderWindow = () => ({
-  from: addDays(orderWeek(), -2),
-  to: addDays(orderWeek(), 4),
-});
 const rangeLabel = (from: string, to: string) =>
   `${shortDate(`${from}T00:00:00+07:00`)} – ${shortDate(
     `${to}T00:00:00+07:00`,
   )}`;
 const orderWindowLabel = (key: string) =>
   rangeLabel(addDays(key, -2), addDays(key, 4));
+const fetchOrderWeeks = () =>
+  api<{ items: OrderWeek[] }>("/order-weeks");
+const configuredWeekLabel = (week: OrderWeek) =>
+  `Tuần ${week.weekNumber} · ${rangeLabel(week.startDate, week.endDate)}`;
+const configuredWeekOption = (week: OrderWeek) =>
+  `Tuần ${week.weekNumber} (${rangeLabel(week.startDate, week.endDate)})`;
+const findCurrentWeek = (weeks: OrderWeek[]) => {
+  const current = today();
+  return (
+    weeks.find(
+      (week) => week.startDate <= current && week.endDate >= current,
+    ) ||
+    (weeks.length
+      ? current < weeks[0].startDate
+        ? weeks[0]
+        : weeks[weeks.length - 1]
+      : null)
+  );
+};
+const selectedWeeksLabel = (fromWeek: OrderWeek, toWeek: OrderWeek) =>
+  fromWeek.id === toWeek.id
+    ? configuredWeekLabel(fromWeek)
+    : `Tuần ${fromWeek.weekNumber} – Tuần ${toWeek.weekNumber} · ${rangeLabel(
+        fromWeek.startDate,
+        toWeek.endDate,
+      )}`;
+const orderWeekChip = (order: Order) =>
+  order.orderWeekNumber != null
+    ? `Tuần ${order.orderWeekNumber}${
+        order.orderWeekStart && order.orderWeekEnd
+          ? ` · ${rangeLabel(order.orderWeekStart, order.orderWeekEnd)}`
+          : ""
+      }`
+    : `Tuần ${order.intendedPeriodId}`;
+const statWeekTitle = (week: {
+  weekNumber: number | null;
+  periodId: string;
+}) =>
+  week.weekNumber != null
+    ? `Tuần ${week.weekNumber}`
+    : `Tuần đặt ${week.periodId}`;
+const statWeekRange = (week: {
+  weekNumber: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
+  periodId: string;
+}) =>
+  week.weekStartDate && week.weekEndDate
+    ? rangeLabel(week.weekStartDate, week.weekEndDate)
+    : orderWindowLabel(week.periodId);
+const statWeekCsv = (week: {
+  weekNumber?: number | null;
+  periodId: string;
+}) =>
+  week.weekNumber != null
+    ? `Tuần ${week.weekNumber} (${week.periodId})`
+    : week.periodId;
 
 type OrderStageView = "pending" | "preparing" | "delivering";
 type OrderStatsView =
@@ -83,11 +128,11 @@ export default function Orders({ user }: { user: User }) {
   const [deleting, setDeleting] = useState<Order | null>(null);
   const [view, setView] = useState<OrdersView>("pending");
   const [filterOpen, setFilterOpen] = useState(false);
-  const [weekRangeFilter, setWeekRangeFilter] = useState<{
-    from: string;
-    to: string;
-  } | null>(() => (user.role === "ADMIN" ? orderWindow() : null));
   const isAdmin = user.role === "ADMIN";
+  const [weekSelection, setWeekSelection] = useState<{
+    fromId: string;
+    toId: string;
+  } | null | undefined>(isAdmin ? undefined : null);
   const stage = isAdmin && isStageView(view) ? view : undefined;
   const [orderSearch, setOrderSearch] = useState("");
   const [orderSearchTerm, setOrderSearchTerm] = useState("");
@@ -98,13 +143,34 @@ export default function Orders({ user }: { user: User }) {
     }, 300);
     return () => clearTimeout(timer);
   }, [orderSearch, setOffset]);
+  const weeksQuery = useQuery({
+    queryKey: ["order-weeks"],
+    queryFn: fetchOrderWeeks,
+  });
+  const orderWeeks = weeksQuery.data?.items || [];
+  const currentWeek = findCurrentWeek(orderWeeks) || orderWeeks[0] || null;
+  const effectiveWeekSelection =
+    weekSelection === undefined
+      ? currentWeek
+        ? { fromId: currentWeek.id, toId: currentWeek.id }
+        : null
+      : weekSelection;
+  const fromWeek = effectiveWeekSelection
+    ? orderWeeks.find((week) => week.id === effectiveWeekSelection.fromId) ||
+      null
+    : null;
+  const toWeek = effectiveWeekSelection
+    ? orderWeeks.find((week) => week.id === effectiveWeekSelection.toId) ||
+      null
+    : null;
+  const hasWeekFilter = !!(fromWeek && toWeek);
   const query = useQuery({
     queryKey: [
       "orders",
       offset,
       stage ?? null,
-      weekRangeFilter?.from || null,
-      weekRangeFilter?.to || null,
+      fromWeek?.startDate || null,
+      toWeek?.startDate || null,
       orderSearchTerm || null,
     ],
     enabled: !isAdmin || !!stage,
@@ -112,9 +178,9 @@ export default function Orders({ user }: { user: User }) {
       const params = new URLSearchParams({ offset: String(offset) });
       if (stage) params.set("stage", stage);
       if (orderSearchTerm) params.set("search", orderSearchTerm);
-      if (weekRangeFilter) {
-        params.set("from", weekRangeFilter.from);
-        params.set("to", weekRangeFilter.to);
+      if (fromWeek && toWeek) {
+        params.set("orderWeekFrom", fromWeek.startDate);
+        params.set("orderWeekTo", toWeek.startDate);
       }
       return api<Page<Order>>(`/orders?${params.toString()}`);
     },
@@ -132,17 +198,29 @@ export default function Orders({ user }: { user: User }) {
       ),
     [catalog.data],
   );
-  const updateWeek = (patch: Partial<{ from: string; to: string }>) => {
+  const updateWeekSelection = (patch: Partial<{ fromId: string; toId: string }>) => {
     setOffset(0);
-    setWeekRangeFilter((current) => {
-      const base = current || orderWindow();
-      const next = { ...base, ...patch };
-      if (next.from > next.to) {
-        if (patch.from) next.to = next.from;
-        else next.from = next.to;
-      }
-      return next;
-    });
+    const base =
+      effectiveWeekSelection ||
+      (fromWeek && toWeek
+        ? { fromId: fromWeek.id, toId: toWeek.id }
+        : orderWeeks.length
+          ? { fromId: orderWeeks[0].id, toId: orderWeeks[0].id }
+          : { fromId: "", toId: "" });
+    const next = { ...base, ...patch };
+    const nextFrom = orderWeeks.find((week) => week.id === next.fromId);
+    const nextTo = orderWeeks.find((week) => week.id === next.toId);
+    if (nextFrom && nextTo && nextFrom.startDate > nextTo.startDate) {
+      if (patch.fromId) next.toId = next.fromId;
+      else next.fromId = next.toId;
+    }
+    setWeekSelection(next);
+  };
+  const selectCurrentWeek = () => {
+    if (!orderWeeks.length) return;
+    const current = findCurrentWeek(orderWeeks) || orderWeeks[0];
+    setOffset(0);
+    setWeekSelection({ fromId: current.id, toId: current.id });
   };
   const changeView = (next: OrdersView) => {
     setView(next);
@@ -189,10 +267,10 @@ export default function Orders({ user }: { user: User }) {
         </div>
       )}
 
-      {isAdmin && weekRangeFilter && (
+      {isAdmin && hasWeekFilter && fromWeek && toWeek && (
         <div className="toolbar">
           <small className="muted">
-            Đơn tạo {rangeLabel(weekRangeFilter.from, weekRangeFilter.to)}
+            {selectedWeeksLabel(fromWeek, toWeek)}
           </small>
           <div className="toolbar-filters">
             {isStageView(view) && (
@@ -217,28 +295,24 @@ export default function Orders({ user }: { user: User }) {
               {filterOpen ? "Đóng bộ lọc" : "Bộ lọc"}
             </button>
             {filterOpen && (
-              <WeekPicker
-                from={weekRangeFilter.from}
-                to={weekRangeFilter.to}
-                setFrom={(value) => updateWeek({ from: value })}
-                setTo={(value) => updateWeek({ to: value })}
-                onCurrent={() => {
-                  setOffset(0);
-                  setWeekRangeFilter(orderWindow());
-                }}
+              <OrderWeekPicker
+                weeks={orderWeeks}
+                fromId={effectiveWeekSelection?.fromId || fromWeek.id}
+                toId={effectiveWeekSelection?.toId || toWeek.id}
+                setFrom={(value) => updateWeekSelection({ fromId: value })}
+                setTo={(value) => updateWeekSelection({ toId: value })}
+                onCurrent={selectCurrentWeek}
               />
             )}
           </div>
         </div>
       )}
 
-      {isAdmin && !isStageView(view) && weekRangeFilter && (
+      {isAdmin && !isStageView(view) && fromWeek && toWeek && (
         <OrderStatisticsPanel
           tab={view}
-          from={orderWeekKey(weekRangeFilter.from)}
-          to={orderWeekKey(weekRangeFilter.to)}
-          rangeFrom={weekRangeFilter.from}
-          rangeTo={weekRangeFilter.to}
+          fromWeek={fromWeek}
+          toWeek={toWeek}
           onReceive={setReceivingId}
           onCorrectReceipt={setCorrectingId}
         />
@@ -249,35 +323,30 @@ export default function Orders({ user }: { user: User }) {
           {!isAdmin && (
             <div className="toolbar">
               <small className="muted">
-                {weekRangeFilter
-                  ? `Đơn tạo ${rangeLabel(weekRangeFilter.from, weekRangeFilter.to)}`
+                {fromWeek && toWeek
+                  ? selectedWeeksLabel(fromWeek, toWeek)
                   : "Tất cả đơn đã tạo"}
               </small>
               <div className="toolbar-filters">
-                {weekRangeFilter && (
-                  <WeekPicker
-                    from={weekRangeFilter.from}
-                    to={weekRangeFilter.to}
-                    setFrom={(value) => updateWeek({ from: value })}
-                    setTo={(value) => updateWeek({ to: value })}
-                    onCurrent={() => {
-                      setOffset(0);
-                      setWeekRangeFilter(orderWindow());
-                    }}
-                  />
-                )}
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => {
+                <select
+                  className="toolbar-select"
+                  aria-label="Lọc theo tuần đặt"
+                  value={fromWeek ? fromWeek.id : "ALL"}
+                  onChange={(event) => {
                     setOffset(0);
-                    setWeekRangeFilter(
-                      weekRangeFilter ? null : orderWindow(),
+                    const value = event.target.value;
+                    setWeekSelection(
+                      value === "ALL" ? null : { fromId: value, toId: value },
                     );
                   }}
                 >
-                  {weekRangeFilter ? "Tất cả đơn" : "Đơn tuần này"}
-                </button>
+                  <option value="ALL">Tất cả tuần</option>
+                  {orderWeeks.map((week) => (
+                    <option key={week.id} value={week.id}>
+                      {configuredWeekOption(week)}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           )}
@@ -336,7 +405,7 @@ export default function Orders({ user }: { user: User }) {
           title={
             isAdmin && isStageView(view) && orderSearchTerm
               ? "Không tìm thấy đơn phù hợp"
-              : weekRangeFilter
+              : hasWeekFilter
                 ? isAdmin && isStageView(view)
                   ? `Không có đơn ${stageLabels[view]} trong tuần đã chọn`
                   : "Không có đơn trong tuần đã chọn"
@@ -345,16 +414,16 @@ export default function Orders({ user }: { user: User }) {
           description={
             isAdmin && isStageView(view) && orderSearchTerm
               ? "Thử tên khách khác hoặc xoá ô tìm kiếm."
-              : weekRangeFilter
+              : hasWeekFilter
                 ? isAdmin
-                  ? "Bấm “Bộ lọc” để chọn khoảng ngày khác."
-                  : "Đổi tuần hoặc chọn “Tất cả đơn” để xem các đơn khác."
+                  ? "Bấm “Bộ lọc” để chọn tuần khác."
+                  : "Đổi tuần hoặc chọn “Tất cả tuần” để xem các đơn khác."
                 : user.role === "DISTRIBUTOR"
                   ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
                   : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
           }
           action={
-            weekRangeFilter ? (
+            hasWeekFilter ? (
               isAdmin ? (
                 <button
                   type="button"
@@ -369,7 +438,7 @@ export default function Orders({ user }: { user: User }) {
                   className="btn"
                   onClick={() => {
                     setOffset(0);
-                    setWeekRangeFilter(null);
+                    setWeekSelection(null);
                   }}
                 >
                   Xem tất cả đơn
@@ -505,7 +574,7 @@ function OrderCard({
         <div>
           <Badge tone={status.tone}>{status.label}</Badge>
           {packed && <Badge tone="green">Đã đóng gói</Badge>}
-          <span className="period-chip">Tuần {order.intendedPeriodId}</span>
+          <span className="period-chip">{orderWeekChip(order)}</span>
         </div>
         <span className="order-date">{date(order.createdAt)}</span>
       </div>
@@ -680,7 +749,7 @@ function DeleteOrderDialog({
           thao tác để đối soát.
         </p>
         <p className="fine-print">
-          Tuần {order.intendedPeriodId} · {order.items.length} sản phẩm ·{" "}
+          {orderWeekChip(order)} · {order.items.length} sản phẩm ·{" "}
           {money(order.totalAmount)}. Chỉ ẩn được đơn đã hủy hoặc bị từ chối.
         </p>
         <Field label="Lý do xóa">
@@ -713,7 +782,7 @@ function downloadOrderStatistics(data: OrderStatistics) {
       for (const member of product.members)
         lines.push(
           [
-            week.periodId,
+            statWeekCsv(week),
             product.productName,
             member.memberName,
             member.quantity,
@@ -739,7 +808,9 @@ function downloadNotOrderedMembers(
   const lines = [["Tuần", "Thành viên", "Ban"].map(csvCell)];
   for (const week of weeks)
     for (const member of week.notOrderedMembers)
-      lines.push([week.periodId, member.memberName, member.group].map(csvCell));
+      lines.push(
+        [statWeekCsv(week), member.memberName, member.group].map(csvCell),
+      );
   const blob = new Blob(
     [`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`],
     { type: "text/csv;charset=utf-8" },
@@ -774,7 +845,7 @@ function downloadUnreceivedOrders(
       for (const line of order.lines)
         lines.push(
           [
-            week.periodId,
+            statWeekCsv(week),
             order.memberName,
             order.group,
             orderStatus[order.status]?.label || order.status,
@@ -820,7 +891,7 @@ function downloadReceivedOrders(
       for (const line of order.lines)
         lines.push(
           [
-            week.periodId,
+            statWeekCsv(week),
             order.memberName,
             order.group,
             orderStatus[order.status]?.label || order.status,
@@ -846,7 +917,11 @@ function downloadReceivedOrders(
 
 function downloadKpiChecks(
   data: OrderStatistics,
-  weeks: { periodId: string; rows: OrderStatKpiCheck[] }[],
+  weeks: {
+    periodId: string;
+    weekNumber?: number | null;
+    rows: OrderStatKpiCheck[];
+  }[],
 ) {
   const lines = [
     [
@@ -870,7 +945,7 @@ function downloadKpiChecks(
           : Math.max(0, check.targetRevenue - check.amount);
       lines.push(
         [
-          week.periodId,
+          statWeekCsv(week),
           check.memberName,
           check.group,
           check.orders,
@@ -899,40 +974,52 @@ function downloadKpiChecks(
   URL.revokeObjectURL(url);
 }
 
-function WeekPicker({
-  from,
-  to,
+function OrderWeekPicker({
+  weeks,
+  fromId,
+  toId,
   setFrom,
   setTo,
   onCurrent,
 }: {
-  from: string;
-  to: string;
+  weeks: OrderWeek[];
+  fromId: string;
+  toId: string;
   setFrom: (value: string) => void;
   setTo: (value: string) => void;
   onCurrent: () => void;
 }) {
   return (
     <div className="week-picker">
-      <input
-        type="date"
-        aria-label="Từ ngày"
-        value={from}
+      <select
+        className="toolbar-select"
+        aria-label="Từ tuần"
+        value={fromId}
         onChange={(event) => {
-          if (!event.target.value) return;
-          setFrom(event.target.value);
+          if (event.target.value) setFrom(event.target.value);
         }}
-      />
+      >
+        {weeks.map((week) => (
+          <option key={week.id} value={week.id}>
+            {configuredWeekOption(week)}
+          </option>
+        ))}
+      </select>
       <span className="range-dash">–</span>
-      <input
-        type="date"
-        aria-label="Đến ngày"
-        value={to}
+      <select
+        className="toolbar-select"
+        aria-label="Đến tuần"
+        value={toId}
         onChange={(event) => {
-          if (!event.target.value) return;
-          setTo(event.target.value);
+          if (event.target.value) setTo(event.target.value);
         }}
-      />
+      >
+        {weeks.map((week) => (
+          <option key={week.id} value={week.id}>
+            {configuredWeekOption(week)}
+          </option>
+        ))}
+      </select>
       <button type="button" className="btn sm" onClick={onCurrent}>
         Tuần này
       </button>
@@ -942,18 +1029,14 @@ function WeekPicker({
 
 function OrderStatisticsPanel({
   tab,
-  from,
-  to,
-  rangeFrom,
-  rangeTo,
+  fromWeek,
+  toWeek,
   onReceive,
   onCorrectReceipt,
 }: {
   tab: OrderStatsView;
-  from: string;
-  to: string;
-  rangeFrom: string;
-  rangeTo: string;
+  fromWeek: OrderWeek;
+  toWeek: OrderWeek;
   onReceive: (orderId: string) => void;
   onCorrectReceipt: (orderId: string) => void;
 }) {
@@ -961,10 +1044,10 @@ function OrderStatisticsPanel({
   const [banFilter, setBanFilter] = useState("ALL");
   const [search, setSearch] = useState("");
   const query = useQuery({
-    queryKey: ["order-statistics", from, to, rangeFrom, rangeTo],
+    queryKey: ["order-statistics", fromWeek.startDate, toWeek.startDate],
     queryFn: () =>
       api<OrderStatistics>(
-        `/orders/statistics?from=${from}&to=${to}&createdFrom=${rangeFrom}&createdTo=${rangeTo}`,
+        `/orders/statistics?from=${fromWeek.startDate}&to=${toWeek.startDate}`,
       ),
   });
   const groupsQuery = useQuery({
@@ -1114,7 +1197,7 @@ function OrderStatisticsPanel({
   const kpiExportWeeks = data
     ? [
         {
-          periodId: `${data.from} → ${data.to}`,
+          periodId: selectedWeeksLabel(fromWeek, toWeek),
           rows: kpiRows,
         },
       ]
@@ -1137,7 +1220,7 @@ function OrderStatisticsPanel({
             <h2>{tabTitle}</h2>
             {data && (
               <small>
-                Đơn tạo {rangeLabel(rangeFrom, rangeTo)} · cập nhật{" "}
+                {selectedWeeksLabel(fromWeek, toWeek)} · cập nhật{" "}
                 {date(data.asOfRecordedAt)}
               </small>
             )}
@@ -1387,8 +1470,8 @@ function OrderStatisticsPanel({
           <section className="panel" key={week.periodId}>
             <div className="section-head">
               <div>
-                <h2>Tuần đặt {week.periodId}</h2>
-                <small>{orderWindowLabel(week.periodId)}</small>
+                <h2>{statWeekTitle(week)}</h2>
+                <small>{statWeekRange(week)}</small>
               </div>
               <div className="metric-chips">
                 <span>
@@ -1476,8 +1559,8 @@ function OrderStatisticsPanel({
             <section className="panel" key={week.periodId}>
               <div className="section-head">
                 <div>
-                  <h2>Tuần đặt {week.periodId}</h2>
-                  <small>{orderWindowLabel(week.periodId)}</small>
+                  <h2>{statWeekTitle(week)}</h2>
+                  <small>{statWeekRange(week)}</small>
                 </div>
                 <div className="metric-chips">
                   {!isFiltered && (
@@ -1526,7 +1609,7 @@ function OrderStatisticsPanel({
             <div>
               <h2>KPI cả khoảng</h2>
               <small>
-                Đơn tạo {rangeLabel(rangeFrom, rangeTo)} · tổng{" "}
+                {selectedWeeksLabel(fromWeek, toWeek)} · tổng{" "}
                 {kpiChecks.length} thành viên
               </small>
             </div>
@@ -1605,9 +1688,11 @@ function OrderStatisticsPanel({
                               <span>
                                 <strong>{money(order.amount)}</strong>
                                 <small>
-                                  {order.periodId
-                                    ? `Tuần ${order.periodId} · `
-                                    : ""}
+                                  {order.weekNumber != null
+                                    ? `Tuần ${order.weekNumber} · `
+                                    : order.periodId
+                                      ? `Tuần ${order.periodId} · `
+                                      : ""}
                                   {date(order.createdAt)}
                                 </small>
                               </span>
@@ -1650,8 +1735,8 @@ function OrderStatisticsPanel({
             <section className="panel" key={week.periodId}>
               <div className="section-head">
                 <div>
-                  <h2>Tuần đặt {week.periodId}</h2>
-                  <small>{orderWindowLabel(week.periodId)}</small>
+                  <h2>{statWeekTitle(week)}</h2>
+                  <small>{statWeekRange(week)}</small>
                 </div>
                 <div className="metric-chips">
                   <span>
@@ -1767,8 +1852,8 @@ function OrderStatisticsPanel({
             <section className="panel" key={week.periodId}>
               <div className="section-head">
                 <div>
-                  <h2>Tuần đặt {week.periodId}</h2>
-                  <small>{orderWindowLabel(week.periodId)}</small>
+                  <h2>{statWeekTitle(week)}</h2>
+                  <small>{statWeekRange(week)}</small>
                 </div>
                 <div className="metric-chips">
                   <span>
@@ -1882,8 +1967,31 @@ function OrderDialog({
     queryKey: ["products", "picker"],
     queryFn: fetchProducts,
   });
+  const weeksQuery = useQuery({
+    queryKey: ["order-weeks"],
+    queryFn: fetchOrderWeeks,
+  });
+  const orderWeeks = weeksQuery.data?.items || [];
   const [search, setSearch] = useState("");
-  const [week, setWeek] = useState(editing?.intendedPeriodId || monday());
+  const [weekChoice, setWeekChoice] = useState<string | null>(
+    editing?.orderWeekId || null,
+  );
+  const editingWeek = editing
+    ? orderWeeks.find((week) => week.id === editing.orderWeekId) ||
+      orderWeeks.find(
+        (week) =>
+          week.startDate === editing.orderWeekStart ||
+          week.startDate === editing.intendedPeriodId,
+      ) ||
+      null
+    : null;
+  const fallbackWeek =
+    findCurrentWeek(orderWeeks) ||
+    orderWeeks[orderWeeks.length - 1] ||
+    null;
+  const weekId =
+    weekChoice ?? editingWeek?.id ?? fallbackWeek?.id ?? "";
+  const selectedWeek = orderWeeks.find((week) => week.id === weekId) || null;
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
   );
@@ -1917,8 +2025,8 @@ function OrderDialog({
         path: editing ? `/orders/${editing.id}` : "/orders",
         method: editing ? "PUT" : "POST",
         body: editing
-          ? { items, version: editing.version }
-          : { items, intendedPeriodId: week },
+          ? { items, version: editing.version, orderWeekId: weekId }
+          : { items, orderWeekId: weekId },
       },
       { onSuccess: onClose },
     );
@@ -1940,7 +2048,7 @@ function OrderDialog({
             type="submit"
             form="order-form"
             className="btn primary"
-            disabled={write.isPending || count === 0}
+            disabled={write.isPending || count === 0 || !weekId}
           >
             {editing ? "Lưu yêu cầu" : "Gửi yêu cầu"}
           </button>
@@ -1948,15 +2056,39 @@ function OrderDialog({
       }
     >
       <form id="order-form" onSubmit={submit}>
-        <Field label="Tuần dự kiến">
-          <input
-            type="date"
+        <Field label="Tuần đặt">
+          <select
             required
-            disabled={!!editing}
-            value={week}
-            onChange={(event) => setWeek(event.target.value)}
-          />
+            value={weekId}
+            disabled={!orderWeeks.length}
+            onChange={(event) => setWeekChoice(event.target.value)}
+          >
+            <option value="" disabled>
+              Chọn tuần đặt hàng
+            </option>
+            {orderWeeks.map((week) => (
+              <option key={week.id} value={week.id}>
+                {configuredWeekOption(week)}
+              </option>
+            ))}
+          </select>
         </Field>
+        {selectedWeek && (
+          <p className="fine-print">
+            Đơn được tính vào {configuredWeekLabel(selectedWeek)} trên danh
+            sách, thống kê, KPI và thi đua.
+          </p>
+        )}
+        {weeksQuery.error && <ErrorNotice error={weeksQuery.error} />}
+        {weeksQuery.isPending && (
+          <p className="loading">Đang tải cấu hình tuần…</p>
+        )}
+        {!weeksQuery.isPending && !orderWeeks.length && !weeksQuery.error && (
+          <p className="fine-print">
+            Chưa cấu hình tuần đặt hàng. Quản trị cần thêm tuần trong trang
+            Cấu hình trước khi đặt đơn.
+          </p>
+        )}
         <div className="search-box">
           <Icon name="search" size={18} />
           <input

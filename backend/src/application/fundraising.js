@@ -82,7 +82,7 @@ function groupOutput(group) {
   };
 }
 
-function buildReport(records, keys, periods = new Map()) {
+function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
   const rowsByWeek = new Map(keys.map((key) => [key, []]));
   for (const row of records)
     if (rowsByWeek.has(row.periodId)) rowsByWeek.get(row.periodId).push(row);
@@ -192,8 +192,12 @@ function buildReport(records, keys, periods = new Map()) {
     rankItems(groupRows, "group");
     const incompleteMembers = rows.length - total.completeMembers;
     const status = periods.get(key)?.status || "OPEN";
+    const meta = weekMeta.get(key);
     weekOutputs.push({
       periodId: key,
+      weekNumber: meta?.weekNumber ?? null,
+      weekStartDate: meta?.startDate ?? null,
+      weekEndDate: meta?.endDate ?? null,
       status,
       revision: periods.get(key)?.revision || 0,
       provisional:
@@ -320,13 +324,23 @@ async function statistics(from, to, tx, options = {}) {
         +new Date(`${options.toDate}T00:00:00+07:00`) + 86400000,
       )
     : weekEnd;
-  const hasDateRange = !!(options.fromDate && options.toDate);
+  const fullWeekStart = dateKey(weekStart);
+  const fullWeekEnd = dateKey(new Date(+weekEnd - 1));
+  // A full-week selection is already enforced by the week keys; only apply the
+  // created-date narrowing when the user picks a partial range inside weeks.
+  const hasDateRange =
+    !!(options.fromDate && options.toDate) &&
+    (options.fromDate > fullWeekStart || options.toDate < fullWeekEnd);
   const allMembers = await repo.listMembers(tx, { createdBefore: rangeEnd });
   const members = allMembers.filter(
     (member) => !member.deletedAt || +new Date(member.deletedAt) >= +rangeStart,
   );
   const memberIds = members.map((member) => member.id);
   const states = await repo.getMemberPeriods(tx, { memberIds, keys });
+  const orderWeekRows = await repo.listOrderWeeks(tx);
+  const weekMeta = new Map(
+    orderWeekRows.map((week) => [week.startDate, week]),
+  );
   const stateMap = new Map(
     states.map((state) => [`${state.memberId}:${state.periodId}`, state]),
   );
@@ -402,7 +416,13 @@ async function statistics(from, to, tx, options = {}) {
     calculationVersion: "fundraising-v1",
     tiePolicy: "REVENUE_DESC_COMPETITION_RANK",
     coverage: await coverage(tx),
-    ...buildReport(records, keys, periodMap),
+    orderWeeks: orderWeekRows.map(({ id, weekNumber, startDate, endDate }) => ({
+      id,
+      weekNumber,
+      startDate,
+      endDate,
+    })),
+    ...buildReport(records, keys, periodMap, weekMeta),
   };
 }
 

@@ -4,6 +4,9 @@ const kpi = require("./kpi");
 
 const emptyWeek = (periodId) => ({
   periodId,
+  weekNumber: null,
+  weekStartDate: null,
+  weekEndDate: null,
   orders: 0,
   members: 0,
   quantity: 0,
@@ -47,7 +50,24 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
     states.map((state) => [`${state.memberId}:${state.periodId}`, state]),
   );
   const globalTargets = await kpi.targetsByWeek(tx, keys);
-  const weeksById = new Map(keys.map((key) => [key, emptyWeek(key)]));
+  const orderWeeks = await repo.listOrderWeeks(tx);
+  const weekConfigByStart = new Map(
+    orderWeeks.map((week) => [week.startDate, week]),
+  );
+  const weeksById = new Map(
+    keys.map((key) => {
+      const config = weekConfigByStart.get(key);
+      return [
+        key,
+        {
+          ...emptyWeek(key),
+          weekNumber: config?.weekNumber ?? null,
+          weekStartDate: config?.startDate ?? null,
+          weekEndDate: config?.endDate ?? null,
+        },
+      ];
+    }),
+  );
   const orderSets = new Map(keys.map((key) => [key, new Set()]));
   const memberSets = new Map(keys.map((key) => [key, new Set()]));
   const orderedSets = new Map(keys.map((key) => [key, new Set()]));
@@ -189,6 +209,7 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
           belowKpi: targetRevenue != null && amount < targetRevenue,
           orderBreakdown: approvedOrders.map((order) => ({
             periodId: order.periodId,
+            weekNumber: weekConfigByStart.get(order.periodId)?.weekNumber ?? null,
             orderId: order.orderId,
             amount: order.amount,
             status: order.status,

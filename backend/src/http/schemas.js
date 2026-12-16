@@ -56,10 +56,41 @@ const productDelete = z
 const productRestore = z
   .object({ reason: text.optional(), version })
   .strict();
-const order = z.object({ items, intendedPeriodId: week }).strict();
+const order = z
+  .object({
+    items,
+    orderWeekId: id.optional(),
+    intendedPeriodId: week.optional(),
+  })
+  .strict()
+  .refine((value) => !!value.orderWeekId || !!value.intendedPeriodId, {
+    message: "Cần chọn tuần đặt hàng",
+  });
 const orderDelete = z.object({ reason: text }).strict();
 const orderRestore = z.object({ reason: text.optional() }).strict();
-const orderUpdate = z.object({ items, version }).strict();
+const orderUpdate = z
+  .object({ items, version, orderWeekId: id.optional() })
+  .strict();
+const orderWeek = z
+  .object({
+    weekNumber: z.number().int().min(1).max(999),
+    startDate: week,
+    endDate: z.iso.date(),
+    reason: text.optional(),
+  })
+  .strict();
+const orderWeekUpdate = z
+  .object({
+    version,
+    weekNumber: z.number().int().min(1).max(999).optional(),
+    startDate: week.optional(),
+    endDate: z.iso.date().optional(),
+    reason: text.optional(),
+  })
+  .strict();
+const orderWeekDelete = z
+  .object({ version, reason: text.optional() })
+  .strict();
 const orderPacking = z.object({ packed: z.boolean(), version }).strict();
 const receipt = z.object({ items, version, effectiveAt: timestamp }).strict();
 const receiptCorrection = z
@@ -163,6 +194,9 @@ module.exports = {
   productRestore,
   order,
   orderUpdate,
+  orderWeek,
+  orderWeekUpdate,
+  orderWeekDelete,
   orderPacking,
   orderDelete,
   orderRestore,

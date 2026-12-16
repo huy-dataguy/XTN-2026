@@ -253,6 +253,39 @@ CREATE TABLE IF NOT EXISTS xtn.kpi_snapshots (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS xtn.order_weeks (
+  id text PRIMARY KEY,
+  week_number integer NOT NULL UNIQUE CHECK (week_number > 0),
+  start_date date NOT NULL UNIQUE,
+  end_date date NOT NULL,
+  revision integer NOT NULL DEFAULT 0,
+  created_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (start_date <= end_date)
+);
+
+-- Initial numbered order weeks requested for the 2026-2027 campaign. The
+-- marker keeps later admin edits/deletions from being overwritten on redeploy.
+INSERT INTO xtn.order_weeks (id, week_number, start_date, end_date, revision)
+SELECT substr(md5('xtn-order-week-' || w.week_number), 1, 24),
+       w.week_number, w.start_date, w.end_date, 0
+  FROM (VALUES
+    (1, DATE '2026-12-07', DATE '2026-12-13'),
+    (2, DATE '2026-12-14', DATE '2026-12-20'),
+    (3, DATE '2026-12-21', DATE '2026-12-27'),
+    (4, DATE '2026-12-28', DATE '2027-01-03'),
+    (5, DATE '2027-01-04', DATE '2027-01-10'),
+    (6, DATE '2027-01-11', DATE '2027-01-17'),
+    (7, DATE '2027-01-18', DATE '2027-01-24')
+  ) AS w(week_number, start_date, end_date)
+ WHERE NOT EXISTS (
+   SELECT 1 FROM xtn.system_guards WHERE id = 'order-weeks-seed-v1'
+ )
+ON CONFLICT DO NOTHING;
+INSERT INTO xtn.system_guards (id, revision) VALUES ('order-weeks-seed-v1', 1)
+ON CONFLICT (id) DO NOTHING;
+
 -- Additive migrations for databases created before these columns existed.
 ALTER TABLE xtn.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;
@@ -266,6 +299,23 @@ ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS delete_reason text;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS packed_at timestamptz;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS packed_by text;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS approved_at timestamptz;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_id text;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_number integer;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_start date;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_end date;
+
+-- Backfill existing orders into the configured week containing their Vietnam
+-- placement date. Orders outside every configured week keep NULL week fields
+-- and fall back to the legacy Saturday-Friday order-week derivation.
+UPDATE xtn.orders o
+   SET order_week_id = ow.id,
+       order_week_number = ow.week_number,
+       order_week_start = ow.start_date,
+       order_week_end = ow.end_date
+  FROM xtn.order_weeks ow
+ WHERE o.order_week_id IS NULL
+   AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+       BETWEEN ow.start_date AND ow.end_date;
 UPDATE xtn.orders o
    SET approved_at = COALESCE(
      (SELECT min(a.created_at)
@@ -330,6 +380,8 @@ CREATE INDEX IF NOT EXISTS orders_status_idx ON xtn.orders (status);
 CREATE INDEX IF NOT EXISTS orders_intended_status_idx ON xtn.orders (intended_period_id, status);
 CREATE INDEX IF NOT EXISTS orders_created_idx ON xtn.orders (created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS orders_approved_idx ON xtn.orders (approved_at);
+CREATE INDEX IF NOT EXISTS orders_order_week_idx ON xtn.orders (order_week_start, status);
+CREATE INDEX IF NOT EXISTS orders_order_week_id_idx ON xtn.orders (order_week_id);
 CREATE INDEX IF NOT EXISTS orders_deleted_idx ON xtn.orders (deleted_at DESC, id DESC) WHERE deleted_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS receipts_member_effective_idx ON xtn.receipts (member_id, effective_at);
 CREATE INDEX IF NOT EXISTS receipts_order_idx ON xtn.receipts (order_id);

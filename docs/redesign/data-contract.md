@@ -63,6 +63,18 @@ Ngừng cấp. Every create, update, stock adjustment, activity, delete and rest
 appends an immutable product_revisions snapshot with actor, reason, revision and
 action. Restore clears the tombstone, increments the revision and records the
 restore event.
+OrderWeek: id/weekNumber/startDate/endDate/revision/createdBy; numbered weeks are
+Monday–Sunday, non-overlapping, unique number and chronologically ordered. The
+initial configuration seeds Tuần 1 (2026-12-07..2026-12-13) through Tuần 7
+(2027-01-18..2027-01-24). Order snapshot fields: orderWeekId/orderWeekNumber/
+orderWeekStart/orderWeekEnd plus intendedPeriodId (set to orderWeekStart for
+configured selections). All order-placement projections (approved statistics,
+not-ordered, unreceived, received, KPI checks, fundraising KPI) group by the
+explicit order-week snapshot; legacy orders without a snapshot use the previous
+Saturday–Friday derivation. Order-week configuration weeks may be edited, but a
+week referenced by any order cannot be deleted. Orders are created with an
+orderWeekId chosen by the member; pending amendments may change it.
+
 Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version/packedAt/packedBy.
 Orders are not editable after placement except the existing pending amendment and
 receiving workflow. Admin can mark an APPROVED/PARTIALLY_RECEIVED order as packed

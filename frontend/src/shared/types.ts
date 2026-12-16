@@ -65,11 +65,25 @@ export interface OrderLine {
   price: number;
   unitCost: number | null;
 }
+export interface OrderWeek {
+  id: string;
+  weekNumber: number;
+  startDate: string;
+  endDate: string;
+  revision: number;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
 export interface Order {
   id: string;
   memberId: string;
   memberName: string;
   intendedPeriodId: string;
+  orderWeekId?: string | null;
+  orderWeekNumber?: number | null;
+  orderWeekStart?: string | null;
+  orderWeekEnd?: string | null;
   items: OrderLine[];
   totalAmount: number;
   version: number;
@@ -154,6 +168,7 @@ export interface OrderStatReceivedOrder {
 }
 export interface OrderStatKpiOrder {
   periodId?: string;
+  weekNumber?: number | null;
   orderId: string;
   amount: number;
   status: Order["status"];
@@ -174,6 +189,9 @@ export interface OrderStatKpiCheck {
 }
 export interface OrderStatWeek {
   periodId: string;
+  weekNumber: number | null;
+  weekStartDate: string | null;
+  weekEndDate: string | null;
   orders: number;
   members: number;
   quantity: number;
@@ -388,6 +406,9 @@ export interface FundraisingTotals {
 }
 export interface FundraisingWeek {
   periodId: string;
+  weekNumber?: number | null;
+  weekStartDate?: string | null;
+  weekEndDate?: string | null;
   status: "OPEN" | "CLOSED";
   revision: number;
   provisional: boolean;
@@ -406,6 +427,9 @@ export interface Fundraising {
     firstPeriodId: string | null;
     lastPeriodId: string | null;
   };
+  orderWeeks?: Array<
+    Pick<OrderWeek, "id" | "weekNumber" | "startDate" | "endDate">
+  >;
   provisional: boolean;
   totals: FundraisingTotals;
   weeks: FundraisingWeek[];

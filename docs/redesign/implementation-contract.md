@@ -1,5 +1,23 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-16: numbered order weeks are admin-configured entities
+(`/api/v1/order-weeks`) with a unique positive week number, a Monday start date
+and a seven-day Monday–Sunday range; numbers increase chronologically and ranges
+never overlap. The migration seeds the seven requested campaign weeks (Tuần 1
+2026-12-07 through Tuần 7 2027-01-24) once and backfills existing orders from
+their Vietnam placement date. Order creation requires choosing an order week
+(`orderWeekId`, legacy `intendedPeriodId` accepted as fallback); the order keeps
+an immutable snapshot of week id/number/start/end and `intendedPeriodId` is set
+to that start date. Pending orders may be amended to another configured week.
+Active order lists filter by `orderWeekFrom`/`orderWeekTo` (configured Monday
+week keys) and all approved-order statistics, missing/unreceived/received tabs,
+KPI checks, weekly KPI projections and fundraising KPI grouping use the selected
+order week; orders outside every configured week fall back to the legacy
+Saturday–Friday placement derivation. Statistics weeks expose weekNumber/
+weekStartDate/weekEndDate and fundraising includes the configured week labels.
+Revenue remains attributed to the approval Monday week and ranking rules are
+unchanged. Weeks that already have orders cannot be deleted.
+
 Update 2026-12-14: employee reports and declaration movements are removed. Revenue
 is a live projection over fully RECEIVED orders, attributed to the Monday week of
 `approved_at`; a receipt confirmed in a later week still credits the approval week.
