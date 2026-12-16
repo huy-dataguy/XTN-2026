@@ -1,5 +1,21 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-16 (sửa giai đoạn bảng thi đua theo tuần cấu hình): trang
+**Thành tích thi đua** và `/live` giờ lấy biên giai đoạn theo các tuần đặt hàng
+đã cấu hình thay vì suy từ coverage cũ (trước đây "Toàn bộ dữ liệu" bị kéo về
+16/11 do movement cũ, hiển thị "Giai đoạn 16-11 – 20-12"). Mặc định **7 tuần**
+lấy 7 tuần cấu hình gần nhất (hiện là Tuần 1–7: 07/12/2026–24/01/2027), **Toàn
+bộ dữ liệu** lấy toàn bộ tuần cấu hình; khoảng URL cũ vượt ra ngoài tuần cấu
+hình được kẹp vào biên cấu hình nên link cũ `16-11 – 20-12` hiển thị đúng
+`Giai đoạn Tuần 1 – Tuần 2 · 07-12 – 20-12`. Thêm
+`GET /api/v1/public/order-weeks` (chỉ đọc, cache ngắn) để trang công khai tải
+cấu hình tuần trước khi truy vấn; nhãn giai đoạn hiển thị kèm số tuần cấu hình.
+Đã kiểm chứng typecheck/lint/build frontend và Playwright production: `/live`
+mặc định hiển thị `7 tuần · Tuần 1 – Tuần 7 · 07-12 – 24-01`, link cũ
+`from=2026-11-16&to=2026-12-20` hiển thị `Giai đoạn Tuần 1 – Tuần 2 ·
+07-12 – 20-12`, nút **Toàn bộ dữ liệu** đặt URL `from=2026-12-07&
+to=2027-01-24`; đã deploy API/web production ngày 2026-12-16.
+
 Cập nhật 2026-12-16 (cấu hình thứ tự tuần + chọn tuần đặt khi tạo đơn): thêm
 bảng/bộ API `order_weeks` và mục **Cấu hình thứ tự tuần** trong trang Cấu hình
 (chỉ quản trị được thêm/sửa/xóa). Mặc định migration tạo sẵn 7 tuần: Tuần 1
