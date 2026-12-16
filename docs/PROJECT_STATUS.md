@@ -26,7 +26,14 @@ typecheck/lint/build frontend, unit test backend, và test tích hợp mới tr�
 PostgreSQL tạm xác nhận tạo/sửa/xóa tuần, validation thứ tự/chồng lấn, chọn tuần
 khi tạo/sửa đơn, lọc đơn theo tuần, thống kê/KPI/thi đua theo tuần đã chọn; 2
 test tích hợp cũ vẫn lỗi y baseline (mục tiêu KPI/ngày tháng, không liên quan).
-`contracts/requests.v1.json` đã xuất lại.
+`contracts/requests.v1.json` đã xuất lại. Đã deploy production ngày 2026-12-16:
+API https://xtn-api.vercel.app (`/health/live` ok, `/health/ready` `ready`,
+migration chạy trong Vercel build tạo đủ 7 tuần cấu hình; `/api/v1/order-weeks`
+trả đủ Tuần 1–7 khi đăng nhập quản trị, `/orders/statistics` tuần 2 trả
+`weekNumber=2` và `weekStartDate/weekEndDate`, đơn tuần 2 đều có
+`orderWeekNumber=2`); web https://volunteer-vovinam-hcmute.vercel.app (`/`,
+`/orders`, `/settings`, `/live` đều trả 200; bundle production có cấu hình thứ tự
+tuần, chọn tuần đặt hàng và chip tuần ở bảng thi đua).
 
 Cập nhật 2026-12-16 (mặc định 7 tuần + lọc khoảng ngày): trang **Thành tích thi
 đua** mặc định lấy tổng thành tích **7 tuần tính lên từ tuần 1** (tuần 1 là
