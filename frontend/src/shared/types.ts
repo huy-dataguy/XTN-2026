@@ -71,6 +71,10 @@ export interface OrderWeek {
   startDate: string;
   endDate: string;
   revision: number;
+  locked: boolean;
+  lockedAt?: string | null;
+  lockedBy?: string | null;
+  lockReason?: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;

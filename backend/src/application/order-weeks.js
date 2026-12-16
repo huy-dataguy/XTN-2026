@@ -83,6 +83,20 @@ async function update(actor, input, tx) {
   });
 }
 
+async function setLock(actor, input, tx) {
+  const current = await repo.getOrderWeekForUpdate(tx, input.id);
+  if (!current) fail(404, "NOT_FOUND", "Không tìm thấy cấu hình tuần");
+  if (current.revision !== input.version)
+    fail(409, "VERSION_CONFLICT", "Cấu hình tuần đã thay đổi; tải lại trước khi khóa");
+  if (current.locked === input.locked) return current;
+  return repo.setOrderWeekLock(tx, current.id, {
+    locked: input.locked,
+    actorId: actor.id,
+    reason: input.reason || (input.locked ? "Khóa đặt hàng tuần" : "Mở khóa tuần"),
+    revision: current.revision + 1,
+  });
+}
+
 async function remove(input, tx) {
   const current = await repo.getOrderWeekForUpdate(tx, input.id);
   if (!current) fail(404, "NOT_FOUND", "Không tìm thấy cấu hình tuần");
@@ -98,4 +112,4 @@ async function remove(input, tx) {
   return { id: deleted.id, deleted: true, week: deleted };
 }
 
-module.exports = { list, create, update, remove, validateWindow };
+module.exports = { list, create, update, setLock, remove, validateWindow };

@@ -47,6 +47,7 @@ function OrderWeekSettings() {
   });
   const [editing, setEditing] = useState<OrderWeek | "new" | null>(null);
   const [deleting, setDeleting] = useState<OrderWeek | null>(null);
+  const [locking, setLocking] = useState<OrderWeek | null>(null);
   const [form, setForm] = useState({
     weekNumber: "",
     startDate: monday(),
@@ -100,6 +101,7 @@ function OrderWeekSettings() {
           <small>
             Đánh số tuần đặt hàng (thứ Hai–Chủ nhật). Thành viên chọn tuần đặt
             khi tạo đơn; mọi thống kê, KPI và thi đua nhóm theo tuần đặt này.
+            Khóa tuần để chặn thành viên đặt hoặc sửa đơn vào tuần đó.
           </small>
         </div>
         <Badge tone="blue">{weeks.length} tuần</Badge>
@@ -116,9 +118,17 @@ function OrderWeekSettings() {
           {weeks.map((week) => (
             <div className="kpi-row" key={week.id}>
               <div>
-                <strong>Tuần {week.weekNumber}</strong>
+                <strong>
+                  Tuần {week.weekNumber}{" "}
+                  <Badge tone={week.locked ? "gray" : "green"}>
+                    {week.locked ? "Đã khóa" : "Đang mở"}
+                  </Badge>
+                </strong>
                 <small>
                   {orderWeekRange(week)} · phiên bản {week.revision}
+                  {week.locked && week.lockReason
+                    ? ` · ${week.lockReason}`
+                    : ""}
                 </small>
               </div>
               <div className="actions">
@@ -128,6 +138,13 @@ function OrderWeekSettings() {
                   onClick={() => openEdit(week)}
                 >
                   Sửa
+                </button>
+                <button
+                  type="button"
+                  className={`btn sm ${week.locked ? "ghost" : "primary"}`}
+                  onClick={() => setLocking(week)}
+                >
+                  {week.locked ? "Mở khóa" : "Khóa tuần"}
                 </button>
                 <button
                   type="button"
@@ -247,6 +264,35 @@ function OrderWeekSettings() {
               body: { version: deleting.revision },
             },
             { onSuccess: () => setDeleting(null) },
+          );
+        }}
+      />
+      <ConfirmDialog
+        open={!!locking}
+        title={locking?.locked ? "Mở khóa tuần?" : "Khóa tuần đặt hàng?"}
+        description={
+          locking
+            ? locking.locked
+              ? `Mở khóa Tuần ${locking.weekNumber} để thành viên có thể chọn tuần này khi tạo/sửa đơn.`
+              : `Khóa Tuần ${locking.weekNumber} (${orderWeekRange(locking)}). Sau khi khóa, thành viên không thể tạo hoặc sửa đơn chọn tuần này; dữ liệu thống kê cũ vẫn giữ nguyên.`
+            : ""
+        }
+        confirmLabel={locking?.locked ? "Mở khóa" : "Khóa tuần"}
+        danger={!locking?.locked}
+        pending={write.isPending}
+        onClose={() => setLocking(null)}
+        onConfirm={() => {
+          if (!locking) return;
+          write.mutate(
+            {
+              path: `/order-weeks/${locking.id}/lock`,
+              method: "POST",
+              body: {
+                locked: !locking.locked,
+                version: locking.revision,
+              },
+            },
+            { onSuccess: () => setLocking(null) },
           );
         }}
       />

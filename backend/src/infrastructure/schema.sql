@@ -259,11 +259,19 @@ CREATE TABLE IF NOT EXISTS xtn.order_weeks (
   start_date date NOT NULL UNIQUE,
   end_date date NOT NULL,
   revision integer NOT NULL DEFAULT 0,
+  locked boolean NOT NULL DEFAULT false,
+  locked_at timestamptz,
+  locked_by text,
+  lock_reason text,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CHECK (start_date <= end_date)
 );
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS locked boolean NOT NULL DEFAULT false;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS locked_at timestamptz;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS locked_by text;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS lock_reason text;
 
 -- Initial numbered order weeks requested for the 2026-2027 campaign. The
 -- marker keeps later admin edits/deletions from being overwritten on redeploy.

@@ -107,6 +107,10 @@ function orderWeekRow(r) {
     startDate: dateKey(r.start_date),
     endDate: dateKey(r.end_date),
     revision: r.revision,
+    locked: !!r.locked,
+    lockedAt: r.locked_at || null,
+    lockedBy: r.locked_by || null,
+    lockReason: r.lock_reason || null,
     createdBy: r.created_by || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
@@ -679,6 +683,19 @@ async function deleteOrderWeek(executor, id) {
     ]),
   );
 }
+async function setOrderWeekLock(executor, id, data) {
+  const row = await one(
+    executor,
+    `UPDATE order_weeks
+        SET locked = $2, locked_at = CASE WHEN $2 THEN now() ELSE NULL END,
+            locked_by = CASE WHEN $2 THEN $3::text ELSE NULL END,
+            lock_reason = CASE WHEN $2 THEN $4::text ELSE NULL END,
+            revision = $5, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [id, data.locked === true, data.actorId || null, data.reason || null, data.revision],
+  );
+  return orderWeekRow(row);
+}
 async function countOrdersByOrderWeek(executor, id) {
   const row = await one(
     executor,
@@ -779,16 +796,24 @@ async function restoreOrder(executor, id) {
 }
 async function listOrders(
   executor,
-  { memberId, limit, offset, from, to, orderWeekFrom, orderWeekTo, stage, search },
+  {
+    memberId,
+    limit,
+    offset,
+    from,
+    to,
+    orderWeekFrom,
+    orderWeekTo,
+    stage,
+    search,
+    includeReceived = false,
+  },
 ) {
   const orderBy = memberId
     ? "o.created_at DESC, o.id DESC"
     : "o.member_name ASC, o.created_at DESC, o.id DESC";
-  const where = [
-    "o.schema_version = 1",
-    "o.deleted_at IS NULL",
-    "o.status <> 'RECEIVED'",
-  ];
+  const where = ["o.schema_version = 1", "o.deleted_at IS NULL"];
+  if (!includeReceived) where.push("o.status <> 'RECEIVED'");
   const params = [];
   if (memberId) {
     params.push(memberId);
@@ -1963,6 +1988,7 @@ module.exports = {
   getOrderWeekByStart,
   createOrderWeek,
   saveOrderWeek,
+  setOrderWeekLock,
   deleteOrderWeek,
   countOrdersByOrderWeek,
   createOrder,

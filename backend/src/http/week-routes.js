@@ -30,6 +30,14 @@ function weekRoutes() {
     ),
   );
 
+  router.post(
+    "/order-weeks/:id/lock",
+    admin,
+    mutate("order-week.lock", s.orderWeekLock, (req, input, tx) =>
+      orderWeeks.setLock(req.actor, { ...input, id: req.params.id }, tx),
+    ),
+  );
+
   router.delete(
     "/order-weeks/:id",
     admin,

@@ -2998,4 +2998,108 @@ await t.test(
     );
     assert.equal(cancelled.status, "CANCELLED");
   });
+
+  await t.test("locked order weeks reject new orders and members can include received history", async () => {
+    const weeks = await ok("/order-weeks", "GET", undefined, admin);
+    const targetWeek = weeks.items.find((week) => !week.locked);
+    assert.ok(targetWeek);
+    assert.equal(
+      (
+        await request(
+          `/order-weeks/${targetWeek.id}/lock`,
+          "POST",
+          { locked: true, version: targetWeek.revision },
+          member,
+        )
+      ).status,
+      403,
+    );
+    const locked = await ok(
+      `/order-weeks/${targetWeek.id}/lock`,
+      "POST",
+      { locked: true, version: targetWeek.revision },
+      admin,
+    );
+    assert.equal(locked.locked, true);
+    assert.equal(locked.revision, targetWeek.revision + 1);
+    assert.equal(
+      (
+        await request(
+          `/order-weeks/${targetWeek.id}/lock`,
+          "POST",
+          { locked: false, version: 0 },
+          admin,
+        )
+      ).status,
+      409,
+    );
+    const lockProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm khóa tuần",
+        price: 5000,
+        unitCost: 3000,
+        openingStock: 5,
+      },
+      admin,
+    );
+    const blocked = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: lockProduct.id, quantity: 1 }],
+        orderWeekId: targetWeek.id,
+      },
+      member,
+    );
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "ORDER_WEEK_LOCKED");
+    const unlocked = await ok(
+      `/order-weeks/${targetWeek.id}/lock`,
+      "POST",
+      { locked: false, version: locked.revision },
+      admin,
+    );
+    assert.equal(unlocked.locked, false);
+    const historyOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: lockProduct.id, quantity: 1 }],
+        orderWeekId: targetWeek.id,
+      },
+      member,
+    );
+    const historyApproved = await ok(
+      `/orders/${historyOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    const historyReceived = await ok(
+      `/orders/${historyOrder.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: lockProduct.id, quantity: 1 }],
+        version: historyApproved.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
+    assert.equal(historyReceived.order.status, "RECEIVED");
+    const active = await ok("/orders?limit=200", "GET", undefined, member);
+    assert.equal(active.items.some((item) => item.id === historyOrder.id), false);
+    const history = await ok(
+      "/orders?limit=200&includeReceived=true",
+      "GET",
+      undefined,
+      member,
+    );
+    const listedHistory = history.items.find(
+      (item) => item.id === historyOrder.id,
+    );
+    assert.ok(listedHistory);
+    assert.equal(listedHistory.status, "RECEIVED");
+  });
 });

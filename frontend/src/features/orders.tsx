@@ -63,6 +63,17 @@ const findCurrentWeek = (weeks: OrderWeek[]) => {
       : null)
   );
 };
+const findPreferredOpenWeek = (weeks: OrderWeek[]) => {
+  const current = today();
+  return (
+    weeks.find(
+      (week) => week.startDate <= current && week.endDate >= current,
+    ) ||
+    weeks.find((week) => week.startDate > current) ||
+    weeks[weeks.length - 1] ||
+    null
+  );
+};
 const selectedWeeksLabel = (fromWeek: OrderWeek, toWeek: OrderWeek) =>
   fromWeek.id === toWeek.id
     ? configuredWeekLabel(fromWeek)
@@ -172,6 +183,7 @@ export default function Orders({ user }: { user: User }) {
       fromWeek?.startDate || null,
       toWeek?.startDate || null,
       orderSearchTerm || null,
+      !isAdmin,
     ],
     enabled: !isAdmin || !!stage,
     queryFn: () => {
@@ -182,6 +194,7 @@ export default function Orders({ user }: { user: User }) {
         params.set("orderWeekFrom", fromWeek.startDate);
         params.set("orderWeekTo", toWeek.startDate);
       }
+      if (!isAdmin) params.set("includeReceived", "true");
       return api<Page<Order>>(`/orders?${params.toString()}`);
     },
   });
@@ -324,8 +337,8 @@ export default function Orders({ user }: { user: User }) {
             <div className="toolbar">
               <small className="muted">
                 {fromWeek && toWeek
-                  ? selectedWeeksLabel(fromWeek, toWeek)
-                  : "Tất cả đơn đã tạo"}
+                  ? `Đơn đã đặt · ${selectedWeeksLabel(fromWeek, toWeek)}`
+                  : "Tất cả đơn đã đặt"}
               </small>
               <div className="toolbar-filters">
                 <select
@@ -419,7 +432,7 @@ export default function Orders({ user }: { user: User }) {
                   ? "Bấm “Bộ lọc” để chọn tuần khác."
                   : "Đổi tuần hoặc chọn “Tất cả tuần” để xem các đơn khác."
                 : user.role === "DISTRIBUTOR"
-                  ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; đơn đã nhận đủ được ẩn khỏi danh sách."
+                  ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; các đơn đã đặt sẽ hiện lại theo tuần."
                   : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
           }
           action={
@@ -1972,6 +1985,7 @@ function OrderDialog({
     queryFn: fetchOrderWeeks,
   });
   const orderWeeks = weeksQuery.data?.items || [];
+  const openWeeks = orderWeeks.filter((week) => !week.locked);
   const [search, setSearch] = useState("");
   const [weekChoice, setWeekChoice] = useState<string | null>(
     editing?.orderWeekId || null,
@@ -1985,13 +1999,11 @@ function OrderDialog({
       ) ||
       null
     : null;
-  const fallbackWeek =
-    findCurrentWeek(orderWeeks) ||
-    orderWeeks[orderWeeks.length - 1] ||
-    null;
+  const fallbackWeek = findPreferredOpenWeek(openWeeks);
   const weekId =
     weekChoice ?? editingWeek?.id ?? fallbackWeek?.id ?? "";
   const selectedWeek = orderWeeks.find((week) => week.id === weekId) || null;
+  const selectedLocked = !!selectedWeek?.locked;
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
   );
@@ -2048,7 +2060,9 @@ function OrderDialog({
             type="submit"
             form="order-form"
             className="btn primary"
-            disabled={write.isPending || count === 0 || !weekId}
+            disabled={
+              write.isPending || count === 0 || !weekId || selectedLocked
+            }
           >
             {editing ? "Lưu yêu cầu" : "Gửi yêu cầu"}
           </button>
@@ -2067,8 +2081,9 @@ function OrderDialog({
               Chọn tuần đặt hàng
             </option>
             {orderWeeks.map((week) => (
-              <option key={week.id} value={week.id}>
+              <option key={week.id} value={week.id} disabled={week.locked}>
                 {configuredWeekOption(week)}
+                {week.locked ? " · Đã khóa" : ""}
               </option>
             ))}
           </select>
@@ -2077,6 +2092,18 @@ function OrderDialog({
           <p className="fine-print">
             Đơn được tính vào {configuredWeekLabel(selectedWeek)} trên danh
             sách, thống kê, KPI và thi đua.
+          </p>
+        )}
+        {selectedLocked && (
+          <p className="fine-print">
+            Tuần này đã khóa nên không thể tạo hoặc sửa đơn. Hãy chọn tuần
+            khác đang mở.
+          </p>
+        )}
+        {!weeksQuery.isPending && orderWeeks.length > 0 && !openWeeks.length && (
+          <p className="fine-print">
+            Tất cả tuần đặt hàng đang bị khóa. Quản trị cần mở khóa một tuần
+            trước khi đặt đơn.
           </p>
         )}
         {weeksQuery.error && <ErrorNotice error={weeksQuery.error} />}

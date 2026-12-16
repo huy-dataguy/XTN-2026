@@ -57,10 +57,27 @@ async function resolveOrderWeek(input, tx) {
   if (!input.orderWeekId) return null;
   const week = await repo.getOrderWeek(tx, input.orderWeekId);
   if (!week) fail(400, "INVALID_ORDER_WEEK", "Tuần đặt hàng không tồn tại");
+  if (week.locked)
+    fail(
+      409,
+      "ORDER_WEEK_LOCKED",
+      "Tuần đặt hàng đã khóa, không thể đặt hoặc sửa đơn trong tuần này",
+    );
   return week;
+}
+async function legacyOrderWeekLocked(tx) {
+  const legacyKey = periodId(new Date(Date.now() + 2 * 86400000));
+  const week = await repo.getOrderWeekByStart(tx, legacyKey);
+  if (week?.locked)
+    fail(
+      409,
+      "ORDER_WEEK_LOCKED",
+      "Tuần đặt hàng đã khóa, không thể đặt hoặc sửa đơn trong tuần này",
+    );
 }
 async function createOrder(input, actor, tx) {
   const week = await resolveOrderWeek(input, tx);
+  if (!week) await legacyOrderWeekLocked(tx);
   const items = await reserveItems(input.items, [], tx);
   const order = await repo.createOrder(tx, {
     memberId: actor.id,
@@ -90,15 +107,23 @@ async function amendOrder(id, input, actor, tx) {
       "Đơn đã duyệt/đã đổi hoặc đã nhận hàng; tạo yêu cầu bổ sung",
     );
   if (input.orderWeekId !== undefined) {
-    const week = await repo.getOrderWeek(tx, input.orderWeekId);
-    if (!week)
-      fail(400, "INVALID_ORDER_WEEK", "Tuần đặt hàng không tồn tại");
+    const week = await resolveOrderWeek(input, tx);
     order.orderWeekId = week.id;
     order.orderWeekNumber = week.weekNumber;
     order.orderWeekStart = week.startDate;
     order.orderWeekEnd = week.endDate;
     order.orderWeekSelected = true;
     order.intendedPeriodId = week.startDate;
+  } else if (order.orderWeekId) {
+    const currentWeek = await repo.getOrderWeek(tx, order.orderWeekId);
+    if (currentWeek?.locked)
+      fail(
+        409,
+        "ORDER_WEEK_LOCKED",
+        "Tuần đặt hàng đã khóa, không thể đặt hoặc sửa đơn trong tuần này",
+      );
+  } else {
+    await legacyOrderWeekLocked(tx);
   }
   order.items = await reserveItems(input.items, order.items, tx);
   order.totalAmount = safeMoney(

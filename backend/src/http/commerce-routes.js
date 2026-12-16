@@ -114,6 +114,7 @@ function commerceRoutes() {
             orderWeekTo: p.week.optional(),
             stage: p.z.enum(["pending", "preparing", "delivering"]).optional(),
             search: p.z.string().trim().min(1).max(100).optional(),
+            includeReceived: p.z.enum(["true", "false"]).optional(),
           }),
           req.query,
         );
@@ -134,6 +135,7 @@ function commerceRoutes() {
           orderWeekTo: range.orderWeekTo,
           stage: range.stage,
           search: range.search,
+          includeReceived: range.includeReceived === "true",
         });
       },
       commerce.orderDTO,
