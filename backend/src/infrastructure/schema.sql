@@ -309,15 +309,33 @@ ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_selected boolean NOT 
 -- selection. Older orders created through the legacy UI only sent
 -- intendedPeriodId; identify those new selections from their creation audit
 -- snapshot so the legacy correction below does not rewrite them.
+WITH selected_audit AS (
+  SELECT DISTINCT ON (a.source_id)
+         a.source_id, a.after
+    FROM xtn.audit_events a
+   WHERE a.action LIKE 'order.create%'
+     AND COALESCE(a.after->>'orderWeekId', '') <> ''
+   ORDER BY a.source_id, a.created_at ASC
+)
 UPDATE xtn.orders o
-   SET order_week_selected = true
- WHERE o.order_week_selected = false
-   AND EXISTS (
-     SELECT 1
-       FROM xtn.audit_events a
-      WHERE a.action = 'order.create:' || o.id
-        AND COALESCE(a.after->>'orderWeekId', '') <> ''
-   );
+   SET order_week_selected = true,
+       order_week_id = s.after->>'orderWeekId',
+       order_week_number = COALESCE(
+         (s.after->>'orderWeekNumber')::int,
+         ow.week_number
+       ),
+       order_week_start = COALESCE(
+         (s.after->>'orderWeekStart')::date,
+         ow.start_date
+       ),
+       order_week_end = COALESCE(
+         (s.after->>'orderWeekEnd')::date,
+         ow.end_date
+       )
+  FROM selected_audit s
+  LEFT JOIN xtn.order_weeks ow ON ow.id = s.after->>'orderWeekId'
+ WHERE o.id = s.source_id
+   AND o.order_week_selected = false;
 
 -- Legacy orders were grouped by the Saturday-before through Friday window:
 -- Saturday/Sunday placements belong to the upcoming Monday week. Re-derive old
