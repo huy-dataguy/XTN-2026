@@ -2,12 +2,26 @@ const { Router } = require("express");
 const p = require("../domain/policy");
 const { weeks } = require("../domain/policy");
 const { snapshot } = require("../infrastructure/transaction");
+const repo = require("../infrastructure/repository");
 const fundraising = require("../application/fundraising");
 
 const MAX_PUBLIC_WEEKS = 52;
 
 function publicRoutes() {
   const router = Router();
+
+  router.get("/order-weeks", async (req, res) => {
+    const items = await snapshot((tx) => repo.listOrderWeeks(tx));
+    res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
+    res.json({
+      items: items.map(({ id, weekNumber, startDate, endDate }) => ({
+        id,
+        weekNumber,
+        startDate,
+        endDate,
+      })),
+    });
+  });
 
   router.get("/fundraising", async (req, res) => {
     const day = p.z.iso.date();

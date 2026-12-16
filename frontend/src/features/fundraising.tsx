@@ -8,6 +8,7 @@ import type {
   FundraisingMember,
   KpiOverview,
   KpiPhase,
+  OrderWeek,
   User,
 } from "../shared/types";
 import {
@@ -416,14 +417,33 @@ export default function Fundraising({
 }) {
   const [params, setParams] = useSearchParams();
   const current = monday();
-  const defaultFrom = addDays(FIRST_WEEK, -(DEFAULT_WEEKS - 1) * 7);
-  const defaultTo = addDays(FIRST_WEEK, 6);
+  const weeksQuery = useQuery({
+    queryKey: ["fundraising-order-weeks", publicView ? "public" : "private"],
+    queryFn: () =>
+      api<{
+        items: Array<
+          Pick<OrderWeek, "id" | "weekNumber" | "startDate" | "endDate">
+        >;
+      }>(publicView ? "/public/order-weeks" : "/order-weeks"),
+    staleTime: 60000,
+  });
+  const configuredWeeks = weeksQuery.data?.items || [];
+  const configuredDefaultWeeks =
+    configuredWeeks.length > DEFAULT_WEEKS
+      ? configuredWeeks.slice(-DEFAULT_WEEKS)
+      : configuredWeeks;
+  const defaultFrom = configuredDefaultWeeks.length
+    ? configuredDefaultWeeks[0].startDate
+    : addDays(FIRST_WEEK, -(DEFAULT_WEEKS - 1) * 7);
+  const defaultTo = configuredDefaultWeeks.length
+    ? configuredDefaultWeeks[configuredDefaultWeeks.length - 1].endDate
+    : addDays(FIRST_WEEK, 6);
   const legacyView = params.get("view");
   const fromParam = params.get("from");
   const toParam = params.get("to");
   const legacyWeek = legacyView === "week" && fromParam;
   const legacyPhase = legacyView === "phase" && fromParam && toParam;
-  const from = legacyWeek
+  const requestedFrom = legacyWeek
     ? normalizeWeek(fromParam)
     : legacyPhase
       ? normalizeWeek(fromParam)
@@ -431,13 +451,26 @@ export default function Fundraising({
         ? fromParam
         : defaultFrom;
   const parsedTo = legacyWeek
-    ? addDays(from, 6)
+    ? addDays(requestedFrom, 6)
     : legacyPhase
       ? addDays(normalizeWeek(toParam), 6)
       : toParam && isDateValue(toParam)
         ? toParam
         : defaultTo;
-  const to = parsedTo < from ? from : parsedTo;
+  const requestedTo = parsedTo < requestedFrom ? requestedFrom : parsedTo;
+  const configuredStart = configuredWeeks[0]?.startDate;
+  const configuredEnd = configuredWeeks[configuredWeeks.length - 1]?.endDate;
+  let from = requestedFrom;
+  let to = requestedTo;
+  if (configuredStart && configuredEnd) {
+    if (requestedTo < configuredStart || requestedFrom > configuredEnd) {
+      from = defaultFrom;
+      to = defaultTo;
+    } else {
+      if (from < configuredStart) from = configuredStart;
+      if (to > configuredEnd) to = configuredEnd;
+    }
+  }
   const weekFrom = normalizeWeek(from);
   const weekTo = normalizeWeek(to);
   const [copied, setCopied] = useState(false);
@@ -450,6 +483,7 @@ export default function Fundraising({
           ? `/public/fundraising?from=${weekFrom}&to=${weekTo}&fromDate=${from}&toDate=${to}`
           : `/analytics/fundraising?from=${weekFrom}&to=${weekTo}&fromDate=${from}&toDate=${to}`,
       ),
+    enabled: !weeksQuery.isPending,
   });
   const kpiQuery = useQuery({
     queryKey: ["kpi", current],
@@ -469,22 +503,42 @@ export default function Fundraising({
   const myGroup = groups.find((group) => group.group === myGroupName);
 
   const phaseWindow = () => {
-    const first = data?.coverage.firstPeriodId
+    if (configuredWeeks.length) {
+      const firstWeek = configuredWeeks[0];
+      const lastWeek = configuredWeeks[configuredWeeks.length - 1];
+      return {
+        first: firstWeek.startDate,
+        last: lastWeek.startDate,
+        endDate: lastWeek.endDate,
+      };
+    }
+    const coverageFirst = data?.coverage.firstPeriodId
       ? normalizeWeek(data.coverage.firstPeriodId)
       : weekFrom;
-    const last = data?.coverage.lastPeriodId
+    const coverageLast = data?.coverage.lastPeriodId
       ? normalizeWeek(data.coverage.lastPeriodId)
       : weekTo;
-    if (first > last) return { first, last: first };
-    const earliest = addDays(last, -(MAX_PHASE_WEEKS * 7 - 7));
-    return { first: first < earliest ? earliest : first, last };
+    if (coverageFirst > coverageLast)
+      return {
+        first: coverageFirst,
+        last: coverageFirst,
+        endDate: addDays(coverageFirst, 6),
+      };
+    const earliest = addDays(coverageLast, -(MAX_PHASE_WEEKS * 7 - 7));
+    const first = coverageFirst < earliest ? earliest : coverageFirst;
+    return { first, last: coverageLast, endDate: addDays(coverageLast, 6) };
   };
   const allData = phaseWindow();
   const allFrom = allData.first;
-  const allTo = addDays(allData.last, 6);
-  const clamped = !!data?.coverage.firstPeriodId
-    ? data.coverage.firstPeriodId < allData.first
-    : false;
+  const allTo = allData.endDate;
+  const earliestCap = addDays(
+    normalizeWeek(data?.coverage.lastPeriodId || weekTo),
+    -(MAX_PHASE_WEEKS * 7 - 7),
+  );
+  const clamped =
+    !configuredWeeks.length &&
+    !!data?.coverage.firstPeriodId &&
+    normalizeWeek(data.coverage.firstPeriodId) < earliestCap;
   const isAllData = from === allFrom && to === allTo;
   const isDefaultRange = from === defaultFrom && to === defaultTo;
   const isCurrentWeek = from === current && to === addDays(current, 6);
@@ -492,18 +546,33 @@ export default function Fundraising({
     weekFrom === from && to === addDays(from, 6);
   const configuredWeekFor = (startDate: string) =>
     data?.orderWeeks?.find((week) => week.startDate === startDate) ||
+    configuredWeeks.find((week) => week.startDate === startDate) ||
     data?.weeks.find(
       (week) => week.periodId === startDate && week.weekNumber != null,
     ) ||
     null;
+  const rangeStartWeek = configuredWeeks.find(
+    (week) => week.startDate === from,
+  );
+  const rangeEndWeek = configuredWeeks.find((week) => week.endDate === to);
+  const configuredRangeLabel =
+    rangeStartWeek &&
+    rangeEndWeek &&
+    rangeStartWeek.weekNumber <= rangeEndWeek.weekNumber
+      ? rangeStartWeek.weekNumber === rangeEndWeek.weekNumber
+        ? `Tuần ${rangeStartWeek.weekNumber}`
+        : `Tuần ${rangeStartWeek.weekNumber} – Tuần ${rangeEndWeek.weekNumber}`
+      : null;
   const singleWeek = isSingleWeek ? configuredWeekFor(from) : null;
   const periodLabel = isDefaultRange
-    ? `7 tuần · ${dateRangeLabel(from, to)}`
+    ? `7 tuần${configuredRangeLabel ? ` · ${configuredRangeLabel}` : ""} · ${dateRangeLabel(from, to)}`
     : isSingleWeek
       ? singleWeek?.weekNumber != null
         ? `Tuần ${singleWeek.weekNumber} · ${dateRangeLabel(from, to)}`
         : `Tuần ${from} · ${dateRangeLabel(from, to)}`
-      : `Giai đoạn ${dateRangeLabel(from, to)}`;
+      : configuredRangeLabel
+        ? `Giai đoạn ${configuredRangeLabel} · ${dateRangeLabel(from, to)}`
+        : `Giai đoạn ${dateRangeLabel(from, to)}`;
   const phaseOptions = (kpiQuery.data?.phases || [])
     .filter((phase) => phase.startPeriod <= current)
     .sort((a, b) => a.startPeriod.localeCompare(b.startPeriod));
@@ -630,7 +699,7 @@ export default function Fundraising({
         >
           Toàn bộ dữ liệu
         </button>
-        {(data?.orderWeeks || []).map((week) => (
+        {(configuredWeeks.length ? configuredWeeks : data?.orderWeeks || []).map((week) => (
           <button
             type="button"
             key={week.id}
