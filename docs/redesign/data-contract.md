@@ -67,13 +67,17 @@ OrderWeek: id/weekNumber/startDate/endDate/revision/createdBy; numbered weeks ar
 Monday–Sunday, non-overlapping, unique number and chronologically ordered. The
 initial configuration seeds Tuần 1 (2026-12-07..2026-12-13) through Tuần 7
 (2027-01-18..2027-01-24). Order snapshot fields: orderWeekId/orderWeekNumber/
-orderWeekStart/orderWeekEnd plus intendedPeriodId (set to orderWeekStart for
-configured selections). All order-placement projections (approved statistics,
-not-ordered, unreceived, received, KPI checks, fundraising KPI) group by the
-explicit order-week snapshot; legacy orders without a snapshot use the previous
-Saturday–Friday derivation. Order-week configuration weeks may be edited, but a
-week referenced by any order cannot be deleted. Orders are created with an
-orderWeekId chosen by the member; pending amendments may change it.
+orderWeekStart/orderWeekEnd/orderWeekSelected plus intendedPeriodId (set to
+orderWeekStart for configured selections). All order-placement projections
+(approved statistics, not-ordered, unreceived, received, KPI checks, fundraising
+KPI) group by the explicit order-week snapshot; legacy orders without an explicit
+selection use the previous Saturday–Friday derivation, so Saturday/Sunday
+placements belong to the upcoming Monday week. Migration identifies explicitly
+selected orders from their creation audit's non-empty orderWeekId and re-derives
+all older non-selected orders with the legacy weekend rule. Order-week
+configuration weeks may be edited, but a week referenced by any order cannot be
+deleted. Orders are created with an orderWeekId chosen by the member; pending
+amendments may change it.
 
 Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version/packedAt/packedBy.
 Orders are not editable after placement except the existing pending amendment and

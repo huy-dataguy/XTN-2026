@@ -1,5 +1,21 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-16 (sửa lại nhóm tuần cho đơn cũ cuối tuần): đơn cũ trước khi
+có tính năng chọn tuần được đặt thứ Bảy/Chủ nhật (12–13/12) để kịp giao Tuần 2
+nhưng bị backfill theo lịch thường vào Tuần 1, làm Tuần 2 báo sai "chưa đặt
+hàng" và "chưa đạt KPI" (chia nhỏ nhiều đơn không cộng đủ). Migration giờ nhận
+diện đơn có chọn tuần tường minh (`orders.order_week_selected`, xác định từ audit
+`order.create` có `orderWeekId`) và giữ nguyên lựa chọn đó; mọi đơn cũ không chọn
+tuần được tính lại theo đúng quy tắc cũ thứ Bảy trước → thứ Sáu: đặt thứ
+Bảy/Chủ nhật thuộc tuần bắt đầu thứ Hai kế tiếp (12–13/12 → Tuần 2). API tạo đơn
+mới luôn đánh dấu `orderWeekSelected=true`; đơn legacy chỉ gửi `intendedPeriodId`
+vẫn dùng cách nhóm cũ để tương thích. Đã kiểm chứng migration trên PostgreSQL
+tạm (đơn thứ Bảy/Chủ nhật cũ → Tuần 2; đơn mới chọn Tuần 1 giữ Tuần 1), test tích
+hợp backend, và kiểm chứng production: Tuần 2 không còn báo chưa đặt với thành
+viên đã đặt cuối tuần trước; Vũ Lê Thi Phúc có 2 đơn Tuần 2 cộng 1.870.000đ đạt
+KPI thay vì báo chưa đạt; Trần Lê Bảo Ngọc cộng 2 đơn 264.000đ vẫn đúng chưa đạt
+KPI 300.000đ. Đã deploy API production ngày 2026-12-16.
+
 Cập nhật 2026-12-16 (sửa giai đoạn bảng thi đua theo tuần cấu hình): trang
 **Thành tích thi đua** và `/live` giờ lấy biên giai đoạn theo các tuần đặt hàng
 đã cấu hình thay vì suy từ coverage cũ (trước đây "Toàn bộ dữ liệu" bị kéo về
