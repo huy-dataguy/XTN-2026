@@ -850,7 +850,12 @@ async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
     createdAt: row.created_at,
   }));
 }
-async function weeklyOrderRevenue(executor, periodIds, memberIds = null) {
+async function weeklyOrderRevenue(
+  executor,
+  periodIds,
+  memberIds = null,
+  approvedRange = null,
+) {
   const rows = await many(
     executor,
     `WITH lines AS (
@@ -871,6 +876,8 @@ async function weeklyOrderRevenue(executor, periodIds, memberIds = null) {
           AND o.deleted_at IS NULL
           AND o.status = 'RECEIVED'
           AND ($2::text[] IS NULL OR o.member_id = ANY($2))
+          AND ($3::timestamptz IS NULL OR COALESCE(o.approved_at, o.created_at) >= $3)
+          AND ($4::timestamptz IS NULL OR COALESCE(o.approved_at, o.created_at) < $4)
           AND jsonb_typeof(item) = 'object'
           AND item ? 'productId'
           AND (item->>'quantity') ~ '^[0-9]{1,9}$'
@@ -895,7 +902,12 @@ async function weeklyOrderRevenue(executor, periodIds, memberIds = null) {
       WHERE period_id = ANY($1)
       GROUP BY member_id, period_id
       ORDER BY member_id, period_id`,
-    [periodIds, memberIds],
+    [
+      periodIds,
+      memberIds,
+      approvedRange?.start || null,
+      approvedRange?.end || null,
+    ],
   );
   return rows.map((row) => ({
     memberId: row.member_id,

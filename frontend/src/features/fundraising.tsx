@@ -14,12 +14,11 @@ import {
   Badge,
   ErrorNotice,
   Icon,
-  Segmented,
   StatCard,
   addDays,
   money,
   monday,
-  weekRange,
+  shortDate,
 } from "../shared/ui";
 import {
   GroupPodiumCard,
@@ -34,6 +33,8 @@ import {
 
 const FALLBACK_GROUP = "Chưa phân nhóm";
 const MAX_PHASE_WEEKS = 52;
+const FIRST_WEEK = "2026-12-07";
+const DEFAULT_WEEKS = 7;
 const PUBLIC_USER: User = {
   id: "",
   username: "public",
@@ -48,6 +49,12 @@ function normalizeWeek(value: string) {
 
 function isDateValue(value: string) {
   return /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+function dateRangeLabel(from: string, to: string) {
+  return `${shortDate(`${from}T00:00:00+07:00`)} – ${shortDate(
+    `${to}T00:00:00+07:00`,
+  )}`;
 }
 
 function GroupBoard({
@@ -408,12 +415,31 @@ export default function Fundraising({
   publicView?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
-  const view = params.get("view") === "phase" ? "phase" : "week";
+  const current = monday();
+  const defaultFrom = addDays(FIRST_WEEK, -(DEFAULT_WEEKS - 1) * 7);
+  const defaultTo = addDays(FIRST_WEEK, 6);
+  const legacyView = params.get("view");
   const fromParam = params.get("from");
   const toParam = params.get("to");
-  const from = fromParam ? normalizeWeek(fromParam) : monday();
-  const to = view === "week" ? from : toParam ? normalizeWeek(toParam) : from;
-  const current = monday();
+  const legacyWeek = legacyView === "week" && fromParam;
+  const legacyPhase = legacyView === "phase" && fromParam && toParam;
+  const from = legacyWeek
+    ? normalizeWeek(fromParam)
+    : legacyPhase
+      ? normalizeWeek(fromParam)
+      : fromParam && isDateValue(fromParam)
+        ? fromParam
+        : defaultFrom;
+  const parsedTo = legacyWeek
+    ? addDays(from, 6)
+    : legacyPhase
+      ? addDays(normalizeWeek(toParam), 6)
+      : toParam && isDateValue(toParam)
+        ? toParam
+        : defaultTo;
+  const to = parsedTo < from ? from : parsedTo;
+  const weekFrom = normalizeWeek(from);
+  const weekTo = normalizeWeek(to);
   const [copied, setCopied] = useState(false);
 
   const query = useQuery({
@@ -421,14 +447,14 @@ export default function Fundraising({
     queryFn: () =>
       api<Fundraising>(
         publicView
-          ? `/public/fundraising?from=${from}&to=${to}`
-          : `/analytics/fundraising?from=${from}&to=${to}`,
+          ? `/public/fundraising?from=${weekFrom}&to=${weekTo}&fromDate=${from}&toDate=${to}`
+          : `/analytics/fundraising?from=${weekFrom}&to=${weekTo}&fromDate=${from}&toDate=${to}`,
       ),
   });
   const kpiQuery = useQuery({
-    queryKey: ["kpi", from, to],
-    queryFn: () => api<KpiOverview>(`/kpi?from=${from}&to=${to}`),
-    enabled: view === "phase" && !publicView,
+    queryKey: ["kpi", current],
+    queryFn: () => api<KpiOverview>(`/kpi?from=${current}`),
+    enabled: !publicView,
   });
 
   const data = query.data;
@@ -443,17 +469,32 @@ export default function Fundraising({
   const myGroup = groups.find((group) => group.group === myGroupName);
 
   const phaseWindow = () => {
-    const first = data?.coverage.firstPeriodId || from;
-    const last = data?.coverage.lastPeriodId || to;
+    const first = data?.coverage.firstPeriodId
+      ? normalizeWeek(data.coverage.firstPeriodId)
+      : weekFrom;
+    const last = data?.coverage.lastPeriodId
+      ? normalizeWeek(data.coverage.lastPeriodId)
+      : weekTo;
     if (first > last) return { first, last: first };
     const earliest = addDays(last, -(MAX_PHASE_WEEKS * 7 - 7));
     return { first: first < earliest ? earliest : first, last };
   };
   const allData = phaseWindow();
+  const allFrom = allData.first;
+  const allTo = addDays(allData.last, 6);
   const clamped = !!data?.coverage.firstPeriodId
     ? data.coverage.firstPeriodId < allData.first
     : false;
-  const isAllData = from === allData.first && to === allData.last;
+  const isAllData = from === allFrom && to === allTo;
+  const isDefaultRange = from === defaultFrom && to === defaultTo;
+  const isCurrentWeek = from === current && to === defaultTo;
+  const isSingleWeek =
+    weekFrom === from && to === addDays(from, 6);
+  const periodLabel = isDefaultRange
+    ? `7 tuần · ${dateRangeLabel(from, to)}`
+    : isSingleWeek
+      ? `Tuần ${from}`
+      : `Giai đoạn ${dateRangeLabel(from, to)}`;
   const phaseOptions = (kpiQuery.data?.phases || [])
     .filter((phase) => phase.startPeriod <= current)
     .sort((a, b) => a.startPeriod.localeCompare(b.startPeriod));
@@ -461,7 +502,7 @@ export default function Fundraising({
     ? undefined
     : phaseOptions.find((phase) => {
         const end = phase.endPeriod > current ? current : phase.endPeriod;
-        return phase.startPeriod === from && end === to;
+        return phase.startPeriod === weekFrom && end === weekTo;
       });
   const selfIndex = members.findIndex((member) => member.memberId === user.id);
   const aboveSelf = selfIndex > 0 ? members[selfIndex - 1] : null;
@@ -476,58 +517,35 @@ export default function Fundraising({
       ? aboveGroup.revenue - myGroup.revenue
       : null;
 
-  const setScope = (next: {
-    view?: "week" | "phase";
-    from?: string;
-    to?: string;
-  }) => {
-    const nextView = next.view ?? view;
-    const nextFrom = next.from ?? from;
-    const nextTo = nextView === "week" ? nextFrom : next.to ?? to;
+  const setRange = (nextFrom: string, nextTo: string) => {
+    if (!isDateValue(nextFrom) || !isDateValue(nextTo)) return;
+    const safeTo = nextTo < nextFrom ? nextFrom : nextTo;
     setParams((previous) => {
-      previous.set("view", nextView);
-      previous.set("from", nextFrom);
-      previous.set("to", nextTo);
-      return previous;
+      const next = new URLSearchParams(previous);
+      next.delete("view");
+      next.set("from", nextFrom);
+      next.set("to", safeTo);
+      return next;
     });
   };
-  const switchView = (next: "week" | "phase") => {
-    if (next === view) return;
-    if (next === "week") {
-      setScope({ view: "week", from });
-      return;
-    }
-    setScope({
-      view: "phase",
-      from: allData.first,
-      to: allData.last,
-    });
-  };
-  const chooseAll = () =>
-    setScope({ view: "phase", from: allData.first, to: allData.last });
+  const chooseDefault = () => setRange(defaultFrom, defaultTo);
+  const chooseCurrentWeek = () => setRange(current, defaultTo);
+  const chooseAll = () => setRange(allFrom, allTo);
   const choosePhase = (phase: KpiPhase) => {
     const end = phase.endPeriod > current ? current : phase.endPeriod;
     if (phase.startPeriod > end) return;
-    setScope({ view: "phase", from: phase.startPeriod, to: end });
+    setRange(phase.startPeriod, addDays(end, 6));
   };
-  const shiftWeek = (direction: number) =>
-    setScope({ view: "week", from: addDays(from, direction * 7) });
-  const changeWeek = (value: string) => {
+  const changeFrom = (value: string) => {
     if (!isDateValue(value)) return;
-    setScope({ view: "week", from: normalizeWeek(value) });
+    setRange(value, value > to ? value : to);
   };
-  const changePhaseFrom = (value: string) => {
+  const changeTo = (value: string) => {
     if (!isDateValue(value)) return;
-    const next = normalizeWeek(value);
-    setScope({ view: "phase", from: next, to: next > to ? next : to });
-  };
-  const changePhaseTo = (value: string) => {
-    if (!isDateValue(value)) return;
-    const next = normalizeWeek(value);
-    setScope({ view: "phase", from: next < from ? next : from, to: next });
+    setRange(value < from ? value : from, value);
   };
   const copyPublicLink = async () => {
-    const url = `${window.location.origin}/live?view=${view}&from=${from}&to=${to}`;
+    const url = `${window.location.origin}/live?from=${from}&to=${to}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -545,9 +563,11 @@ export default function Fundraising({
             {publicView ? "Bảng xếp hạng thi đua" : "Thành tích thi đua"}
           </h1>
           <p>
-            {view === "week"
-              ? `Tuần ${from} · ${weekRange(from, to)}`
-              : `Giai đoạn ${weekRange(from, to)}`}
+            {isDefaultRange
+              ? periodLabel
+              : isSingleWeek
+                ? `Tuần ${from} · ${dateRangeLabel(from, to)}`
+                : `Giai đoạn ${dateRangeLabel(from, to)}`}
             {data?.provisional ? " · Số liệu tạm thời" : ""}
             {publicView ? " · Chỉ đọc" : ""}
           </p>
@@ -563,116 +583,62 @@ export default function Fundraising({
               {copied ? "Đã chép link" : "Link công khai"}
             </button>
           )}
-          <Segmented
-            value={view}
-            onChange={switchView}
-            items={[
-              { value: "week", label: "Theo tuần" },
-              { value: "phase", label: "Toàn giai đoạn" },
-            ]}
-          />
           <div className="week-picker">
-            {view === "week" ? (
-              <>
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => shiftWeek(-1)}
-                  aria-label="Tuần trước"
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    aria-hidden="true"
-                  >
-                    <path d="m15 18-6-6 6-6" />
-                  </svg>
-                </button>
-                <input
-                  type="date"
-                  aria-label="Chọn tuần"
-                  value={from}
-                  onChange={(event) => changeWeek(event.target.value)}
-                />
-                <button
-                  type="button"
-                  className="icon-btn"
-                  onClick={() => shiftWeek(1)}
-                  aria-label="Tuần sau"
-                >
-                  <svg
-                    width="18"
-                    height="18"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    aria-hidden="true"
-                  >
-                    <path d="m9 18 6-6-6-6" />
-                  </svg>
-                </button>
-                {from !== current && (
-                  <button
-                    type="button"
-                    className="btn sm"
-                    onClick={() => setScope({ view: "week", from: current })}
-                  >
-                    Tuần này
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <input
-                  type="date"
-                  aria-label="Từ tuần"
-                  value={from}
-                  onChange={(event) => changePhaseFrom(event.target.value)}
-                />
-                <span className="range-dash">–</span>
-                <input
-                  type="date"
-                  aria-label="Đến tuần"
-                  min={from}
-                  value={to}
-                  onChange={(event) => changePhaseTo(event.target.value)}
-                />
-              </>
-            )}
+            <input
+              type="date"
+              aria-label="Từ ngày"
+              value={from}
+              onChange={(event) => changeFrom(event.target.value)}
+            />
+            <span className="range-dash">–</span>
+            <input
+              type="date"
+              aria-label="Đến ngày"
+              min={from}
+              value={to}
+              onChange={(event) => changeTo(event.target.value)}
+            />
           </div>
         </div>
       </header>
 
-      {view === "phase" && (
-        <div className="chip-row">
-          <button
-            type="button"
-            className={`chip ${isAllData ? "active" : ""}`}
-            onClick={chooseAll}
-          >
-            Toàn bộ dữ liệu
-          </button>
-          {phaseOptions.map((phase) => {
-            const end = phase.endPeriod > current ? current : phase.endPeriod;
-            return (
-              <button
-                type="button"
-                key={phase.id}
-                className={`chip ${selectedPhase?.id === phase.id ? "active" : ""}`}
-                onClick={() => choosePhase(phase)}
-                title={phase.reason}
-              >
-                {weekRange(phase.startPeriod, end)}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <div className="chip-row">
+        <button
+          type="button"
+          className={`chip ${isDefaultRange ? "active" : ""}`}
+          onClick={chooseDefault}
+        >
+          7 tuần
+        </button>
+        <button
+          type="button"
+          className={`chip ${isCurrentWeek ? "active" : ""}`}
+          onClick={chooseCurrentWeek}
+        >
+          Tuần này
+        </button>
+        <button
+          type="button"
+          className={`chip ${isAllData ? "active" : ""}`}
+          onClick={chooseAll}
+        >
+          Toàn bộ dữ liệu
+        </button>
+        {phaseOptions.map((phase) => {
+          const end = phase.endPeriod > current ? current : phase.endPeriod;
+          return (
+            <button
+              type="button"
+              key={phase.id}
+              className={`chip ${selectedPhase?.id === phase.id ? "active" : ""}`}
+              onClick={() => choosePhase(phase)}
+              title={phase.reason}
+            >
+              {dateRangeLabel(phase.startPeriod, addDays(end, 6))}
+            </button>
+          );
+        })}
+      </div>
 
       {query.isPending && (
         <p className="loading" role="status">
@@ -780,7 +746,7 @@ export default function Fundraising({
             </section>
           )}
 
-          {view === "phase" && data.weeks.length > 1 && (
+          {data.weeks.length > 1 && (
             <section className="panel">
               <div className="section-head">
                 <h2>Kết quả từng tuần</h2>
@@ -850,10 +816,10 @@ export default function Fundraising({
                               type="button"
                               className="btn sm ghost"
                               onClick={() =>
-                                setScope({
-                                  view: "week",
-                                  from: week.periodId,
-                                })
+                                setRange(
+                                  week.periodId,
+                                  addDays(week.periodId, 6),
+                                )
                               }
                             >
                               Xem tuần
@@ -871,16 +837,14 @@ export default function Fundraising({
           <GroupBoard
             groups={groups}
             myGroup={myGroupName}
-            periodLabel={
-              view === "week" ? `Tuần ${from}` : "Toàn giai đoạn"
-            }
+            periodLabel={periodLabel}
           />
 
           <MemberBoard
             members={members}
             selfId={user.id}
-            view={view}
-            periodLabel={view === "week" ? `Tuần ${from}` : "Toàn giai đoạn"}
+            view={data.weeks.length > 1 ? "phase" : "week"}
+            periodLabel={periodLabel}
           />
 
           <p className="fine-print">

@@ -265,13 +265,39 @@ function commerceRoutes() {
     res.json(await snapshot((tx) => analytics.stock(actor, tx)));
   });
   router.get("/analytics/fundraising", async (req, res) => {
+    const day = p.z.iso.date();
     const input = p.parse(
-      p.z.object({ from: p.week, to: p.week }).strict(),
+      p.z
+        .object({
+          from: p.week,
+          to: p.week,
+          fromDate: day.optional(),
+          toDate: day.optional(),
+        })
+        .strict(),
       req.query,
     );
+    if (!!input.fromDate !== !!input.toDate)
+      p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+    if (input.fromDate) {
+      const lastDate = new Date(
+        +p.bounds(input.to).end - 1 + 7 * 3600000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      if (
+        input.fromDate > input.toDate ||
+        input.fromDate < input.from ||
+        input.toDate > lastDate
+      )
+        p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+    }
     res.json(
       await snapshot((tx) =>
-        fundraising.statistics(input.from, input.to, tx),
+        fundraising.statistics(input.from, input.to, tx, {
+          fromDate: input.fromDate,
+          toDate: input.toDate,
+        }),
       ),
     );
   });

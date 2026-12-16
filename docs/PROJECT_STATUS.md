@@ -1,5 +1,17 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-16 (mặc định 7 tuần + lọc khoảng ngày): trang **Thành tích thi
+đua** mặc định lấy tổng thành tích **7 tuần tính lên từ tuần 1** (tuần 1 là
+07/12–13/12/2026; mặc định 26/10–13/12/2026) thay vì mặc định theo tuần. Bộ lọc
+**Từ ngày/Đến ngày** nhận khoảng ngày bất kỳ (tính trọn ngày đến); chọn nhanh
+**7 tuần**, **Tuần này**, **Toàn bộ dữ liệu** và các giai đoạn KPI. API
+`/analytics/fundraising` và `/public/fundraising` nhận thêm cặp
+`fromDate`/`toDate` (YYYY-MM-DD, bắt buộc đi cùng nhau) cùng `from`/`to` là tuần
+thứ Hai bao phủ khoảng; doanh thu/lãi đóng góp lọc theo ngày duyệt đơn đã nhận
+đủ, KPI lọc theo ngày tạo đơn đã duyệt, trong khi vẫn giữ nhóm ban theo tuần và
+giới hạn 52 tuần. Link công khai giữ đúng khoảng ngày đang xem. Không đổi nghiệp
+vụ duyệt/nhận hàng hay công thức xếp hạng.
+
 Cập nhật 2026-12-14 (bỏ Tổng quan): trang **Tổng quan** đã bỏ; mục đầu tiên và
 trang chủ `/` giờ là **Thành tích thi đua**. Menu chỉ còn **Thành tích**,
 **Orders** và các mục quản trị; `/fundraising` chuyển hướng về `/`. Bảng thi đua

@@ -397,6 +397,8 @@ export interface FundraisingWeek {
 export interface Fundraising {
   from: string;
   to: string;
+  fromDate: string;
+  toDate: string;
   asOfRecordedAt: string;
   calculationVersion: string;
   tiePolicy: string;

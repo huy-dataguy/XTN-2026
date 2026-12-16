@@ -33,7 +33,10 @@ target = member override ?? weekly snapshot ?? phase target; `targetSource` repo
 which one was used.
 Fundraising leaderboard: read-only projection over received orders and their
 approval-week revenue, never over pending or incomplete orders.
-Range is one or more Vietnam weeks (max 52). It returns phase totals, per-week
+Range is one or more Vietnam weeks (max 52), optionally narrowed to inclusive
+calendar `fromDate`/`toDate` bounds inside those weeks. The page defaults to seven
+weeks counted back from week 1 (2026-12-07 to 2026-12-13), i.e. 2026-10-26 to
+2026-12-13. It returns phase totals, per-week
 totals and team/member rankings for every authenticated user. Revenue and sold
 come from fully received orders; contribution is nullable when any cost line is
 missing. KPI achievement uses approved-order value by order-placement week, while

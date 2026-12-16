@@ -304,13 +304,26 @@ async function coverage(tx) {
   };
 }
 
-async function statistics(from, to, tx) {
+function dateKey(value) {
+  return new Date(+value + 7 * 3600000).toISOString().slice(0, 10);
+}
+
+async function statistics(from, to, tx, options = {}) {
   const keys = weeks(from, to, MAX_PHASE_WEEKS);
-  const first = bounds(keys[0]).start;
-  const last = bounds(keys[keys.length - 1]).end;
-  const allMembers = await repo.listMembers(tx, { createdBefore: last });
+  const weekStart = bounds(keys[0]).start;
+  const weekEnd = bounds(keys[keys.length - 1]).end;
+  const rangeStart = options.fromDate
+    ? new Date(`${options.fromDate}T00:00:00+07:00`)
+    : weekStart;
+  const rangeEnd = options.toDate
+    ? new Date(
+        +new Date(`${options.toDate}T00:00:00+07:00`) + 86400000,
+      )
+    : weekEnd;
+  const hasDateRange = !!(options.fromDate && options.toDate);
+  const allMembers = await repo.listMembers(tx, { createdBefore: rangeEnd });
   const members = allMembers.filter(
-    (member) => !member.deletedAt || +new Date(member.deletedAt) >= +first,
+    (member) => !member.deletedAt || +new Date(member.deletedAt) >= +rangeStart,
   );
   const memberIds = members.map((member) => member.id);
   const states = await repo.getMemberPeriods(tx, { memberIds, keys });
@@ -321,13 +334,22 @@ async function statistics(from, to, tx) {
   const periodMap = new Map(periods.map((period) => [period.id, period]));
   const globalTargets = await kpi.targetsByWeek(tx, keys);
   const revenueRows = memberIds.length
-    ? await repo.weeklyOrderRevenue(tx, keys, memberIds)
+    ? await repo.weeklyOrderRevenue(
+        tx,
+        keys,
+        memberIds,
+        hasDateRange ? { start: rangeStart, end: rangeEnd } : null,
+      )
     : [];
   const revenueMap = new Map(
     revenueRows.map((row) => [`${row.memberId}:${row.periodId}`, row]),
   );
   const kpiAmountBySlot = new Map();
-  for (const order of await repo.kpiOrdersByWeek(tx, keys)) {
+  for (const order of await repo.kpiOrdersByWeek(
+    tx,
+    keys,
+    hasDateRange ? { start: rangeStart, end: rangeEnd } : {},
+  )) {
     if (order.status === "PENDING") continue;
     const slot = `${order.memberId}:${order.periodId}`;
     kpiAmountBySlot.set(
@@ -336,7 +358,7 @@ async function statistics(from, to, tx) {
     );
   }
   const endByWeek = new Map(
-    keys.map((key) => [key, +bounds(key).end]),
+    keys.map((key) => [key, Math.min(+bounds(key).end, +rangeEnd)]),
   );
   const records = [];
   for (const member of members) {
@@ -374,6 +396,8 @@ async function statistics(from, to, tx) {
   return {
     from,
     to,
+    fromDate: dateKey(rangeStart),
+    toDate: dateKey(new Date(+rangeEnd - 1)),
     asOfRecordedAt: new Date().toISOString(),
     calculationVersion: "fundraising-v1",
     tiePolicy: "REVENUE_DESC_COMPETITION_RANK",

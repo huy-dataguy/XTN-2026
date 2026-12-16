@@ -128,9 +128,16 @@ achievement, and team/individual competition rankings by revenue. Team
 attribution follows each week's member-period group
 snapshot, ties share rank, zero revenue is unranked, and the response contains no
 inventory, lot-cost, order or customer detail. Phase ranges are bounded to 52
-weeks. The same projection is exposed read-only at `/api/v1/public/fundraising`
-for a shareable `/live` page without login; it is rate-limited per IP, cached
-briefly, and must never accept writes or expose the viewer identity.
+weeks. The fundraising page defaults to the aggregate of seven Vietnam weeks
+counted back from week 1 (2026-12-07 through 2026-12-13): 2026-10-26 through
+2026-12-13. Date range filtering accepts
+optional `fromDate`/`toDate` calendar dates (inclusive, both together, bounded by
+the enclosing Monday weeks): revenue/contribution filter received orders by their
+approval date and KPI filters approved orders by creation date, while weekly team
+snapshots and the 52-week cap remain. The same projection is exposed read-only at
+`/api/v1/public/fundraising` for a shareable `/live` page without login; it is
+rate-limited per IP, cached briefly, and must never accept writes or expose the
+viewer identity.
 No impersonation until audited support can be fully validated; endpoint returns 410.
 Strict JSON validation, structured errors, admin policy for internal tasks/finance,
 request IDs, rate limiting, fail startup before listen if config/DB/topology invalid.

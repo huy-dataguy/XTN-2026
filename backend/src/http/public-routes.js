@@ -10,15 +10,41 @@ function publicRoutes() {
   const router = Router();
 
   router.get("/fundraising", async (req, res) => {
+    const day = p.z.iso.date();
     const input = p.parse(
-      p.z.object({ from: p.week, to: p.week }).strict(),
+      p.z
+        .object({
+          from: p.week,
+          to: p.week,
+          fromDate: day.optional(),
+          toDate: day.optional(),
+        })
+        .strict(),
       req.query,
     );
     if (input.from > input.to)
       p.fail(400, "INVALID_RANGE", "Khoảng tuần không hợp lệ");
+    if (!!input.fromDate !== !!input.toDate)
+      p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+    if (input.fromDate) {
+      const lastDate = new Date(
+        +p.bounds(input.to).end - 1 + 7 * 3600000,
+      )
+        .toISOString()
+        .slice(0, 10);
+      if (
+        input.fromDate > input.toDate ||
+        input.fromDate < input.from ||
+        input.toDate > lastDate
+      )
+        p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+    }
     weeks(input.from, input.to, MAX_PUBLIC_WEEKS);
     const data = await snapshot((tx) =>
-      fundraising.statistics(input.from, input.to, tx),
+      fundraising.statistics(input.from, input.to, tx, {
+        fromDate: input.fromDate,
+        toDate: input.toDate,
+      }),
     );
     res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");
     res.json(data);
