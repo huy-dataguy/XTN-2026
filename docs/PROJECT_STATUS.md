@@ -1,5 +1,20 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-16 (nhân viên xem lại đơn theo tuần + khóa tuần đặt hàng): trang
+**Đơn cấp hàng** của thành viên giờ hiển thị đầy đủ **các đơn đã đặt** (gồm cả
+đơn đã nhận đủ `RECEIVED`) theo bộ lọc tuần; API `GET /api/v1/orders` nhận thêm
+`includeReceived=true` (chỉ mở rộng lịch sử, vẫn giữ phạm vi thành viên và loại
+đơn đã ẩn). Quản trị có nút **Khóa tuần/Mở khóa** trong **Cấu hình thứ tự tuần**;
+tuần bị khóa không thể chọn khi tạo đơn mới hoặc sửa đơn (`409
+ORDER_WEEK_LOCKED`), vẫn giữ nguyên trong thống kê/lịch sử. API mới
+`POST /api/v1/order-weeks/:id/lock` (`{locked, version}`) chỉ quản trị dùng, có
+version/audit. Đã kiểm chứng typecheck/lint/build, test tích hợp mới (khóa tuần
+chặn tạo đơn, mở khóa tạo/nhận đủ, thành viên thấy đơn đã nhận với
+`includeReceived=true`), và deploy production 2026-12-16: API `ready`,
+`/order-weeks` trả `locked=false` cho Tuần 1–7, web `/`, `/orders`, `/settings`
+trả 200 với bundle có **Khóa tuần**, trạng thái **Đã khóa** và
+`includeReceived`.
+
 Cập nhật 2026-12-16 (sửa lại nhóm tuần cho đơn cũ cuối tuần): đơn cũ trước khi
 có tính năng chọn tuần được đặt thứ Bảy/Chủ nhật (12–13/12) để kịp giao Tuần 2
 nhưng bị backfill theo lịch thường vào Tuần 1, làm Tuần 2 báo sai "chưa đặt

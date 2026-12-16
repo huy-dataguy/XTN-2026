@@ -63,8 +63,10 @@ Ngừng cấp. Every create, update, stock adjustment, activity, delete and rest
 appends an immutable product_revisions snapshot with actor, reason, revision and
 action. Restore clears the tombstone, increments the revision and records the
 restore event.
-OrderWeek: id/weekNumber/startDate/endDate/revision/createdBy; numbered weeks are
-Monday–Sunday, non-overlapping, unique number and chronologically ordered. The
+OrderWeek: id/weekNumber/startDate/endDate/revision/locked/lockedAt/lockedBy/lockReason/createdBy; numbered weeks are
+Monday–Sunday, non-overlapping, unique number and chronologically ordered.
+Locking a week blocks new orders and pending amendments in that week
+(`ORDER_WEEK_LOCKED`) while preserving historical projections. The
 initial configuration seeds Tuần 1 (2026-12-07..2026-12-13) through Tuần 7
 (2027-01-18..2027-01-24). Order snapshot fields: orderWeekId/orderWeekNumber/
 orderWeekStart/orderWeekEnd/orderWeekSelected plus intendedPeriodId (set to
