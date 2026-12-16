@@ -303,19 +303,49 @@ ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_id text;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_number integer;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_start date;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_end date;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_selected boolean NOT NULL DEFAULT false;
 
--- Backfill existing orders into the configured week containing their Vietnam
--- placement date. Orders outside every configured week keep NULL week fields
--- and fall back to the legacy Saturday-Friday order-week derivation.
+-- Orders created with the new "choose order week" flow store an explicit week
+-- selection. Older orders created through the legacy UI only sent
+-- intendedPeriodId; identify those new selections from their creation audit
+-- snapshot so the legacy correction below does not rewrite them.
+UPDATE xtn.orders o
+   SET order_week_selected = true
+ WHERE o.order_week_selected = false
+   AND EXISTS (
+     SELECT 1
+       FROM xtn.audit_events a
+      WHERE a.action = 'order.create:' || o.id
+        AND COALESCE(a.after->>'orderWeekId', '') <> ''
+   );
+
+-- Legacy orders were grouped by the Saturday-before through Friday window:
+-- Saturday/Sunday placements belong to the upcoming Monday week. Re-derive old
+-- (not explicitly selected) orders with that rule so members who ordered on the
+-- weekend for the next week are not reported as not ordered / below KPI.
+UPDATE xtn.orders o
+   SET order_week_id = NULL,
+       order_week_number = NULL,
+       order_week_start = NULL,
+       order_week_end = NULL
+ WHERE o.order_week_selected = false
+   AND (
+     o.order_week_id IS NOT NULL
+     OR o.order_week_number IS NOT NULL
+     OR o.order_week_start IS NOT NULL
+     OR o.order_week_end IS NOT NULL
+   );
 UPDATE xtn.orders o
    SET order_week_id = ow.id,
        order_week_number = ow.week_number,
        order_week_start = ow.start_date,
        order_week_end = ow.end_date
   FROM xtn.order_weeks ow
- WHERE o.order_week_id IS NULL
-   AND (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-       BETWEEN ow.start_date AND ow.end_date;
+ WHERE o.order_week_selected = false
+   AND ow.start_date = date_trunc(
+         'week',
+         (o.created_at AT TIME ZONE 'Asia/Ho_Chi_Minh') + interval '2 days'
+       )::date;
 UPDATE xtn.orders o
    SET approved_at = COALESCE(
      (SELECT min(a.created_at)

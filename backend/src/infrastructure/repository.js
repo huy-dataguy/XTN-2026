@@ -83,6 +83,7 @@ function orderRow(r) {
     orderWeekNumber: r.order_week_number == null ? null : Number(r.order_week_number),
     orderWeekStart: dateKey(r.order_week_start),
     orderWeekEnd: dateKey(r.order_week_end),
+    orderWeekSelected: !!r.order_week_selected,
     items: r.items || [],
     totalAmount: number(r.total_amount),
     status: r.status,
@@ -691,9 +692,11 @@ async function createOrder(executor, data) {
     executor,
     `INSERT INTO orders
        (id, member_id, member_name, intended_period_id, order_week_id,
-        order_week_number, order_week_start, order_week_end, items,
-        total_amount, status, version, schema_version)
-     VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::date, $9, $10, 'PENDING', 0, 1)
+        order_week_number, order_week_start, order_week_end,
+        order_week_selected, items, total_amount, status, version,
+        schema_version)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::date, $9::boolean, $10,
+             $11, 'PENDING', 0, 1)
      RETURNING *`,
     [
       objectId(),
@@ -704,6 +707,7 @@ async function createOrder(executor, data) {
       data.orderWeekNumber ?? null,
       data.orderWeekStart || null,
       data.orderWeekEnd || null,
+      !!data.orderWeekSelected,
       json(data.items),
       data.totalAmount,
     ],
@@ -726,7 +730,8 @@ async function saveOrder(executor, order) {
             total_amount = $5, status = $6, version = $7, packed_at = $8,
             packed_by = $9, approved_at = $10, order_week_id = $11,
             order_week_number = $12, order_week_start = $13::date,
-            order_week_end = $14::date, updated_at = now()
+            order_week_end = $14::date, order_week_selected = $15::boolean,
+            updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
       order.id,
@@ -743,6 +748,7 @@ async function saveOrder(executor, order) {
       order.orderWeekNumber ?? null,
       order.orderWeekStart || null,
       order.orderWeekEnd || null,
+      !!order.orderWeekSelected,
     ],
   );
   return orderRow(row);
