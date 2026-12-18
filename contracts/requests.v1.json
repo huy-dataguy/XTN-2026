@@ -141,12 +141,156 @@
       ],
       "additionalProperties": false
     },
+    "giftItem": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "giftItemUpdate": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "giftItemDelete": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "giftItemRestore": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "version"
+      ],
+      "additionalProperties": false
+    },
+    "giftLine": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "giftItemId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[a-f\\d]{24}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "giftName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "quantity": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      },
+      "required": [
+        "quantity"
+      ],
+      "additionalProperties": false
+    },
+    "gifts": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "default": [],
+      "maxItems": 100,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "giftItemId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-f\\d]{24}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "giftName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "additionalProperties": false
+      }
+    },
     "order": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
       "properties": {
         "items": {
-          "minItems": 1,
           "maxItems": 100,
           "type": "array",
           "items": {
@@ -169,6 +313,41 @@
             "additionalProperties": false
           }
         },
+        "gifts": {
+          "default": [],
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "giftItemId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-f\\d]{24}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "giftName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        },
         "orderWeekId": {
           "type": "string",
           "pattern": "^[a-f\\d]{24}$"
@@ -179,7 +358,8 @@
         }
       },
       "required": [
-        "items"
+        "items",
+        "gifts"
       ],
       "additionalProperties": false
     },
@@ -188,7 +368,6 @@
       "type": "object",
       "properties": {
         "items": {
-          "minItems": 1,
           "maxItems": 100,
           "type": "array",
           "items": {
@@ -206,6 +385,40 @@
             },
             "required": [
               "productId",
+              "quantity"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "gifts": {
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "giftItemId": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[a-f\\d]{24}$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "giftName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "quantity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
               "quantity"
             ],
             "additionalProperties": false
@@ -387,7 +600,6 @@
       "type": "object",
       "properties": {
         "items": {
-          "minItems": 1,
           "maxItems": 100,
           "type": "array",
           "items": {

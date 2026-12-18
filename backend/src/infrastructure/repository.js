@@ -72,6 +72,21 @@ function productRevisionRow(r) {
     createdAt: r.created_at,
   };
 }
+function giftItemRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    name: r.name,
+    active: !!r.active,
+    revision: r.revision,
+    deletedAt: r.deleted_at || null,
+    deletedBy: r.deleted_by || null,
+    deleteReason: r.delete_reason || null,
+    createdBy: r.created_by || null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
+  };
+}
 function orderRow(r) {
   if (!r) return null;
   return {
@@ -85,6 +100,7 @@ function orderRow(r) {
     orderWeekEnd: dateKey(r.order_week_end),
     orderWeekSelected: !!r.order_week_selected,
     items: r.items || [],
+    gifts: Array.isArray(r.gifts) ? r.gifts : [],
     totalAmount: number(r.total_amount),
     status: r.status,
     version: r.version,
@@ -614,6 +630,77 @@ async function countReceiptsByProduct(executor, productId) {
   return row.count;
 }
 
+async function listGiftItems(
+  executor,
+  { includeInactive = false, includeDeleted = false } = {},
+) {
+  const where = [];
+  if (!includeDeleted) where.push("deleted_at IS NULL");
+  if (!includeInactive) where.push("active = true");
+  const rows = await many(
+    executor,
+    `SELECT * FROM gift_items
+      ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      ORDER BY (deleted_at IS NOT NULL) ASC, active DESC, name ASC, id ASC`,
+  );
+  return rows.map(giftItemRow);
+}
+async function getGiftItem(executor, id) {
+  return giftItemRow(
+    await one(executor, "SELECT * FROM gift_items WHERE id = $1", [id]),
+  );
+}
+async function getGiftItemForUpdate(executor, id) {
+  return giftItemRow(
+    await one(
+      executor,
+      "SELECT * FROM gift_items WHERE id = $1 FOR UPDATE",
+      [id],
+    ),
+  );
+}
+async function createGiftItem(executor, data) {
+  const row = await one(
+    executor,
+    `INSERT INTO gift_items (id, name, active, revision, created_by)
+     VALUES ($1, $2, true, 1, $3) RETURNING *`,
+    [objectId(), data.name, data.createdBy || null],
+  );
+  return giftItemRow(row);
+}
+async function saveGiftItem(executor, item) {
+  const row = await one(
+    executor,
+    `UPDATE gift_items
+        SET name = $2, active = $3, revision = $4, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [item.id, item.name, item.active !== false, item.revision],
+  );
+  return giftItemRow(row);
+}
+async function deleteGiftItem(executor, id, { actorId, reason, revision }) {
+  const row = await one(
+    executor,
+    `UPDATE gift_items
+        SET deleted_at = now(), deleted_by = $2, delete_reason = $3,
+            revision = $4, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [id, actorId || null, reason || null, revision],
+  );
+  return giftItemRow(row);
+}
+async function restoreGiftItem(executor, id, { revision }) {
+  const row = await one(
+    executor,
+    `UPDATE gift_items
+        SET deleted_at = NULL, deleted_by = NULL, delete_reason = NULL,
+            revision = $2, updated_at = now()
+      WHERE id = $1 RETURNING *`,
+    [id, revision],
+  );
+  return giftItemRow(row);
+}
+
 async function listOrderWeeks(executor) {
   const rows = await many(
     executor,
@@ -710,10 +797,10 @@ async function createOrder(executor, data) {
     `INSERT INTO orders
        (id, member_id, member_name, intended_period_id, order_week_id,
         order_week_number, order_week_start, order_week_end,
-        order_week_selected, items, total_amount, status, version,
+        order_week_selected, items, gifts, total_amount, status, version,
         schema_version)
      VALUES ($1, $2, $3, $4, $5, $6, $7::date, $8::date, $9::boolean, $10,
-             $11, 'PENDING', 0, 1)
+             $11, $12, 'PENDING', 0, 1)
      RETURNING *`,
     [
       objectId(),
@@ -726,6 +813,7 @@ async function createOrder(executor, data) {
       data.orderWeekEnd || null,
       !!data.orderWeekSelected,
       json(data.items),
+      json(data.gifts || []),
       data.totalAmount,
     ],
   );
@@ -744,17 +832,18 @@ async function saveOrder(executor, order) {
     executor,
     `UPDATE orders
         SET member_name = $2, intended_period_id = $3, items = $4,
-            total_amount = $5, status = $6, version = $7, packed_at = $8,
-            packed_by = $9, approved_at = $10, order_week_id = $11,
-            order_week_number = $12, order_week_start = $13::date,
-            order_week_end = $14::date, order_week_selected = $15::boolean,
-            updated_at = now()
+            gifts = $5, total_amount = $6, status = $7, version = $8,
+            packed_at = $9, packed_by = $10, approved_at = $11,
+            order_week_id = $12, order_week_number = $13,
+            order_week_start = $14::date, order_week_end = $15::date,
+            order_week_selected = $16::boolean, updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
       order.id,
       order.memberName,
       order.intendedPeriodId || null,
       json(order.items),
+      json(order.gifts || []),
       order.totalAmount,
       order.status,
       order.version,
@@ -1257,6 +1346,57 @@ async function receivedOrdersByWeek(executor, periodIds, createdRange = {}) {
       ? Math.max(row.ordered_quantity - row.received_quantity, 0)
       : 0,
     lines: row.lines || [],
+  }));
+}
+async function giftSummaryByWeek(executor, periodIds, createdRange = {}) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT ${orderWeekSql("o")} AS period_id, o.id AS order_id,
+              o.member_id, o.member_name, o.created_at,
+              NULLIF(g.value->>'giftItemId', '') AS gift_item_id,
+              NULLIF(btrim(g.value->>'giftName'), '') AS snapshot_name,
+              (g.value->>'quantity')::int AS quantity
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(
+           COALESCE(o.gifts, '[]'::jsonb)
+         ) g(value)
+        WHERE o.schema_version = 1
+          AND o.deleted_at IS NULL
+          AND o.status NOT IN ('REJECTED', 'CANCELLED')
+          AND ${orderWeekSql("o")} = ANY($1)
+          AND ($2::timestamptz IS NULL OR o.created_at >= $2)
+          AND ($3::timestamptz IS NULL OR o.created_at < $3)
+          AND jsonb_typeof(g.value) = 'object'
+          AND (g.value->>'quantity') ~ '^[0-9]{1,9}$'
+          AND (g.value->>'quantity')::int > 0
+          AND (
+            NULLIF(g.value->>'giftItemId', '') IS NOT NULL
+            OR NULLIF(btrim(g.value->>'giftName'), '') IS NOT NULL
+          )
+     )
+     SELECT l.period_id, l.order_id, l.member_id,
+            COALESCE(NULLIF(l.member_name, ''), u.name, 'Khách đã xóa') AS member_name,
+            COALESCE(u.group_name, '') AS group_name,
+            l.gift_item_id, l.snapshot_name,
+            COALESCE(gi.name, NULLIF(l.snapshot_name, ''), 'Quà tặng đã xóa') AS gift_name,
+            l.quantity
+       FROM lines l
+       LEFT JOIN gift_items gi ON gi.id = l.gift_item_id
+       LEFT JOIN users u ON u.id = l.member_id
+      ORDER BY l.period_id, gift_name, l.order_id, l.member_id`,
+    [periodIds, createdRange?.start || null, createdRange?.end || null],
+  );
+  return rows.map((row) => ({
+    periodId: row.period_id,
+    orderId: row.order_id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    group: row.group_name || "",
+    giftItemId: row.gift_item_id || null,
+    snapshotName: row.snapshot_name || "",
+    giftName: row.gift_name,
+    quantity: Number(row.quantity),
   }));
 }
 async function syncOrderItemProductName(executor, { productId, productName }) {
@@ -1982,6 +2122,13 @@ module.exports = {
   createProductRevision,
   listProductRevisions,
   countReceiptsByProduct,
+  listGiftItems,
+  getGiftItem,
+  getGiftItemForUpdate,
+  createGiftItem,
+  saveGiftItem,
+  deleteGiftItem,
+  restoreGiftItem,
   listOrderWeeks,
   getOrderWeek,
   getOrderWeekForUpdate,
@@ -2007,6 +2154,7 @@ module.exports = {
   orderMemberIdsByWeek,
   unreceivedOrdersByWeek,
   receivedOrdersByWeek,
+  giftSummaryByWeek,
   syncOrderItemProductName,
   createReceipt,
   getReceiptForUpdate,

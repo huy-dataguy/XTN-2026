@@ -4,14 +4,16 @@ const { periodRoutes } = require("./period-routes");
 const { staffRoutes } = require("./staff-routes");
 const { kpiRoutes } = require("./kpi-routes");
 const { weekRoutes } = require("./week-routes");
-function routes() {
+const { giftRoutes } = require("./gift-routes");
+function routes(config = {}) {
   const router = Router();
   router.use(
-    commerceRoutes(),
+    commerceRoutes(config),
     periodRoutes(),
     staffRoutes(),
     kpiRoutes(),
     weekRoutes(),
+    giftRoutes(config),
   );
   return router;
 }

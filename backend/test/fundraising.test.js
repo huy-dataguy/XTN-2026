@@ -13,6 +13,7 @@ function record(overrides = {}) {
     groupSnapshotKnown: true,
     periodId: W1,
     revenue: 0,
+    kpiAmount: overrides.revenue ?? 0,
     sold: 0,
     contribution: 0,
     targetRevenue: 0,

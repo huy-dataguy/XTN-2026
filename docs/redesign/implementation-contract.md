@@ -1,5 +1,25 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-18: optional gift add-ons are controlled by
+`FEATURE_GIFTS_ENABLED` (default off; exposed read-only at
+`/api/v1/public/config`). When disabled, gift catalog endpoints and gift-bearing
+order writes return `403 FEATURE_DISABLED`, and the web hides all gift UI; when
+enabled, admins manage a separate `gift_items` catalog (create, rename,
+active/inactive, soft delete/restore), any authenticated employee may also
+create a catalog item, and order creators can select catalog gifts or enter
+custom gift names with quantities at the bottom of an order. An order may
+contain only gifts (empty product `items`) when the flag is on, but must contain
+at least one product or gift (`EMPTY_ORDER`); when a gift-only order is
+approved and handed over, admin confirms handover with an empty receipt item
+list, which moves the order to `RECEIVED` without a receipt lot or revenue.
+Gift lines are
+snapshotted on `orders.gifts` (`giftItemId` nullable, `giftName`, `quantity`),
+never affect inventory, order total, KPI or revenue, and follow pending-order
+amendment like product lines. Weekly approved-order statistics also return a
+separate per-order-week gift summary (non-archived, non-cancelled/rejected
+orders, including pending) with gift quantities, distinct order/member counts
+and per-member breakdowns, plus `createdFrom/createdTo` filtering.
+
 Update 2026-12-16: numbered order weeks are admin-configured entities
 (`/api/v1/order-weeks`) with a unique positive week number, a Monday start date
 and a seven-day Monday–Sunday range; numbers increase chronologically and ranges

@@ -8,6 +8,10 @@ const { authRoutes, authentication } = require("./auth");
 const { publicRoutes } = require("./public-routes");
 const { routes } = require("./routes");
 function createApp(config) {
+  const runtimeConfig = {
+    ...config,
+    features: { gifts: !!(config.features && config.features.gifts) },
+  };
   const app = express();
   app.disable("x-powered-by");
   if (config.trustProxyHops) app.set("trust proxy", config.trustProxyHops);
@@ -54,22 +58,22 @@ function createApp(config) {
         message: "Quá nhiều yêu cầu; vui lòng thử lại sau",
       },
     });
-  app.use("/api/v1/public", limit(120), publicRoutes());
+  app.use("/api/v1/public", limit(120), publicRoutes(runtimeConfig));
   app.use(["/api/v1/auth/login", "/api/v1/auth/register"], limit(20));
   app.use(
     "/api/v1/auth",
     limit(2000),
     authRoutes(
-      config,
+      runtimeConfig,
       limit(300, (req) => `actor:${req.actor.id}`),
     ),
   );
   app.use(
     "/api/v1",
     limit(2000),
-    authentication(config),
+    authentication(runtimeConfig),
     limit(300, (req) => `actor:${req.actor.id}`),
-    routes(),
+    routes(runtimeConfig),
   );
   app.use("/api", (req, res) =>
     res.status(410).json({

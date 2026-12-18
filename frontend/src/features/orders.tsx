@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
+import { useGiftsEnabled } from "../shared/features";
 import type {
+  GiftItem,
   Group,
   Order,
   OrderStatKpiCheck,
@@ -119,7 +121,8 @@ type OrderStatsView =
   | "missing"
   | "kpi"
   | "summary"
-  | "unreceived";
+  | "unreceived"
+  | "gifts";
 type OrdersView = OrderStageView | Exclude<OrderStatsView, "unreceived">;
 const isStageView = (value: OrdersView): value is OrderStageView =>
   value === "pending" || value === "preparing" || value === "delivering";
@@ -140,6 +143,7 @@ export default function Orders({ user }: { user: User }) {
   const [view, setView] = useState<OrdersView>("pending");
   const [filterOpen, setFilterOpen] = useState(false);
   const isAdmin = user.role === "ADMIN";
+  const giftsEnabled = useGiftsEnabled();
   const [weekSelection, setWeekSelection] = useState<{
     fromId: string;
     toId: string;
@@ -275,6 +279,9 @@ export default function Orders({ user }: { user: User }) {
               { value: "missing", label: "Chưa đặt" },
               { value: "kpi", label: "Chưa đạt KPI" },
               { value: "summary", label: "Tổng hợp đơn" },
+              ...(giftsEnabled
+                ? [{ value: "gifts" as const, label: "Quà tặng kèm" }]
+                : []),
             ]}
           />
         </div>
@@ -476,6 +483,7 @@ export default function Orders({ user }: { user: User }) {
             key={order.id}
             order={order}
             isAdmin={isAdmin}
+            giftsEnabled={giftsEnabled}
             onReceive={() => setReceivingId(order.id)}
             onEdit={() => setEditing(order)}
             onUndoReceipts={() => setCorrectingId(order.id)}
@@ -497,6 +505,7 @@ export default function Orders({ user }: { user: User }) {
         <OrderDialog
           key={editing?.id || "new"}
           editing={editing}
+          giftsEnabled={giftsEnabled}
           onClose={() => {
             setCreating(false);
             setEditing(null);
@@ -554,6 +563,7 @@ export default function Orders({ user }: { user: User }) {
 function OrderCard({
   order,
   isAdmin,
+  giftsEnabled,
   onReceive,
   onEdit,
   onUndoReceipts,
@@ -562,6 +572,7 @@ function OrderCard({
 }: {
   order: Order;
   isAdmin: boolean;
+  giftsEnabled: boolean;
   onReceive: () => void;
   onEdit: () => void;
   onUndoReceipts: () => void;
@@ -580,6 +591,16 @@ function OrderCard({
     0,
   );
   const requested = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const giftQuantity = (order.gifts || []).reduce(
+    (sum, gift) => sum + gift.quantity,
+    0,
+  );
+  const hasGifts = giftsEnabled && (order.gifts || []).length > 0;
+  const detailLabel = order.items.length
+    ? "Chi tiết sản phẩm"
+    : hasGifts
+      ? "Chi tiết quà tặng kèm"
+      : "Chi tiết đơn";
 
   return (
     <article className="order-card">
@@ -596,6 +617,9 @@ function OrderCard({
           <h2>{isAdmin ? order.memberName : "Yêu cầu cấp hàng"}</h2>
           <p>
             {order.items.length} sản phẩm · đã nhận {received}/{requested}
+            {giftsEnabled && giftQuantity > 0
+              ? ` · ${giftQuantity} quà tặng kèm`
+              : ""}
           </p>
         </div>
         <strong className="order-total">{money(order.totalAmount)}</strong>
@@ -603,22 +627,56 @@ function OrderCard({
 
       <details className="order-details">
         <summary>
-          Chi tiết sản phẩm <Icon name="down" size={16} />
+          {detailLabel} <Icon name="down" size={16} />
         </summary>
-        <div className="line-list">
-          {order.items.map((item) => (
-            <div className="line-row" key={item.productId}>
-              <span>
-                <strong>{item.productName}</strong>
-                <small>{money(item.price)} / sản phẩm</small>
-              </span>
-              <span>
-                {item.receivedQuantity}/{item.quantity}
-                <small>đã nhận</small>
-              </span>
+        {order.items.length > 0 ? (
+          <div className="line-list">
+            {order.items.map((item) => (
+              <div className="line-row" key={item.productId}>
+                <span>
+                  <strong>{item.productName}</strong>
+                  <small>{money(item.price)} / sản phẩm</small>
+                </span>
+                <span>
+                  {item.receivedQuantity}/{item.quantity}
+                  <small>đã nhận</small>
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">
+            {hasGifts
+              ? "Đơn chỉ có quà tặng kèm, không có sản phẩm."
+              : "Đơn không có sản phẩm."}
+          </p>
+        )}
+        {hasGifts && (
+          <>
+            <p className="gift-subhead">
+              <Icon name="gift" size={15} /> Quà tặng kèm
+            </p>
+            <div className="line-list">
+              {(order.gifts || []).map((gift) => (
+                <div
+                  className="line-row"
+                  key={`${gift.giftItemId || "custom"}:${gift.giftName}`}
+                >
+                  <span>
+                    <strong>{gift.giftName}</strong>
+                    <small>
+                      {gift.giftItemId ? "Quà trong danh mục" : "Quà tự tạo"}
+                    </small>
+                  </span>
+                  <span>
+                    × {gift.quantity}
+                    <small>kèm đơn</small>
+                  </span>
+                </div>
+              ))}
             </div>
-          ))}
-        </div>
+          </>
+        )}
       </details>
 
       <div className="order-actions">
@@ -987,6 +1045,51 @@ function downloadKpiChecks(
   URL.revokeObjectURL(url);
 }
 
+function downloadGiftSummary(
+  data: OrderStatistics,
+  weeks: {
+    periodId: string;
+    weekNumber?: number | null;
+    gifts: OrderStatistics["weeks"][number]["gifts"];
+  }[],
+) {
+  const lines = [
+    [
+      "Tuần",
+      "Quà tặng kèm",
+      "Nguồn",
+      "Thành viên",
+      "Ban",
+      "Số lượng đặt",
+      "Số đơn",
+    ].map(csvCell),
+  ];
+  for (const week of weeks)
+    for (const gift of week.gifts || [])
+      for (const member of gift.members)
+        lines.push(
+          [
+            statWeekCsv(week),
+            gift.giftName,
+            gift.custom ? "Tự tạo" : "Danh mục",
+            member.memberName,
+            member.group,
+            member.quantity,
+            member.orders,
+          ].map(csvCell),
+        );
+  const blob = new Blob(
+    [`\uFEFF${lines.map((row) => row.join(",")).join("\n")}`],
+    { type: "text/csv;charset=utf-8" },
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `qua-tang-kem-${data.from}-${data.to}.csv`;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 function OrderWeekPicker({
   weeks,
   fromId,
@@ -1086,6 +1189,9 @@ function OrderStatisticsPanel({
         if (order.group) names.add(order.group);
       for (const check of week.kpiChecks)
         if (check.group) names.add(check.group);
+      for (const gift of week.gifts || [])
+        for (const member of gift.members)
+          if (member.group) names.add(member.group);
     }
     return [...names].sort((a, b) => a.localeCompare(b, "vi"));
   }, [groupsQuery.data, data]);
@@ -1184,6 +1290,56 @@ function OrderStatisticsPanel({
         .length,
     0,
   );
+  const giftViewWeeks = data
+    ? data.weeks.map((week) => ({
+        ...week,
+        gifts: (week.gifts || [])
+          .map((gift) => {
+            const giftMatches =
+              !!term && gift.giftName.toLowerCase().includes(term);
+            const members = gift.members.filter(
+              (member) =>
+                inBan(member.group) &&
+                (!term ||
+                  giftMatches ||
+                  member.memberName.toLowerCase().includes(term) ||
+                  (member.group || "").toLowerCase().includes(term)),
+            );
+            return {
+              ...gift,
+              members,
+              quantity: members.reduce(
+                (sum, member) => sum + member.quantity,
+                0,
+              ),
+              orders: members.reduce((sum, member) => sum + member.orders, 0),
+            };
+          })
+          .filter((gift) => gift.members.length > 0),
+      }))
+    : [];
+  const giftQuantityTotal = giftViewWeeks.reduce(
+    (sum, week) =>
+      sum + week.gifts.reduce((weekSum, gift) => weekSum + gift.quantity, 0),
+    0,
+  );
+  const giftTypesTotal = new Set(
+    giftViewWeeks.flatMap((week) => week.gifts.map((gift) => gift.giftName)),
+  ).size;
+  const giftMembersTotal = new Set(
+    giftViewWeeks.flatMap((week) =>
+      week.gifts.flatMap((gift) =>
+        gift.members.map((member) => member.memberId),
+      ),
+    ),
+  ).size;
+  const giftWeeksTotal = giftViewWeeks.filter(
+    (week) => week.gifts.length > 0,
+  ).length;
+  const giftRowsTotal = giftViewWeeks.reduce(
+    (sum, week) => sum + week.gifts.length,
+    0,
+  );
   const kpiChecks = (data?.kpiRangeChecks || []).filter(
     (check) =>
       inBan(check.group) &&
@@ -1224,7 +1380,9 @@ function OrderStatisticsPanel({
           ? "Kiểm tra KPI đặt hàng"
           : tab === "received"
             ? "Khách đã nhận hàng"
-            : "Khách chưa nhận hàng";
+            : tab === "gifts"
+              ? "Tổng kết quà tặng kèm theo tuần"
+              : "Khách chưa nhận hàng";
   return (
     <>
       <section className="panel">
@@ -1272,7 +1430,9 @@ function OrderStatisticsPanel({
                   placeholder={
                     tab === "missing" || tab === "kpi"
                       ? "Lọc theo tên thành viên"
-                      : "Lọc theo khách hàng hoặc sản phẩm"
+                      : tab === "gifts"
+                        ? "Lọc theo quà hoặc thành viên"
+                        : "Lọc theo khách hàng hoặc sản phẩm"
                   }
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
@@ -1387,6 +1547,52 @@ function OrderStatisticsPanel({
                     onClick={() => data && downloadKpiChecks(data, kpiExportWeeks)}
                   >
                     Xuất CSV kiểm tra KPI
+                  </button>
+                </div>
+              </>
+            ) : tab === "gifts" ? (
+              <>
+                <div className="stat-grid">
+                  <StatCard
+                    label="Tổng quà tặng kèm"
+                    value={`${giftQuantityTotal} món`}
+                    icon="gift"
+                    tone="green"
+                  />
+                  <StatCard
+                    label="Loại quà tặng"
+                    value={`${giftTypesTotal} loại`}
+                    icon="inventory"
+                    tone="blue"
+                  />
+                  <StatCard
+                    label="Thành viên đặt quà"
+                    value={`${giftMembersTotal} người`}
+                    icon="team"
+                    tone="amber"
+                  />
+                  <StatCard
+                    label="Tuần có quà"
+                    value={`${giftWeeksTotal} tuần`}
+                    icon="calendar"
+                    tone="gray"
+                  />
+                </div>
+                <p className="muted">
+                  Tổng hợp riêng số lượng quà tặng kèm đã đặt theo từng tuần
+                  đặt hàng. Tính đơn chưa hủy/từ chối và chưa ẩn, gồm cả đơn
+                  chờ duyệt; quà tặng kèm không cộng vào giá trị đơn, KPI hay
+                  doanh thu.
+                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
+                </p>
+                <div className="actions">
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={!giftRowsTotal}
+                    onClick={() => data && downloadGiftSummary(data, giftViewWeeks)}
+                  >
+                    Xuất CSV quà tặng kèm
                   </button>
                 </div>
               </>
@@ -1964,6 +2170,110 @@ function OrderStatisticsPanel({
             </section>
           );
         })}
+
+      {tab === "gifts" &&
+        giftViewWeeks.map((week) => {
+          const weekGiftQuantity = week.gifts.reduce(
+            (sum, gift) => sum + gift.quantity,
+            0,
+          );
+          const weekGiftMembers = new Set(
+            week.gifts.flatMap((gift) =>
+              gift.members.map((member) => member.memberId),
+            ),
+          ).size;
+          return (
+            <section className="panel" key={week.periodId}>
+              <div className="section-head">
+                <div>
+                  <h2>{statWeekTitle(week)}</h2>
+                  <small>{statWeekRange(week)}</small>
+                </div>
+                <div className="metric-chips">
+                  <span>
+                    <strong>{weekGiftQuantity}</strong> quà tặng kèm
+                  </span>
+                  <span>
+                    <strong>{week.gifts.length}</strong> loại quà
+                  </span>
+                  <span>
+                    <strong>{weekGiftMembers}</strong> thành viên
+                  </span>
+                  {!isFiltered && (
+                    <span>
+                      <strong>{week.giftOrders}</strong> đơn có quà
+                    </span>
+                  )}
+                </div>
+              </div>
+              {week.gifts.length ? (
+                <div className="stock-list">
+                  {week.gifts.map((gift) => (
+                    <details
+                      className="stats-product"
+                      key={`${gift.giftItemId || "custom"}:${gift.giftName}`}
+                    >
+                      <summary>
+                        <span className="stock-name">
+                          <span
+                            className="product-thumb placeholder"
+                            aria-hidden="true"
+                          >
+                            <Icon name="gift" size={18} />
+                          </span>
+                          <span>
+                            <strong>{gift.giftName}</strong>
+                            <small>
+                              {gift.custom ? "Quà tự tạo" : "Trong danh mục"} ·{" "}
+                              {gift.members.length} thành viên · bấm để xem
+                            </small>
+                          </span>
+                        </span>
+                        <span className="stock-metrics">
+                          <span>
+                            <b>{gift.quantity}</b>
+                            <small>Số lượng đặt</small>
+                          </span>
+                          <span>
+                            <b>{gift.orders}</b>
+                            <small>Đơn</small>
+                          </span>
+                          <span>
+                            <b>{gift.members.length}</b>
+                            <small>Thành viên</small>
+                          </span>
+                        </span>
+                      </summary>
+                      <div className="line-list">
+                        {gift.members.map((member) => (
+                          <div className="line-row" key={member.memberId}>
+                            <span>
+                              <strong>{member.memberName}</strong>
+                              <small>
+                                {member.group || "Chưa xếp ban"} ·{" "}
+                                {member.orders} đơn
+                              </small>
+                            </span>
+                            <span>
+                              {member.quantity}
+                              <small>đã đặt</small>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  ))}
+                </div>
+              ) : (
+                <p className="muted">
+                  {isFiltered
+                    ? "Không có quà tặng kèm phù hợp với bộ lọc."
+                    : "Chưa có quà tặng kèm nào được đặt trong tuần này."}
+                </p>
+              )}
+            </section>
+          );
+        })}
     </>
   );
 }
@@ -1972,9 +2282,11 @@ function OrderStatisticsPanel({
 function OrderDialog({
   editing,
   onClose,
+  giftsEnabled,
 }: {
   editing: Order | null;
   onClose: () => void;
+  giftsEnabled: boolean;
 }) {
   const products = useQuery({
     queryKey: ["products", "picker"],
@@ -2007,6 +2319,29 @@ function OrderDialog({
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
   );
+  const giftCatalog = useQuery({
+    queryKey: ["gift-items", "picker"],
+    queryFn: () => api<{ items: GiftItem[] }>("/gift-items"),
+    enabled: giftsEnabled,
+  });
+  const [giftQuantities, setGiftQuantities] = useState<
+    Record<string, number>
+  >(() =>
+    Object.fromEntries(
+      (editing?.gifts || [])
+        .filter((gift) => gift.giftItemId)
+        .map((gift) => [gift.giftItemId as string, gift.quantity]),
+    ),
+  );
+  const [customGifts, setCustomGifts] = useState<
+    { name: string; quantity: number }[]
+  >(() =>
+    (editing?.gifts || [])
+      .filter((gift) => !gift.giftItemId)
+      .map((gift) => ({ name: gift.giftName, quantity: gift.quantity })),
+  );
+  const [newGiftName, setNewGiftName] = useState("");
+  const [newGiftQty, setNewGiftQty] = useState(1);
   const write = useWrite();
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -2023,22 +2358,92 @@ function OrderDialog({
     (sum, [id, quantity]) => sum + (byId.get(id)?.price || 0) * quantity,
     0,
   );
+  const activeGiftItems = giftCatalog.data?.items || [];
+  const activeGiftIds = new Set(activeGiftItems.map((item) => item.id));
+  const existingGiftRows = (editing?.gifts || [])
+    .filter((gift) => gift.giftItemId && !activeGiftIds.has(gift.giftItemId))
+    .filter(
+      (gift, index, list) =>
+        list.findIndex((other) => other.giftItemId === gift.giftItemId) ===
+        index,
+    )
+    .map((gift) => ({
+      id: gift.giftItemId as string,
+      name: gift.giftName,
+      inactive: true,
+    }));
+  const allGiftRows = [
+    ...activeGiftItems.map((item) => ({
+      id: item.id,
+      name: item.name,
+      inactive: false,
+    })),
+    ...existingGiftRows,
+  ];
+  const giftQuantityTotal =
+    allGiftRows.reduce(
+      (sum, gift) => sum + (giftQuantities[gift.id] || 0),
+      0,
+    ) + customGifts.reduce((sum, gift) => sum + gift.quantity, 0);
 
   const setQuantity = (id: string, value: number) =>
     setCart((prev) => ({ ...prev, [id]: Math.max(0, value) }));
+  const setGiftQuantity = (id: string, value: number) =>
+    setGiftQuantities((prev) => ({
+      ...prev,
+      [id]: Math.min(1000000, Math.max(0, Math.floor(value) || 0)),
+    }));
+  const addCustomGift = () => {
+    const name = newGiftName.trim();
+    if (!name) return;
+    const quantity = Math.min(
+      1000000,
+      Math.max(1, Math.floor(Number(newGiftQty) || 1)),
+    );
+    setCustomGifts((prev) => {
+      const found = prev.find(
+        (gift) => gift.name.toLowerCase() === name.toLowerCase(),
+      );
+      if (found)
+        return prev.map((gift) =>
+          gift === found
+            ? { ...gift, quantity: Math.min(1000000, gift.quantity + quantity) }
+            : gift,
+        );
+      return [...prev, { name, quantity }];
+    });
+    setNewGiftName("");
+    setNewGiftQty(1);
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const items = Object.entries(cart)
       .filter(([, quantity]) => quantity > 0)
       .map(([productId, quantity]) => ({ productId, quantity }));
+    const gifts = giftsEnabled
+      ? [
+          ...allGiftRows
+            .filter((gift) => (giftQuantities[gift.id] || 0) > 0)
+            .map((gift) => ({
+              giftItemId: gift.id,
+              quantity: giftQuantities[gift.id],
+            })),
+          ...customGifts
+            .filter((gift) => gift.quantity > 0)
+            .map((gift) => ({ giftName: gift.name, quantity: gift.quantity })),
+        ]
+      : undefined;
     write.mutate(
       {
         path: editing ? `/orders/${editing.id}` : "/orders",
         method: editing ? "PUT" : "POST",
-        body: editing
-          ? { items, version: editing.version, orderWeekId: weekId }
-          : { items, orderWeekId: weekId },
+        body: {
+          items,
+          orderWeekId: weekId,
+          ...(giftsEnabled ? { gifts } : {}),
+          ...(editing ? { version: editing.version } : {}),
+        },
       },
       { onSuccess: onClose },
     );
@@ -2054,14 +2459,24 @@ function OrderDialog({
         <div className="dialog-submit">
           <span>
             <strong>{count}</strong> sản phẩm
-            <small>{money(total)}</small>
+            {giftsEnabled && giftQuantityTotal > 0
+              ? ` · ${giftQuantityTotal} quà tặng kèm`
+              : ""}
+            <small>
+              {count === 0 && giftsEnabled && giftQuantityTotal > 0
+                ? "Đơn chỉ có quà tặng kèm"
+                : money(total)}
+            </small>
           </span>
           <button
             type="submit"
             form="order-form"
             className="btn primary"
             disabled={
-              write.isPending || count === 0 || !weekId || selectedLocked
+              write.isPending ||
+              (count === 0 && !(giftsEnabled && giftQuantityTotal > 0)) ||
+              !weekId ||
+              selectedLocked
             }
           >
             {editing ? "Lưu yêu cầu" : "Gửi yêu cầu"}
@@ -2197,6 +2612,210 @@ function OrderDialog({
             <p className="muted">Không tìm thấy sản phẩm phù hợp.</p>
           )}
         </div>
+        {giftsEnabled && (
+          <section className="gift-order-section">
+            <div className="gift-section-head">
+              <h3>
+                <Icon name="gift" size={17} /> Quà tặng kèm
+              </h3>
+              <small>
+                Không tính vào giá trị đơn; chọn quà trong danh mục hoặc thêm
+                quà riêng không cần sản phẩm. Có thể gửi đơn chỉ gồm quà tặng
+                kèm.
+              </small>
+            </div>
+            {giftCatalog.error && <ErrorNotice error={giftCatalog.error} />}
+            {giftCatalog.isPending && (
+              <p className="loading">Đang tải danh mục quà tặng…</p>
+            )}
+            <div className="picker-list">
+              {allGiftRows.map((gift) => {
+                const quantity = giftQuantities[gift.id] || 0;
+                return (
+                  <div
+                    className={`picker-row${quantity ? " selected" : ""}`}
+                    key={gift.id}
+                  >
+                    <div className="picker-main">
+                      <span
+                        className="picker-thumb placeholder"
+                        aria-hidden="true"
+                      >
+                        <Icon name="gift" size={16} />
+                      </span>
+                      <div className="picker-copy">
+                        <strong>{gift.name}</strong>
+                        <small>
+                          {gift.inactive
+                            ? "Không còn trong danh mục"
+                            : "Quà tặng kèm trong danh mục"}
+                        </small>
+                      </div>
+                    </div>
+                    <div className="stepper">
+                      <button
+                        type="button"
+                        aria-label={`Giảm ${gift.name}`}
+                        onClick={() => setGiftQuantity(gift.id, quantity - 1)}
+                        disabled={quantity === 0}
+                      >
+                        <Icon name="minus" size={16} />
+                      </button>
+                      <input
+                        aria-label={`Số lượng quà ${gift.name}`}
+                        type="number"
+                        min="0"
+                        max="1000000"
+                        step="1"
+                        value={quantity}
+                        onChange={(event) =>
+                          setGiftQuantity(gift.id, Number(event.target.value))
+                        }
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Tăng ${gift.name}`}
+                        onClick={() => setGiftQuantity(gift.id, quantity + 1)}
+                        disabled={quantity >= 1000000}
+                      >
+                        <Icon name="plus" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+              {customGifts.map((gift, index) => (
+                <div
+                  className="picker-row selected"
+                  key={`${gift.name.toLowerCase()}-${index}`}
+                >
+                  <div className="picker-main">
+                    <span
+                      className="picker-thumb placeholder"
+                      aria-hidden="true"
+                    >
+                      <Icon name="gift" size={16} />
+                    </span>
+                    <div className="picker-copy">
+                      <strong>{gift.name}</strong>
+                      <small>Quà tặng riêng · không cần sản phẩm</small>
+                    </div>
+                  </div>
+                  <div className="stepper">
+                    <button
+                      type="button"
+                      aria-label={`Giảm ${gift.name}`}
+                      onClick={() =>
+                        setCustomGifts((prev) =>
+                          prev.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? {
+                                  ...item,
+                                  quantity: Math.max(0, item.quantity - 1),
+                                }
+                              : item,
+                          ),
+                        )
+                      }
+                      disabled={gift.quantity === 0}
+                    >
+                      <Icon name="minus" size={16} />
+                    </button>
+                    <input
+                      aria-label={`Số lượng quà riêng ${gift.name}`}
+                      type="number"
+                      min="0"
+                      max="1000000"
+                      step="1"
+                      value={gift.quantity}
+                      onChange={(event) => {
+                        const value = Math.min(
+                          1000000,
+                          Math.max(0, Math.floor(Number(event.target.value)) || 0),
+                        );
+                        setCustomGifts((prev) =>
+                          prev.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? { ...item, quantity: value }
+                              : item,
+                          ),
+                        );
+                      }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Tăng ${gift.name}`}
+                      onClick={() =>
+                        setCustomGifts((prev) =>
+                          prev.map((item, itemIndex) =>
+                            itemIndex === index
+                              ? {
+                                  ...item,
+                                  quantity: Math.min(
+                                    1000000,
+                                    item.quantity + 1,
+                                  ),
+                                }
+                              : item,
+                          ),
+                        )
+                      }
+                      disabled={gift.quantity >= 1000000}
+                    >
+                      <Icon name="plus" size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Xóa ${gift.name}`}
+                      onClick={() =>
+                        setCustomGifts((prev) =>
+                          prev.filter((_, itemIndex) => itemIndex !== index),
+                        )
+                      }
+                    >
+                      <Icon name="close" size={15} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {giftCatalog.data &&
+                !allGiftRows.length &&
+                !customGifts.length && (
+                  <p className="muted">
+                    Chưa có quà tặng kèm trong danh mục.
+                  </p>
+                )}
+            </div>
+            <div className="gift-add-row">
+              <input
+                placeholder="Tên quà tặng riêng (không cần sản phẩm)"
+                maxLength={200}
+                value={newGiftName}
+                aria-label="Tên quà tặng riêng"
+                onChange={(event) => setNewGiftName(event.target.value)}
+              />
+              <input
+                type="number"
+                min="1"
+                max="1000000"
+                step="1"
+                value={newGiftQty}
+                aria-label="Số lượng quà tặng riêng"
+                onChange={(event) =>
+                  setNewGiftQty(Math.max(1, Number(event.target.value) || 1))
+                }
+              />
+              <button
+                type="button"
+                className="btn sm"
+                disabled={!newGiftName.trim()}
+                onClick={addCustomGift}
+              >
+                <Icon name="plus" size={15} /> Thêm quà riêng
+              </button>
+            </div>
+          </section>
+        )}
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>
@@ -2243,6 +2862,7 @@ function ReceiptForm({
   order: Order;
   onClose: () => void;
 }) {
+  const giftOnly = order.items.length === 0;
   const remaining = order.items.filter(
     (item) => item.quantity > item.receivedQuantity,
   );
@@ -2260,24 +2880,36 @@ function ReceiptForm({
     (sum, value) => sum + value,
     0,
   );
+  const giftQuantity = (order.gifts || []).reduce(
+    (sum, gift) => sum + gift.quantity,
+    0,
+  );
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title="Xác nhận hàng thực nhận"
+      title={giftOnly ? "Xác nhận đã giao quà tặng kèm" : "Xác nhận hàng thực nhận"}
       footer={
         <div className="dialog-submit">
           <span>
-            <strong>{receiving}</strong> sản phẩm
+            {giftOnly ? (
+              <>
+                <strong>{giftQuantity}</strong> quà tặng kèm
+              </>
+            ) : (
+              <>
+                <strong>{receiving}</strong> sản phẩm
+              </>
+            )}
           </span>
           <button
             type="submit"
             form="receipt-form"
             className="btn primary"
-            disabled={write.isPending || receiving === 0}
+            disabled={write.isPending || (!giftOnly && receiving === 0)}
           >
-            Ghi nhận
+            {giftOnly ? "Xác nhận đã giao" : "Ghi nhận"}
           </button>
         </div>
       }
@@ -2286,12 +2918,14 @@ function ReceiptForm({
         id="receipt-form"
         onSubmit={(event) => {
           event.preventDefault();
-          const items = remaining
-            .map((item) => ({
-              productId: item.productId,
-              quantity: counts[item.productId] ?? 0,
-            }))
-            .filter((item) => item.quantity > 0);
+          const items = giftOnly
+            ? []
+            : remaining
+                .map((item) => ({
+                  productId: item.productId,
+                  quantity: counts[item.productId] ?? 0,
+                }))
+                .filter((item) => item.quantity > 0);
           write.mutate(
             {
               path: `/orders/${order.id}/receipts`,
@@ -2315,67 +2949,95 @@ function ReceiptForm({
             onChange={(event) => setWhen(event.target.value)}
           />
         </Field>
-        <div className="picker-list">
-          {remaining.map((item) => {
-            const max = item.quantity - item.receivedQuantity;
-            const value = counts[item.productId] ?? max;
-            return (
-              <div className="picker-row" key={item.productId}>
-                <div className="picker-copy">
-                  <strong>{item.productName}</strong>
-                  <small>
-                    Còn lại {max} · {money(item.price)}
-                  </small>
+        {giftOnly ? (
+          <>
+            <p className="fine-print">
+              Đơn chỉ có quà tặng kèm, không có sản phẩm cần nhập số lượng
+              nhận. Xác nhận để đánh dấu đã giao quà cho khách.
+            </p>
+            <div className="line-list">
+              {(order.gifts || []).map((gift) => (
+                <div
+                  className="line-row"
+                  key={`${gift.giftItemId || "custom"}:${gift.giftName}`}
+                >
+                  <span>
+                    <strong>{gift.giftName}</strong>
+                    <small>
+                      {gift.giftItemId ? "Quà trong danh mục" : "Quà tự tạo"}
+                    </small>
+                  </span>
+                  <span>
+                    × {gift.quantity}
+                    <small>quà tặng kèm</small>
+                  </span>
                 </div>
-                <div className="stepper">
-                  <button
-                    type="button"
-                    aria-label={`Giảm ${item.productName}`}
-                    onClick={() =>
-                      setCounts({
-                        ...counts,
-                        [item.productId]: Math.max(0, value - 1),
-                      })
-                    }
-                    disabled={value === 0}
-                  >
-                    <Icon name="minus" size={16} />
-                  </button>
-                  <input
-                    aria-label={`Thực nhận ${item.productName}`}
-                    type="number"
-                    min="0"
-                    max={max}
-                    step="1"
-                    value={value}
-                    onChange={(event) =>
-                      setCounts({
-                        ...counts,
-                        [item.productId]: Math.min(
-                          max,
-                          Math.max(0, Number(event.target.value)),
-                        ),
-                      })
-                    }
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Tăng ${item.productName}`}
-                    onClick={() =>
-                      setCounts({
-                        ...counts,
-                        [item.productId]: Math.min(max, value + 1),
-                      })
-                    }
-                    disabled={value >= max}
-                  >
-                    <Icon name="plus" size={16} />
-                  </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="picker-list">
+            {remaining.map((item) => {
+              const max = item.quantity - item.receivedQuantity;
+              const value = counts[item.productId] ?? max;
+              return (
+                <div className="picker-row" key={item.productId}>
+                  <div className="picker-copy">
+                    <strong>{item.productName}</strong>
+                    <small>
+                      Còn lại {max} · {money(item.price)}
+                    </small>
+                  </div>
+                  <div className="stepper">
+                    <button
+                      type="button"
+                      aria-label={`Giảm ${item.productName}`}
+                      onClick={() =>
+                        setCounts({
+                          ...counts,
+                          [item.productId]: Math.max(0, value - 1),
+                        })
+                      }
+                      disabled={value === 0}
+                    >
+                      <Icon name="minus" size={16} />
+                    </button>
+                    <input
+                      aria-label={`Thực nhận ${item.productName}`}
+                      type="number"
+                      min="0"
+                      max={max}
+                      step="1"
+                      value={value}
+                      onChange={(event) =>
+                        setCounts({
+                          ...counts,
+                          [item.productId]: Math.min(
+                            max,
+                            Math.max(0, Number(event.target.value)),
+                          ),
+                        })
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Tăng ${item.productName}`}
+                      onClick={() =>
+                        setCounts({
+                          ...counts,
+                          [item.productId]: Math.min(max, value + 1),
+                        })
+                      }
+                      disabled={value >= max}
+                    >
+                      <Icon name="plus" size={16} />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
+        )}
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>

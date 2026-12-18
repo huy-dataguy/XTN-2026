@@ -7,8 +7,13 @@ const fundraising = require("../application/fundraising");
 
 const MAX_PUBLIC_WEEKS = 52;
 
-function publicRoutes() {
+function publicRoutes(config = {}) {
   const router = Router();
+
+  router.get("/config", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.json({ features: { gifts: config.features?.gifts === true } });
+  });
 
   router.get("/order-weeks", async (req, res) => {
     const items = await snapshot((tx) => repo.listOrderWeeks(tx));

@@ -53,7 +53,7 @@ before(async () => {
   if (!enabled) return;
   await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
-    system_guards, kpi_phases, kpi_snapshots, order_weeks`);
+    system_guards, kpi_phases, kpi_snapshots, order_weeks, gift_items`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
   const users = await Promise.all([
     repo.createUser(undefined, {
@@ -85,6 +85,7 @@ before(async () => {
     inviteCode: null,
     origins: ["http://127.0.0.1:5173"],
     logRequests: false,
+    features: { gifts: true },
   }).listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -3101,5 +3102,527 @@ await t.test(
     );
     assert.ok(listedHistory);
     assert.equal(listedHistory.status, "RECEIVED");
+  });
+
+  await t.test("gift catalog, order gifts and weekly gift summary respect the feature toggle", async () => {
+    const publicConfig = await ok("/public/config", "GET", undefined, null);
+    assert.equal(publicConfig.features.gifts, true);
+    const weeks = await ok("/order-weeks", "GET", undefined, admin);
+    const week = weeks.items.find((item) => !item.locked);
+    assert.ok(week);
+    const product = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm kèm quà",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 50,
+      },
+      admin,
+    );
+
+    const memberGift = await ok(
+      "/gift-items",
+      "POST",
+      { name: "Móc khóa" },
+      member,
+    );
+    assert.equal(memberGift.active, true);
+    assert.equal(memberGift.revision, 1);
+    assert.ok(memberGift.createdBy);
+    const adminGift = await ok(
+      "/gift-items",
+      "POST",
+      { name: "Túi vải" },
+      admin,
+    );
+    const pausedGift = await ok(
+      "/gift-items",
+      "POST",
+      { name: "Quà tạm ngừng" },
+      admin,
+    );
+    assert.equal(
+      (
+        await request(
+          `/gift-items/${memberGift.id}`,
+          "PUT",
+          { name: "Không được sửa", version: memberGift.revision },
+          member,
+        )
+      ).status,
+      403,
+    );
+    const renamed = await ok(
+      `/gift-items/${memberGift.id}`,
+      "PUT",
+      { name: "Móc khóa in logo", version: memberGift.revision },
+      admin,
+    );
+    assert.equal(renamed.name, "Móc khóa in logo");
+    assert.equal(renamed.revision, 2);
+    const paused = await ok(
+      `/gift-items/${pausedGift.id}`,
+      "PUT",
+      { active: false, version: pausedGift.revision },
+      admin,
+    );
+    assert.equal(paused.active, false);
+    const activeCatalog = await ok(
+      "/gift-items",
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal(
+      activeCatalog.items.some((item) => item.id === pausedGift.id),
+      false,
+    );
+    const adminCatalog = await ok(
+      "/gift-items?includeInactive=true",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      adminCatalog.items.some((item) => item.id === pausedGift.id),
+      true,
+    );
+
+    const rejectedPaused = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftItemId: pausedGift.id, quantity: 1 }],
+      },
+      member,
+    );
+    assert.equal(rejectedPaused.status, 409);
+    assert.equal(rejectedPaused.data.code, "GIFT_ITEM_INACTIVE");
+
+    const invalidQuantity = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Quà lỗi", quantity: 0 }],
+      },
+      member,
+    );
+    assert.equal(invalidQuantity.status, 400);
+
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 2 }],
+        orderWeekId: week.id,
+        gifts: [
+          { giftItemId: memberGift.id, quantity: 2 },
+          { giftName: "Sticker tự tạo", quantity: 3 },
+          { giftName: "Sticker tự tạo", quantity: 1 },
+        ],
+      },
+      member,
+    );
+    assert.equal(order.totalAmount, 20000);
+    assert.equal(order.gifts.length, 2);
+    assert.deepEqual(
+      order.gifts.find((gift) => gift.giftItemId === memberGift.id),
+      {
+        giftItemId: memberGift.id,
+        giftName: "Móc khóa in logo",
+        quantity: 2,
+      },
+    );
+    assert.deepEqual(
+      order.gifts.find((gift) => !gift.giftItemId),
+      { giftItemId: null, giftName: "Sticker tự tạo", quantity: 4 },
+    );
+
+    const second = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Sticker tự tạo", quantity: 2 }],
+      },
+      member,
+    );
+    const bobToken = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "bob", password: "fixture-password-2026" },
+        null,
+      )
+    ).token;
+    const third = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftItemId: adminGift.id, quantity: 5 }],
+      },
+      bobToken,
+    );
+    const cancelled = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Quà bị hủy", quantity: 9 }],
+      },
+      member,
+    );
+    await ok(
+      `/orders/${cancelled.id}/status`,
+      "PUT",
+      { status: "CANCELLED", version: cancelled.version },
+      member,
+    );
+
+    const amended = await ok(
+      `/orders/${second.id}`,
+      "PUT",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [
+          { giftName: "Sticker tự tạo", quantity: 2 },
+          { giftName: "Băng rôn", quantity: 1 },
+        ],
+        version: second.version,
+      },
+      member,
+    );
+    assert.equal(amended.gifts.length, 2);
+    assert.equal(
+      amended.gifts.find((gift) => gift.giftName === "Băng rôn").quantity,
+      1,
+    );
+
+    const stats = await ok(
+      `/orders/statistics?from=${week.startDate}&to=${week.startDate}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const statWeek = stats.weeks.find(
+      (item) => item.periodId === week.startDate,
+    );
+    assert.ok(statWeek);
+    const sticker = statWeek.gifts.find(
+      (gift) =>
+        gift.custom && gift.giftName.toLowerCase() === "sticker tự tạo",
+    );
+    assert.ok(sticker);
+    assert.equal(sticker.quantity, 6);
+    assert.equal(sticker.orders, 2);
+    assert.equal(sticker.members.length, 1);
+    const chain = statWeek.gifts.find(
+      (gift) => gift.giftItemId === memberGift.id,
+    );
+    assert.equal(chain.giftName, "Móc khóa in logo");
+    assert.equal(chain.quantity, 2);
+    assert.equal(
+      statWeek.gifts.some((gift) => gift.giftName === "Quà bị hủy"),
+      false,
+    );
+    assert.equal(statWeek.giftQuantity, 14);
+    assert.equal(statWeek.giftOrders, 3);
+    assert.equal(statWeek.giftMembers, 2);
+    assert.equal(stats.totals.giftQuantity, 14);
+    assert.equal(stats.totals.giftOrders, 3);
+    assert.equal(stats.totals.giftMembers, 2);
+    assert.equal(
+      statWeek.gifts.find((gift) => gift.giftItemId === adminGift.id).quantity,
+      5,
+    );
+    const today = new Date(Date.now() + 7 * 3600000)
+      .toISOString()
+      .slice(0, 10);
+    const filteredStats = await ok(
+      `/orders/statistics?from=${week.startDate}&to=${week.startDate}&createdFrom=${today}&createdTo=${today}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(filteredStats.totals.giftQuantity, 14);
+
+    const renamedAgain = await ok(
+      `/gift-items/${memberGift.id}`,
+      "PUT",
+      { name: "Móc khóa đổi tên", version: renamed.revision },
+      admin,
+    );
+    const statsRenamed = await ok(
+      `/orders/statistics?from=${week.startDate}&to=${week.startDate}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      statsRenamed.weeks
+        .find((item) => item.periodId === week.startDate)
+        .gifts.find((gift) => gift.giftItemId === memberGift.id).giftName,
+      "Móc khóa đổi tên",
+    );
+    const disabledGift = await ok(
+      `/gift-items/${memberGift.id}`,
+      "PUT",
+      { active: false, version: renamedAgain.revision },
+      admin,
+    );
+    assert.equal(disabledGift.active, false);
+    const keptExistingGift = await ok(
+      `/orders/${order.id}`,
+      "PUT",
+      {
+        items: [{ productId: product.id, quantity: 3 }],
+        orderWeekId: week.id,
+        gifts: [
+          { giftItemId: memberGift.id, quantity: 2 },
+          { giftName: "Sticker tự tạo", quantity: 4 },
+        ],
+        version: order.version,
+      },
+      member,
+    );
+    assert.equal(keptExistingGift.items[0].quantity, 3);
+    const rejectedNewInactive = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftItemId: memberGift.id, quantity: 1 }],
+      },
+      member,
+    );
+    assert.equal(rejectedNewInactive.status, 409);
+    assert.equal(rejectedNewInactive.data.code, "GIFT_ITEM_INACTIVE");
+
+    const deleted = await ok(
+      `/gift-items/${adminGift.id}`,
+      "DELETE",
+      { version: adminGift.revision, reason: "Thử xóa quà" },
+      admin,
+    );
+    assert.equal(deleted.deleted, true);
+    assert.ok(deleted.deletedAt);
+    const deletedListing = await ok(
+      "/gift-items?includeInactive=true&includeDeleted=true",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal(
+      deletedListing.items.some((item) => item.id === adminGift.id),
+      true,
+    );
+    const normalListing = await ok("/gift-items", "GET", undefined, member);
+    assert.equal(
+      normalListing.items.some((item) => item.id === adminGift.id),
+      false,
+    );
+    const restored = await ok(
+      `/gift-items/${adminGift.id}/restore`,
+      "POST",
+      { version: deleted.revision },
+      admin,
+    );
+    assert.equal(restored.restored, true);
+    assert.equal(restored.deletedAt, null);
+    assert.equal(
+      (
+        await request(
+          `/gift-items/${adminGift.id}/restore`,
+          "POST",
+          { version: restored.revision },
+          admin,
+        )
+      ).status,
+      409,
+    );
+
+    const disabledServer = createApp({
+      jwtSecret: "fixture-secret-that-is-more-than-32-characters",
+      inviteCode: null,
+      origins: ["http://127.0.0.1:5173"],
+      logRequests: false,
+      features: { gifts: false },
+    }).listen(0, "127.0.0.1");
+    await new Promise((resolve) =>
+      disabledServer.once("listening", resolve),
+    );
+    const disabledBase = `http://127.0.0.1:${disabledServer.address().port}`;
+    try {
+      const configResponse = await fetch(`${disabledBase}/api/v1/public/config`);
+      const disabledConfig = await configResponse.json();
+      assert.equal(disabledConfig.features.gifts, false);
+      const catalogResponse = await fetch(`${disabledBase}/api/v1/gift-items`, {
+        headers: { Authorization: `Bearer ${admin}` },
+      });
+      assert.equal(catalogResponse.status, 403);
+      assert.equal((await catalogResponse.json()).code, "FEATURE_DISABLED");
+      const disabledOrder = await fetch(`${disabledBase}/api/v1/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${member}`,
+          "Idempotency-Key": randomUUID(),
+        },
+        body: JSON.stringify({
+          items: [],
+          orderWeekId: week.id,
+          gifts: [{ giftName: "Quà khi tắt", quantity: 1 }],
+        }),
+      });
+      assert.equal(disabledOrder.status, 403);
+      assert.equal((await disabledOrder.json()).code, "FEATURE_DISABLED");
+      const disabledPlainOrder = await fetch(`${disabledBase}/api/v1/orders`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${member}`,
+          "Idempotency-Key": randomUUID(),
+        },
+        body: JSON.stringify({
+          items: [{ productId: product.id, quantity: 1 }],
+          orderWeekId: week.id,
+        }),
+      });
+      assert.equal(disabledPlainOrder.status, 200);
+      const plainOrder = await disabledPlainOrder.json();
+      assert.deepEqual(plainOrder.gifts, []);
+    } finally {
+      disabledServer.closeAllConnections?.();
+      await new Promise((resolve) => disabledServer.close(resolve));
+    }
+  });
+
+  await t.test("gift-only orders can be created, amended and handed over without products", async () => {
+    const giftOnlyToken = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "alice", password: "fixture-password-2026" },
+        null,
+      )
+    ).token;
+    const weeks = await ok("/order-weeks", "GET", undefined, admin);
+    const week = weeks.items.find((item) => !item.locked);
+    assert.ok(week);
+    const giftOnly = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Quà chỉ tặng", quantity: 2 }],
+      },
+      giftOnlyToken,
+    );
+    assert.deepEqual(giftOnly.items, []);
+    assert.equal(giftOnly.totalAmount, 0);
+    assert.deepEqual(giftOnly.gifts, [
+      { giftItemId: null, giftName: "Quà chỉ tặng", quantity: 2 },
+    ]);
+    const emptyOrder = await request(
+      "/orders",
+      "POST",
+      { items: [], orderWeekId: week.id },
+      giftOnlyToken,
+    );
+    assert.equal(emptyOrder.status, 400);
+    assert.equal(emptyOrder.data.code, "EMPTY_ORDER");
+    const emptiedAmend = await request(
+      `/orders/${giftOnly.id}`,
+      "PUT",
+      {
+        items: [],
+        gifts: [],
+        orderWeekId: week.id,
+        version: giftOnly.version,
+      },
+      giftOnlyToken,
+    );
+    assert.equal(emptiedAmend.status, 400);
+    assert.equal(emptiedAmend.data.code, "EMPTY_ORDER");
+    const approved = await ok(
+      `/orders/${giftOnly.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: giftOnly.version },
+      admin,
+    );
+    const received = await ok(
+      `/orders/${giftOnly.id}/receipts`,
+      "POST",
+      {
+        items: [],
+        version: approved.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
+    assert.equal(received.order.status, "RECEIVED");
+    assert.deepEqual(received.receipts, []);
+    const stats = await ok(
+      `/orders/statistics?from=${week.startDate}&to=${week.startDate}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const weekStats = stats.weeks.find(
+      (item) => item.periodId === week.startDate,
+    );
+    const giftOnlySummary = weekStats.gifts.find(
+      (gift) => gift.giftName === "Quà chỉ tặng",
+    );
+    assert.ok(giftOnlySummary);
+    assert.equal(giftOnlySummary.quantity, 2);
+
+    const product = await ok(
+      "/products",
+      "POST",
+      { name: "Sản phẩm nhận lỗi rỗng", price: 5000, openingStock: 2 },
+      admin,
+    );
+    const normalOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [],
+      },
+      giftOnlyToken,
+    );
+    const normalApproved = await ok(
+      `/orders/${normalOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: normalOrder.version },
+      admin,
+    );
+    const emptyReceipt = await request(
+      `/orders/${normalOrder.id}/receipts`,
+      "POST",
+      {
+        items: [],
+        version: normalApproved.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
+    assert.equal(emptyReceipt.status, 400);
+    assert.equal(emptyReceipt.data.code, "RECEIPT_EMPTY");
   });
 });

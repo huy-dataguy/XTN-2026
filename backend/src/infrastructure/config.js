@@ -1,3 +1,10 @@
+function parseBoolean(value, name) {
+  if (value == null || String(value).trim() === "") return false;
+  const normalized = String(value).trim().toLowerCase();
+  if (["true", "1"].includes(normalized)) return true;
+  if (["false", "0"].includes(normalized)) return false;
+  throw new Error(`${name} must be true or false`);
+}
 function configuration(env = process.env) {
   if (!env.DATABASE_URL) throw new Error("DATABASE_URL is required");
   if (!env.JWT_SECRET || env.JWT_SECRET.length < 32)
@@ -7,6 +14,10 @@ function configuration(env = process.env) {
   const trustProxyHops = Number(env.TRUST_PROXY_HOPS || 0);
   if (![0, 1].includes(trustProxyHops))
     throw new Error("TRUST_PROXY_HOPS must be 0 or 1");
+  const giftsEnabled = parseBoolean(
+    env.FEATURE_GIFTS_ENABLED,
+    "FEATURE_GIFTS_ENABLED",
+  );
   const origins = (
     env.CORS_ORIGINS || "http://localhost:5173,http://127.0.0.1:5173,https://volunteer-vovinam-hcmute.vercel.app"
   )
@@ -25,6 +36,7 @@ function configuration(env = process.env) {
     port,
     trustProxyHops,
     logRequests: env.NODE_ENV !== "test",
+    features: { gifts: giftsEnabled },
   };
 }
 module.exports = { configuration };

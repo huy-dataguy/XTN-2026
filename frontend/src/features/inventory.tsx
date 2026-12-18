@@ -1,7 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
+import { useGiftsEnabled } from "../shared/features";
 import type {
+  GiftItem,
   Inventory,
   Page,
   Product,
@@ -11,10 +13,12 @@ import type {
 } from "../shared/types";
 import {
   Badge,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   ErrorNotice,
   Field,
+  Icon,
   MutationStatus,
   Segmented,
   StatCard,
@@ -23,7 +27,7 @@ import {
   useWrite,
 } from "../shared/ui";
 
-type InventoryTab = "products" | "lots" | "deleted";
+type InventoryTab = "products" | "lots" | "deleted" | "gifts";
 
 const revisionActions: Record<
   ProductRevision["action"],
@@ -43,6 +47,7 @@ export default function InventoryPage({ user }: { user: User }) {
     queryFn: () => api<Inventory>("/inventory"),
   });
   const isAdmin = user.role === "ADMIN";
+  const giftsEnabled = useGiftsEnabled();
   const [tab, setTab] = useState<InventoryTab>("products");
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
@@ -50,10 +55,21 @@ export default function InventoryPage({ user }: { user: User }) {
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [restoring, setRestoring] = useState<Product | null>(null);
   const [historyOf, setHistoryOf] = useState<Product | null>(null);
+  const [giftEditing, setGiftEditing] = useState<GiftItem | "new" | null>(null);
+  const [giftDeleting, setGiftDeleting] = useState<GiftItem | null>(null);
+  const write = useWrite();
   const deletedQuery = useQuery({
     queryKey: ["products-deleted"],
     queryFn: () => api<Page<Product>>("/products/deleted?limit=200"),
     enabled: isAdmin && tab === "deleted",
+  });
+  const giftQuery = useQuery({
+    queryKey: ["gift-items", "admin"],
+    queryFn: () =>
+      api<{ items: GiftItem[] }>(
+        "/gift-items?includeInactive=true&includeDeleted=true",
+      ),
+    enabled: isAdmin && giftsEnabled && tab === "gifts",
   });
   const data = query.data;
   const term = search.trim().toLowerCase();
@@ -78,8 +94,18 @@ export default function InventoryPage({ user }: { user: User }) {
       ),
     [deletedQuery.data, term],
   );
+  const gifts = useMemo(
+    () =>
+      (giftQuery.data?.items || []).filter(
+        (item) => !term || item.name.toLowerCase().includes(term),
+      ),
+    [giftQuery.data, term],
+  );
   const tabs: { value: InventoryTab; label: string }[] = [
     { value: "products", label: "Sản phẩm" },
+    ...(giftsEnabled
+      ? [{ value: "gifts" as const, label: "Quà tặng kèm" }]
+      : []),
     { value: "lots", label: "Lô nhập" },
     ...(isAdmin ? [{ value: "deleted" as const, label: "Đã xóa" }] : []),
   ];
@@ -108,9 +134,17 @@ export default function InventoryPage({ user }: { user: User }) {
           <button
             type="button"
             className="btn primary"
-            onClick={() => setCreating(true)}
+            onClick={() =>
+              tab === "gifts" ? setGiftEditing("new") : setCreating(true)
+            }
           >
-            Thêm sản phẩm
+            {tab === "gifts" ? (
+              <>
+                <Icon name="gift" size={16} /> Thêm quà tặng
+              </>
+            ) : (
+              "Thêm sản phẩm"
+            )}
           </button>
         )}
       </header>
@@ -152,10 +186,10 @@ export default function InventoryPage({ user }: { user: User }) {
           />
           <div className="search-box compact">
             <input
-              placeholder="Tìm sản phẩm"
+              placeholder={tab === "gifts" ? "Tìm quà tặng" : "Tìm sản phẩm"}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              aria-label="Tìm sản phẩm"
+              aria-label={tab === "gifts" ? "Tìm quà tặng" : "Tìm sản phẩm"}
             />
           </div>
         </div>
@@ -304,10 +338,128 @@ export default function InventoryPage({ user }: { user: User }) {
             )}
           </div>
         )}
+
+        {tab === "gifts" && (
+          <div className="stock-list">
+            {giftQuery.error && <ErrorNotice error={giftQuery.error} />}
+            {giftQuery.isPending && (
+              <p className="loading">Đang tải danh mục quà tặng…</p>
+            )}
+            {gifts.map((item) => (
+              <div className="stock-row gift-manage-row" key={item.id}>
+                <div className="stock-name">
+                  <span className="product-thumb placeholder" aria-hidden="true">
+                    <Icon name="gift" size={19} />
+                  </span>
+                  <div>
+                    <strong>{item.name}</strong>
+                    <small>
+                      {item.deletedAt
+                        ? `Đã xóa ${date(item.deletedAt)}${
+                            item.deleteReason
+                              ? ` · ${item.deleteReason}`
+                              : ""
+                          }`
+                        : item.active
+                          ? `Đang dùng · tạo ${date(item.createdAt)}`
+                          : "Ngừng dùng"}
+                    </small>
+                  </div>
+                </div>
+                <div className="stock-metrics three">
+                  <span>
+                    <b>v{item.revision}</b>
+                    <small>Phiên bản</small>
+                  </span>
+                  <span>
+                    <b>
+                      {item.deletedAt
+                        ? "Đã xóa"
+                        : item.active
+                          ? "Đang dùng"
+                          : "Ngừng"}
+                    </b>
+                    <small>Trạng thái</small>
+                  </span>
+                  <span>
+                    <b>{item.createdBy ? "Có người tạo" : "Hệ thống"}</b>
+                    <small>Nguồn</small>
+                  </span>
+                </div>
+                <div className="row-actions">
+                  {item.deletedAt ? (
+                    <button
+                      type="button"
+                      className="btn sm primary"
+                      disabled={write.isPending}
+                      onClick={() =>
+                        write.mutate(
+                          {
+                            path: `/gift-items/${item.id}/restore`,
+                            body: { version: item.revision },
+                          },
+                          { onSuccess: () => undefined },
+                        )
+                      }
+                    >
+                      Khôi phục
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => setGiftEditing(item)}
+                      >
+                        Sửa
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm ghost"
+                        disabled={write.isPending}
+                        onClick={() =>
+                          write.mutate(
+                            {
+                              path: `/gift-items/${item.id}`,
+                              method: "PUT",
+                              body: {
+                                active: !item.active,
+                                version: item.revision,
+                              },
+                            },
+                            { onSuccess: () => undefined },
+                          )
+                        }
+                      >
+                        {item.active ? "Ngừng dùng" : "Mở lại"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn sm ghost danger-text"
+                        onClick={() => setGiftDeleting(item)}
+                      >
+                        Xóa
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+            {!giftQuery.isPending && !gifts.length && (
+              <p className="muted">
+                {search.trim()
+                  ? "Không tìm thấy quà tặng kèm phù hợp."
+                  : "Chưa có quà tặng kèm trong danh mục."}
+              </p>
+            )}
+            <MutationStatus pending={write.isPending} error={write.error} />
+          </div>
+        )}
       </section>
 
       {query.isPending && <p className="loading">Đang tải kho…</p>}
       {tab !== "deleted" &&
+        tab !== "gifts" &&
         !query.isPending &&
         !data?.warehouse.length &&
         !data?.lots.length && (
@@ -366,7 +518,107 @@ export default function InventoryPage({ user }: { user: User }) {
           onClose={() => setHistoryOf(null)}
         />
       )}
+      {giftEditing && (
+        <GiftItemDialog
+          gift={giftEditing === "new" ? null : giftEditing}
+          onClose={() => setGiftEditing(null)}
+        />
+      )}
+      <ConfirmDialog
+        open={!!giftDeleting}
+        title="Xóa quà tặng kèm?"
+        description={
+          giftDeleting
+            ? `Quà tặng kèm “${giftDeleting.name}” sẽ bị ẩn khỏi danh mục chọn quà. Các đơn đã đặt vẫn giữ tên quà; có thể khôi phục trong tab Quà tặng kèm.`
+            : ""
+        }
+        confirmLabel="Xóa quà tặng"
+        danger
+        pending={write.isPending}
+        onClose={() => setGiftDeleting(null)}
+        onConfirm={() => {
+          if (!giftDeleting) return;
+          write.mutate(
+            {
+              path: `/gift-items/${giftDeleting.id}`,
+              method: "DELETE",
+              body: { version: giftDeleting.revision },
+            },
+            { onSuccess: () => setGiftDeleting(null) },
+          );
+        }}
+      />
     </>
+  );
+}
+
+function GiftItemDialog({
+  gift,
+  onClose,
+}: {
+  gift: GiftItem | null;
+  onClose: () => void;
+}) {
+  const write = useWrite();
+  const [name, setName] = useState(gift?.name || "");
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={gift ? "Sửa quà tặng kèm" : "Thêm quà tặng kèm"}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>
+            Hủy
+          </button>
+          <button
+            type="submit"
+            form="gift-item-form"
+            className="btn primary"
+            disabled={write.isPending || !name.trim()}
+          >
+            {gift ? "Lưu thay đổi" : "Tạo quà tặng"}
+          </button>
+        </>
+      }
+    >
+      <form
+        id="gift-item-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            gift
+              ? {
+                  path: `/gift-items/${gift.id}`,
+                  method: "PUT",
+                  body: { name: name.trim(), version: gift.revision },
+                }
+              : {
+                  path: "/gift-items",
+                  body: { name: name.trim() },
+                },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <Field label="Tên quà tặng kèm">
+          <input
+            autoFocus
+            required
+            maxLength={200}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Ví dụ: Móc khóa, túi vải, sticker"
+          />
+        </Field>
+        <p className="fine-print">
+          Quà tặng kèm được quản lý riêng, không phải sản phẩm và không ảnh
+          hưởng tồn kho, giá trị đơn, KPI hay doanh thu. Thành viên cũng có thể
+          thêm quà riêng khi đặt đơn.
+        </p>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
   );
 }
 

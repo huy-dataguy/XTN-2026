@@ -47,12 +47,26 @@ CREATE TABLE IF NOT EXISTS xtn.product_revisions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS xtn.gift_items (
+  id text PRIMARY KEY,
+  name text NOT NULL,
+  active boolean NOT NULL DEFAULT true,
+  revision integer NOT NULL DEFAULT 0,
+  deleted_at timestamptz,
+  deleted_by text,
+  delete_reason text,
+  created_by text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS xtn.orders (
   id text PRIMARY KEY,
   member_id text NOT NULL,
   member_name text NOT NULL DEFAULT '',
   intended_period_id text,
   items jsonb NOT NULL DEFAULT '[]'::jsonb,
+  gifts jsonb NOT NULL DEFAULT '[]'::jsonb,
   total_amount bigint NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'REJECTED', 'CANCELLED')),
   version integer NOT NULL DEFAULT 0,
@@ -307,6 +321,7 @@ ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS delete_reason text;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS packed_at timestamptz;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS packed_by text;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS approved_at timestamptz;
+ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS gifts jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_id text;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_number integer;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_start date;
@@ -430,6 +445,8 @@ CREATE INDEX IF NOT EXISTS products_inventory_version_idx ON xtn.products (inven
 CREATE INDEX IF NOT EXISTS products_deleted_idx ON xtn.products (deleted_at DESC, id DESC) WHERE deleted_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS product_revisions_product_idx ON xtn.product_revisions (product_id, revision DESC, id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS product_revisions_version_idx ON xtn.product_revisions (product_id, revision);
+CREATE INDEX IF NOT EXISTS gift_items_active_idx ON xtn.gift_items (active, name, id);
+CREATE INDEX IF NOT EXISTS gift_items_deleted_idx ON xtn.gift_items (deleted_at DESC, id DESC) WHERE deleted_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS orders_member_created_idx ON xtn.orders (member_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS orders_active_member_name_idx ON xtn.orders (member_name, created_at DESC, id DESC) WHERE deleted_at IS NULL AND schema_version = 1;
 CREATE INDEX IF NOT EXISTS orders_status_idx ON xtn.orders (status);

@@ -92,6 +92,7 @@ type IconName =
   | "edit"
   | "archive"
   | "info"
+  | "gift"
   | "wallet-in"
   | "wallet-out"
   | "trophy"
@@ -198,6 +199,13 @@ const iconPaths: Record<IconName, ReactNode> = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 11v5M12 8h.01" />
+    </>
+  ),
+  gift: (
+    <>
+      <rect x="3" y="8" width="18" height="13" rx="2" />
+      <path d="M12 8v13M3 12h18" />
+      <path d="M7.5 8a2.5 2.5 0 1 1 0-5c2 0 3.5 2 4.5 5M16.5 8a2.5 2.5 0 1 0 0-5c-2 0-3.5 2-4.5 5" />
     </>
   ),
   "wallet-in": <path d="M12 19V5m-6 6 6-6 6 6" />,

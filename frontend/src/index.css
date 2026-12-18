@@ -1945,6 +1945,58 @@ input[type="datetime-local"] {
   text-align: right;
   white-space: nowrap;
 }
+.gift-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  color: #526055;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.gift-order-section {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.gift-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.gift-section-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+}
+.gift-section-head small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+.gift-add-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.gift-add-row input {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.gift-add-row input[type="number"] {
+  flex: 0 0 86px;
+}
+.gift-add-row .btn {
+  white-space: nowrap;
+}
+.gift-manage-row .row-actions {
+  flex-wrap: wrap;
+}
 .order-details .line-row {
   font-size: 13.5px;
 }

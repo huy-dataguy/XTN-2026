@@ -81,7 +81,22 @@ configuration weeks may be edited, but a week referenced by any order cannot be
 deleted. Orders are created with an orderWeekId chosen by the member; pending
 amendments may change it.
 
-Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/status/version/packedAt/packedBy.
+GiftItem: id/name/active/revision/deletedAt/deletedBy/deleteReason/createdBy;
+created by an authenticated admin or employee when the gift feature flag is on,
+soft-deleted and restorable. OrderGift snapshot: giftItemId nullable (null for
+custom employee-entered gifts) / giftName snapshot / quantity positive integer;
+stored on `orders.gifts` and never mixed into item quantities, stock totals,
+order amount, KPI or revenue. With the feature flag on, an order's `items` may
+be empty when at least one gift line exists; otherwise at least one positive
+product item is required (`EMPTY_ORDER`). Gift-only orders complete through an
+approved empty receipt confirmation with no receipt lot/revenue. Gift catalog names are shown current in weekly
+gift summaries; order snapshots preserve the name at placement (open-order
+amendment re-snapshots catalog names). Weekly gift summary includes orders that
+are not archived and not CANCELLED/REJECTED (including PENDING), grouped by the
+order-week snapshot and subject to the same `createdFrom/createdTo` creation
+date filter as other statistics.
+
+Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/gifts snapshot/status/version/packedAt/packedBy.
 Orders are not editable after placement except the existing pending amendment and
 receiving workflow. Admin can mark an APPROVED/PARTIALLY_RECEIVED order as packed
 (or clear the marker) without changing status, stock, receipts or financial

@@ -1,4 +1,7 @@
 export type Role = "ADMIN" | "DISTRIBUTOR";
+export interface AppConfig {
+  features: { gifts: boolean };
+}
 export interface User {
   id: string;
   username: string;
@@ -65,6 +68,23 @@ export interface OrderLine {
   price: number;
   unitCost: number | null;
 }
+export interface GiftItem {
+  id: string;
+  name: string;
+  active: boolean;
+  revision: number;
+  deletedAt: string | null;
+  deletedBy: string | null;
+  deleteReason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface OrderGift {
+  giftItemId: string | null;
+  giftName: string;
+  quantity: number;
+}
 export interface OrderWeek {
   id: string;
   weekNumber: number;
@@ -89,6 +109,7 @@ export interface Order {
   orderWeekStart?: string | null;
   orderWeekEnd?: string | null;
   items: OrderLine[];
+  gifts: OrderGift[];
   totalAmount: number;
   version: number;
   packedAt?: string | null;
@@ -191,6 +212,21 @@ export interface OrderStatKpiCheck {
   belowKpi: boolean;
   orderBreakdown: OrderStatKpiOrder[];
 }
+export interface OrderStatGiftMember {
+  memberId: string;
+  memberName: string;
+  group: string;
+  quantity: number;
+  orders: number;
+}
+export interface OrderStatGift {
+  giftItemId: string | null;
+  giftName: string;
+  custom: boolean;
+  quantity: number;
+  orders: number;
+  members: OrderStatGiftMember[];
+}
 export interface OrderStatWeek {
   periodId: string;
   weekNumber: number | null;
@@ -213,6 +249,10 @@ export interface OrderStatWeek {
   kpiChecks: OrderStatKpiCheck[];
   checkedKpiMembers: number;
   belowKpiMembers: number;
+  giftOrders: number;
+  giftMembers: number;
+  giftQuantity: number;
+  gifts: OrderStatGift[];
 }
 export interface OrderStatistics {
   from: string;
@@ -231,6 +271,9 @@ export interface OrderStatistics {
     receivedQuantity: number;
     checkedKpiMembers: number;
     belowKpiMembers: number;
+    giftOrders: number;
+    giftMembers: number;
+    giftQuantity: number;
   };
   weeks: OrderStatWeek[];
   kpiRangeChecks: OrderStatKpiCheck[];

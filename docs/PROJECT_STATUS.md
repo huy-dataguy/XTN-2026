@@ -1,5 +1,35 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-18 (quà tặng kèm trong đơn + tổng kết tuần + bật/tắt config):
+thêm tính năng **quà tặng kèm** cho đơn hàng, bật/tắt bằng biến môi trường
+`FEATURE_GIFTS_ENABLED` (mặc định tắt; backend trả cờ qua
+`GET /api/v1/public/config`, web tự ẩn toàn bộ mục quà khi tắt và API quà trả
+`403 FEATURE_DISABLED`). Quản trị quản lý danh mục quà riêng (không phải sản
+phẩm, không ảnh hưởng tồn kho/giá trị đơn/KPI/doanh thu) trong tab **Quà tặng
+kèm** của trang Kho & sản phẩm: thêm, sửa tên, ngừng/mở, xóa mềm và khôi phục.
+Nhân viên cũng tạo được quà trong danh mục qua API (`POST /gift-items`), đồng
+thời khi tạo/sửa đơn có mục **Quà tặng kèm** ở cuối đơn để chọn số lượng quà
+trong danh mục hoặc thêm quà riêng bằng tên mà không cần sản phẩm; đơn được
+phép **chỉ gồm quà tặng kèm** (không cần sản phẩm) khi tính năng bật, và quản
+trị xác nhận đã giao quà để đơn chuyển `RECEIVED` không cần đợt nhận sản phẩm.
+Đơn lưu snapshot `orders.gifts` (`giftItemId`, `giftName`, `quantity`); sửa đơn đang
+chờ duyệt cập nhật được quà; quà đã ngừng/xóa vẫn giữ trên đơn cũ. Thống kê
+đơn có thêm tab **Quà tặng kèm** tổng kết riêng từng tuần đặt hàng (tổng số
+lượng, số loại quà, số thành viên, số đơn có quà; chi tiết từng quà và từng
+thành viên; xuất CSV). `GET /api/v1/orders/statistics` trả thêm
+`weeks[].gifts/giftOrders/giftMembers/giftQuantity` và `totals.gift*`, tính
+đơn chưa hủy/từ chối và chưa ẩn (gồm cả đơn chờ duyệt), tôn trọng
+`createdFrom/createdTo`. Schema mới: bảng `gift_items` và cột
+`orders.gifts jsonb`; API `GET/POST /api/v1/gift-items`,
+`PUT/DELETE /api/v1/gift-items/:id`, `POST /api/v1/gift-items/:id/restore`.
+Đã kiểm chứng migration, typecheck/lint/build frontend, test cấu hình cờ, test
+tích hợp mới cho danh mục/tạo quà nhân viên/đơn có quà/đơn chỉ có quà/ tổng kết
+tuần/bật-tắt cờ (pass; 2 test tích hợp cũ vẫn lỗi y baseline mục tiêu KPI/ngày
+tháng), và chạy local có seed kiểm tra UI admin + nhân viên ở chế độ bật, tạo
+và xác nhận giao đơn chỉ có quà, cùng kiểm tra ẩn tab/mục quà khi tắt cờ. Bản local chạy tại `127.0.0.1:5173` (API
+`127.0.0.1:5000`, PostgreSQL local `xtn-pg-local` cổng `55433`, DB
+`xtn_local`, `FEATURE_GIFTS_ENABLED=true` trong `backend/.env` không commit).
+
 Cập nhật 2026-12-16 (nhân viên xem lại đơn theo tuần + khóa tuần đặt hàng): trang
 **Đơn cấp hàng** của thành viên giờ hiển thị đầy đủ **các đơn đã đặt** (gồm cả
 đơn đã nhận đủ `RECEIVED`) theo bộ lọc tuần; API `GET /api/v1/orders` nhận thêm

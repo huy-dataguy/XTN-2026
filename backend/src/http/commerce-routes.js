@@ -11,8 +11,9 @@ const commerce = {
 const analytics = require("../application/analytics");
 const fundraising = require("../application/fundraising");
 const orderStatistics = require("../application/order-statistics");
-function commerceRoutes() {
+function commerceRoutes(config = {}) {
   const { router, admin, mutate, list } = routerKit();
+  const giftsEnabled = config.features?.gifts === true;
   router.get("/migration/status", admin, async (req, res) =>
     res.json({
       products: await repo.countLegacyProducts(getPool()),
@@ -186,6 +187,7 @@ function commerceRoutes() {
             input.to,
             tx,
             createdRange,
+            { includeGifts: giftsEnabled },
           ),
         ),
       );
@@ -207,14 +209,28 @@ function commerceRoutes() {
     mutate("order.create", s.order, (req, input, tx) => {
       if (req.actor.role !== "DISTRIBUTOR")
         p.fail(403, "MEMBER_ONLY", "Chỉ thành viên đặt yêu cầu cấp hàng");
-      return commerce.createOrder(input, req.actor, tx);
+      if (!giftsEnabled && input.gifts.length > 0)
+        p.fail(
+          403,
+          "FEATURE_DISABLED",
+          "Tính năng quà tặng kèm đang tắt trong cấu hình",
+        );
+      return commerce.createOrder(input, req.actor, tx, { giftsEnabled });
     }),
   );
   router.put(
     "/orders/:id",
-    mutate("order.amend", s.orderUpdate, (req, input, tx) =>
-      commerce.amendOrder(req.params.id, input, req.actor, tx),
-    ),
+    mutate("order.amend", s.orderUpdate, (req, input, tx) => {
+      if (!giftsEnabled && input.gifts?.length)
+        p.fail(
+          403,
+          "FEATURE_DISABLED",
+          "Tính năng quà tặng kèm đang tắt trong cấu hình",
+        );
+      return commerce.amendOrder(req.params.id, input, req.actor, tx, {
+        giftsEnabled,
+      });
+    }),
   );
   router.delete(
     "/orders/:id",

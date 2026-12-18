@@ -7,17 +7,14 @@ const {
   timestamp,
   week,
 } = require("../domain/policy");
-const items = z
-  .array(
-    z
-      .object({
-        productId: id,
-        quantity: qty.refine((v) => v > 0, "Số lượng phải dương"),
-      })
-      .strict(),
-  )
-  .min(1)
-  .max(100);
+const itemLine = z
+  .object({
+    productId: id,
+    quantity: qty.refine((v) => v > 0, "Số lượng phải dương"),
+  })
+  .strict();
+const items = z.array(itemLine).min(1).max(100);
+const orderItems = z.array(itemLine).max(100);
 const version = z.number().int().min(0);
 const imageUrl = z
   .string()
@@ -56,9 +53,38 @@ const productDelete = z
 const productRestore = z
   .object({ reason: text.optional(), version })
   .strict();
+const giftItem = z.object({ name: text }).strict();
+const giftItemUpdate = z
+  .object({
+    name: text.optional(),
+    active: z.boolean().optional(),
+    version,
+  })
+  .strict()
+  .refine((value) => value.name !== undefined || value.active !== undefined, {
+    message: "Cần tên hoặc trạng thái quà tặng kèm",
+  });
+const giftItemDelete = z
+  .object({ version, reason: text.optional() })
+  .strict();
+const giftItemRestore = z
+  .object({ version, reason: text.optional() })
+  .strict();
+const giftLine = z
+  .object({
+    giftItemId: id.nullable().optional(),
+    giftName: text.optional(),
+    quantity: qty.refine((v) => v > 0, "Số lượng quà tặng phải dương"),
+  })
+  .strict()
+  .refine((value) => !!value.giftItemId || !!value.giftName, {
+    message: "Cần chọn hoặc nhập tên quà tặng kèm",
+  });
+const gifts = z.array(giftLine).max(100).default([]);
 const order = z
   .object({
-    items,
+    items: orderItems,
+    gifts,
     orderWeekId: id.optional(),
     intendedPeriodId: week.optional(),
   })
@@ -69,7 +95,12 @@ const order = z
 const orderDelete = z.object({ reason: text }).strict();
 const orderRestore = z.object({ reason: text.optional() }).strict();
 const orderUpdate = z
-  .object({ items, version, orderWeekId: id.optional() })
+  .object({
+    items: orderItems,
+    gifts: z.array(giftLine).max(100).optional(),
+    version,
+    orderWeekId: id.optional(),
+  })
   .strict();
 const orderWeek = z
   .object({
@@ -95,7 +126,9 @@ const orderWeekLock = z
   .object({ locked: z.boolean(), version, reason: text.optional() })
   .strict();
 const orderPacking = z.object({ packed: z.boolean(), version }).strict();
-const receipt = z.object({ items, version, effectiveAt: timestamp }).strict();
+const receipt = z
+  .object({ items: orderItems, version, effectiveAt: timestamp })
+  .strict();
 const receiptCorrection = z
   .object({
     receiptIds: z.array(id).min(1).max(100),
@@ -195,6 +228,12 @@ module.exports = {
   productUpdate,
   productDelete,
   productRestore,
+  giftItem,
+  giftItemUpdate,
+  giftItemDelete,
+  giftItemRestore,
+  giftLine,
+  gifts,
   order,
   orderUpdate,
   orderWeek,

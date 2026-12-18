@@ -53,6 +53,49 @@ async function reserveItems(items, oldItems, tx) {
   }
   return snapshots;
 }
+async function normalizeGifts(gifts, tx, existingGifts = []) {
+  if (!gifts?.length) return [];
+  const existing = new Map(
+    (existingGifts || [])
+      .filter((gift) => gift.giftItemId)
+      .map((gift) => [gift.giftItemId, gift.giftName]),
+  );
+  const merged = new Map();
+  for (const line of gifts) {
+    const giftItemId = line.giftItemId || null;
+    let giftName = line.giftName?.trim() || "";
+    if (giftItemId) {
+      const item = await repo.getGiftItem(tx, giftItemId);
+      if (item && !item.deletedAt) {
+        if (!item.active && !existing.has(giftItemId))
+          fail(
+            409,
+            "GIFT_ITEM_INACTIVE",
+            `Quà tặng kèm đã ngừng dùng: ${item.name}`,
+          );
+        giftName = item.name;
+      } else if (existing.has(giftItemId)) {
+        giftName = existing.get(giftItemId);
+      } else {
+        fail(400, "INVALID_GIFT_ITEM", "Quà tặng kèm không tồn tại");
+      }
+    }
+    if (!giftName) fail(400, "INVALID_GIFT_ITEM", "Cần tên quà tặng kèm");
+    const key = giftItemId ? `id:${giftItemId}` : `name:${giftName.toLowerCase()}`;
+    const current = merged.get(key);
+    if (current) {
+      const quantity = current.quantity + line.quantity;
+      if (quantity > 1000000)
+        fail(400, "INVALID_GIFT_QUANTITY", "Số lượng quà tặng kèm quá lớn");
+      current.quantity = quantity;
+    } else {
+      merged.set(key, { giftItemId, giftName, quantity: line.quantity });
+    }
+  }
+  return [...merged.values()].sort((a, b) =>
+    a.giftName.localeCompare(b.giftName, "vi"),
+  );
+}
 async function resolveOrderWeek(input, tx) {
   if (!input.orderWeekId) return null;
   const week = await repo.getOrderWeek(tx, input.orderWeekId);
@@ -75,10 +118,17 @@ async function legacyOrderWeekLocked(tx) {
       "Tuần đặt hàng đã khóa, không thể đặt hoặc sửa đơn trong tuần này",
     );
 }
-async function createOrder(input, actor, tx) {
+async function createOrder(input, actor, tx, { giftsEnabled = false } = {}) {
   const week = await resolveOrderWeek(input, tx);
   if (!week) await legacyOrderWeekLocked(tx);
   const items = await reserveItems(input.items, [], tx);
+  const gifts = giftsEnabled ? await normalizeGifts(input.gifts, tx) : [];
+  if (!items.length && !gifts.length)
+    fail(
+      400,
+      "EMPTY_ORDER",
+      "Đơn cần có ít nhất một sản phẩm hoặc quà tặng kèm",
+    );
   const order = await repo.createOrder(tx, {
     memberId: actor.id,
     memberName: actor.name,
@@ -89,13 +139,14 @@ async function createOrder(input, actor, tx) {
     orderWeekEnd: week?.endDate || null,
     orderWeekSelected: !!week,
     items,
+    gifts,
     totalAmount: safeMoney(
       items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),
     ),
   });
   return entity(order);
 }
-async function amendOrder(id, input, actor, tx) {
+async function amendOrder(id, input, actor, tx, { giftsEnabled = false } = {}) {
   const order = await repo.getOrderForUpdate(tx, id);
   if (!order?.memberId)
     fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
@@ -126,6 +177,14 @@ async function amendOrder(id, input, actor, tx) {
     await legacyOrderWeekLocked(tx);
   }
   order.items = await reserveItems(input.items, order.items, tx);
+  if (giftsEnabled && input.gifts !== undefined)
+    order.gifts = await normalizeGifts(input.gifts, tx, order.gifts);
+  if (!order.items.length && !(order.gifts?.length))
+    fail(
+      400,
+      "EMPTY_ORDER",
+      "Đơn cần có ít nhất một sản phẩm hoặc quà tặng kèm",
+    );
   order.totalAmount = safeMoney(
     order.items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),
   );
@@ -188,6 +247,8 @@ async function receiveOrder(id, input, actor, tx) {
     order.version !== input.version
   )
     fail(409, "STATE_CONFLICT", "Đơn chưa duyệt hoặc đã thay đổi");
+  if (order.items.length > 0 && input.items.length === 0)
+    fail(400, "RECEIPT_EMPTY", "Cần nhập số lượng hàng thực nhận");
   const key = periodId(input.effectiveAt);
   const member = await repo.bumpInventoryRevision(tx, order.memberId);
   if (
@@ -248,9 +309,11 @@ async function receiveOrder(id, input, actor, tx) {
     receipts.push(entity(lot));
   }
   await incomplete(order.memberId, key, tx);
-  order.status = order.items.every((i) => i.quantity === i.receivedQuantity)
-    ? "RECEIVED"
-    : "PARTIALLY_RECEIVED";
+  order.status =
+    order.items.length === 0 ||
+    order.items.every((i) => i.quantity === i.receivedQuantity)
+      ? "RECEIVED"
+      : "PARTIALLY_RECEIVED";
   order.version++;
   const saved = await repo.saveOrder(tx, order);
   return { id: saved.id, order: entity(saved), receipts };
@@ -412,6 +475,7 @@ async function restoreOrder(id, input, actor, tx) {
 module.exports = {
   scoped,
   orderDTO,
+  normalizeGifts,
   createOrder,
   amendOrder,
   orderStatus,

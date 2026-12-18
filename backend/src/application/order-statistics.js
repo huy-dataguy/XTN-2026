@@ -24,9 +24,19 @@ const emptyWeek = (periodId) => ({
   kpiChecks: [],
   checkedKpiMembers: 0,
   belowKpiMembers: 0,
+  giftOrders: 0,
+  giftMembers: 0,
+  giftQuantity: 0,
+  gifts: [],
 });
 
-async function approvedWeekly(from, to, tx, createdRange = null) {
+async function approvedWeekly(
+  from,
+  to,
+  tx,
+  createdRange = null,
+  { includeGifts = false } = {},
+) {
   const keys = weeks(from, to);
   const rows = await repo.approvedOrderStats(tx, keys, createdRange);
   const orderTotals = await repo.orderTotalsByWeek(tx, keys, createdRange);
@@ -38,6 +48,9 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
     createdRange,
   );
   const receivedRows = await repo.receivedOrdersByWeek(tx, keys, createdRange);
+  const giftRows = includeGifts
+    ? await repo.giftSummaryByWeek(tx, keys, createdRange)
+    : [];
   const activeMembers = await repo.listMembers(tx, {
     createdBefore: bounds(keys[keys.length - 1]).end,
     activeOnly: true,
@@ -76,6 +89,7 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
   );
   const unreceivedByWeek = new Map(keys.map((key) => [key, []]));
   const receivedByWeek = new Map(keys.map((key) => [key, []]));
+  const giftLinesByWeek = new Map(keys.map((key) => [key, []]));
   const kpiOrdersBySlot = new Map(keys.map((key) => [key, new Map()]));
 
   for (const row of kpiOrderRows) {
@@ -94,6 +108,9 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
 
   for (const row of receivedRows)
     receivedByWeek.get(row.periodId)?.push(row);
+
+  for (const row of giftRows)
+    giftLinesByWeek.get(row.periodId)?.push(row);
 
   for (const row of rows) {
     const week = weeksById.get(row.periodId);
@@ -250,6 +267,76 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
       (check) => check.targetRevenue != null,
     ).length;
     week.belowKpiMembers = kpiChecks.filter((check) => check.belowKpi).length;
+
+    const giftLines = giftLinesByWeek.get(key) || [];
+    const giftMap = new Map();
+    const giftOrderIds = new Set();
+    const giftMemberIds = new Set();
+    let giftQuantity = 0;
+    for (const line of giftLines) {
+      const giftKey = line.giftItemId
+        ? `id:${line.giftItemId}`
+        : `name:${line.giftName.toLowerCase()}`;
+      let gift = giftMap.get(giftKey);
+      if (!gift) {
+        gift = {
+          giftItemId: line.giftItemId,
+          giftName: line.giftName,
+          custom: !line.giftItemId,
+          quantity: 0,
+          orderIds: new Set(),
+          members: new Map(),
+        };
+        giftMap.set(giftKey, gift);
+      }
+      gift.quantity = safeMoney(gift.quantity + line.quantity);
+      gift.orderIds.add(line.orderId);
+      let member = gift.members.get(line.memberId);
+      if (!member) {
+        member = {
+          memberId: line.memberId,
+          memberName: line.memberName,
+          group: line.group || "",
+          quantity: 0,
+          orderIds: new Set(),
+        };
+        gift.members.set(line.memberId, member);
+      }
+      member.quantity = safeMoney(member.quantity + line.quantity);
+      member.orderIds.add(line.orderId);
+      giftOrderIds.add(line.orderId);
+      giftMemberIds.add(line.memberId);
+      giftQuantity = safeMoney(giftQuantity + line.quantity);
+    }
+    week.gifts = [...giftMap.values()]
+      .map((gift) => ({
+        giftItemId: gift.giftItemId,
+        giftName: gift.giftName,
+        custom: gift.custom,
+        quantity: gift.quantity,
+        orders: gift.orderIds.size,
+        members: [...gift.members.values()]
+          .map((member) => ({
+            memberId: member.memberId,
+            memberName: member.memberName,
+            group: member.group,
+            quantity: member.quantity,
+            orders: member.orderIds.size,
+          }))
+          .sort(
+            (a, b) =>
+              b.quantity - a.quantity ||
+              a.memberName.localeCompare(b.memberName),
+          ),
+      }))
+      .sort(
+        (a, b) =>
+          b.quantity - a.quantity ||
+          a.giftName.localeCompare(b.giftName, "vi"),
+      );
+    week.giftOrders = giftOrderIds.size;
+    week.giftMembers = giftMemberIds.size;
+    week.giftQuantity = giftQuantity;
   }
 
   const allOrders = new Set();
@@ -315,7 +402,12 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
     receivedQuantity: 0,
     checkedKpiMembers: 0,
     belowKpiMembers: 0,
+    giftOrders: 0,
+    giftMembers: 0,
+    giftQuantity: 0,
   };
+  const allGiftOrders = new Set();
+  const allGiftMembers = new Set();
   for (const key of keys) {
     const week = weeksById.get(key);
     totals.orders += week.orders;
@@ -328,6 +420,11 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
     totals.receivedQuantity = safeMoney(
       totals.receivedQuantity + week.receivedQuantity,
     );
+    totals.giftQuantity = safeMoney(totals.giftQuantity + week.giftQuantity);
+    for (const line of giftLinesByWeek.get(key) || []) {
+      allGiftOrders.add(line.orderId);
+      allGiftMembers.add(line.memberId);
+    }
     for (const order of week.receivedOrders) {
       allReceivedOrders.add(order.orderId);
       allReceivedMembers.add(order.memberId);
@@ -341,6 +438,8 @@ async function approvedWeekly(from, to, tx, createdRange = null) {
   totals.members = allMembers.size;
   totals.receivedOrders = allReceivedOrders.size;
   totals.receivedMembers = allReceivedMembers.size;
+  totals.giftOrders = allGiftOrders.size;
+  totals.giftMembers = allGiftMembers.size;
 
   return {
     from,
