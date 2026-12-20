@@ -7,7 +7,7 @@
 
 ## So sánh dữ liệu trước/sau deploy
 
-Chụp toàn bộ 22 bảng hiện có trên Neon `xtn-database` (`neondb`, schema `public`)
+Chụp toàn bộ 22 bảng hiện có trên Neon `xtn-vvnhcmute` (`neondb`, schema `public`)
 trước khi deploy API và sau khi deploy xong API + web: `count(*)` và MD5 của toàn bộ
 dòng (`row_to_json` sắp xếp xác định). Kết quả: **22/22 bảng trùng count và hash,
 0 khác biệt**.
