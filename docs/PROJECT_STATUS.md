@@ -1,5 +1,48 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-20 (xác nhận nhận thiếu/chốt thiếu, KPI thực nhận, log sửa xác nhận):
+thêm trạng thái đơn `RECEIVED_SHORT` (Đã chốt nhận thiếu) cho đơn nhận thiếu
+và không nhận bù; thao tác **Chốt nhận thiếu** (`POST /api/v1/orders/:id/short-close`,
+có lý do/version) giải phóng phần hàng giữ chỗ còn thiếu và đưa đơn ra khỏi
+danh sách chờ nhận. Đơn `PARTIALLY_RECEIVED` vẫn nhận bù thêm bằng xác nhận
+nhận hàng; có thể chốt nhận thiếu bất cứ lúc nào. Bổ sung **Sửa xác nhận nhận
+hàng** (`POST /api/v1/orders/:id/receipts/adjustments`) cho phép sửa số lượng
+thực nhận lũy kế từng sản phẩm trên đơn đã nhận đủ/đang nhận thiếu/đã chốt
+thiếu (kể cả bấm nhầm xác nhận đủ), chọn giữ chờ nhận bù hay chốt nhận thiếu;
+hệ thống điều chỉnh tồn kho, giữ chỗ, bút toán điều chỉnh và tạo đợt nhận mới
+khi tăng số lượng. Mọi lần sửa xác nhận, chốt nhận thiếu và hoàn tác đợt nhận
+được ghi vào bảng `order_receipt_logs` (người sửa, thời gian, lý do, trạng thái
+và số liệu trước/sau) và hiển thị ở tab riêng **Lịch sử sửa xác nhận** cho
+quản trị (API `GET /api/v1/orders/receipt-logs`). Doanh thu chỉ tính khi đơn
+đã chốt (`RECEIVED` hoặc `RECEIVED_SHORT`) và tính theo số lượng thực nhận ×
+giá đơn; KPI thành viên và KPI tuần tính theo giá trị thực nhận
+(`receivedQuantity × price`) của đơn đã duyệt, nên đơn nhận một phần đã tính
+phần đã nhận và đơn chưa nhận tính 0. API đơn trả thêm `orderedQuantity`,
+`receivedQuantity`, `receivedAmount` để xem lại đơn cũ thấy rõ đặt so với thực
+nhận; giao diện hiển thị các số này và trạng thái chốt nhận thiếu. Schema thêm
+bảng `order_receipt_logs` và giá trị trạng thái `RECEIVED_SHORT`; đã xuất lại
+`contracts/requests.v1.json`. Đã kiểm chứng: chạy migration PostgreSQL tạm,
+40/40 test tích hợp (thêm test nhận thiếu/chốt thiếu/nhận bù/sửa xác nhận bấm
+nhầm/log diễn viên và doanh thu–KPI theo thực nhận), unit test backend,
+typecheck/lint/build frontend. Chưa deploy production trong lần này.
+
+Cập nhật 2026-12-20 (tự động khóa tuần cũ + chỉ hiện tuần đang mở gần nhất):
+tuần đặt hàng đã kết thúc (ngày kết thúc trước ngày hôm nay theo giờ Việt Nam)
+được xem là **đã khóa tự động** ngay cả khi quản trị chưa bấm khóa; API
+`GET /api/v1/order-weeks` trả `locked=true`, `autoLocked=true` cho các tuần này.
+Tuần cũ không thể đặt hoặc sửa đơn (`409 ORDER_WEEK_LOCKED`) và không thể mở
+khóa lại (`409 ORDER_WEEK_ENDED`); quản trị vẫn khóa/mở khóa thủ công được các
+tuần đang mở hoặc sắp tới. Trong hộp thoại tạo/sửa yêu cầu cấp hàng, thành viên
+không còn thấy danh sách chọn tuần mà chỉ thấy đúng **tuần đang mở gần nhất**
+(tuần hiện tại nếu mở, nếu không thì tuần mở kế tiếp), hệ thống tự gán tuần đó
+nên không thể quên chọn hoặc chọn nhầm tuần cũ. Khi sửa đơn đang thuộc tuần đã
+khóa, giao diện báo rõ và chuyển đơn sang tuần đang mở khi lưu. Trang Cấu hình
+hiển thị nhãn **Tự động khóa** cho tuần đã kết thúc và ẩn nút mở khóa. Không đổi
+schema hay công thức thống kê/KPI/doanh thu. Đã kiểm chứng typecheck/lint/build
+frontend, unit test backend và test tích hợp mới (tuần cũ tự khóa, chặn tạo đơn,
+chặn mở khóa) trên PostgreSQL tạm; 2 test tích hợp cũ vẫn lỗi y baseline mục
+tiêu KPI/ngày tháng.
+
 Cập nhật 2026-12-18 (quà tặng kèm trong đơn + tổng kết tuần + bật/tắt config):
 thêm tính năng **quà tặng kèm** cho đơn hàng, bật/tắt bằng biến môi trường
 `FEATURE_GIFTS_ENABLED` (mặc định tắt; backend trả cờ qua

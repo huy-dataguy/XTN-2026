@@ -129,6 +129,19 @@ const orderPacking = z.object({ packed: z.boolean(), version }).strict();
 const receipt = z
   .object({ items: orderItems, version, effectiveAt: timestamp })
   .strict();
+const receiptAdjustItem = z
+  .object({ productId: id, receivedQuantity: qty })
+  .strict();
+const receiptAdjustment = z
+  .object({
+    items: z.array(receiptAdjustItem).min(1).max(100),
+    version,
+    reason: text,
+    closeShort: z.boolean().default(false),
+    effectiveAt: timestamp.optional(),
+  })
+  .strict();
+const receiptShortClose = z.object({ version, reason: text }).strict();
 const receiptCorrection = z
   .object({
     receiptIds: z.array(id).min(1).max(100),
@@ -244,6 +257,8 @@ module.exports = {
   orderDelete,
   orderRestore,
   receipt,
+  receiptAdjustment,
+  receiptShortClose,
   receiptCorrection,
   status,
   memberPeriod,

@@ -275,8 +275,9 @@ export const orderStatus: Record<
 > = {
   PENDING: { label: "Chờ duyệt", tone: "amber" },
   APPROVED: { label: "Đã duyệt", tone: "blue" },
-  PARTIALLY_RECEIVED: { label: "Nhận một phần", tone: "blue" },
-  RECEIVED: { label: "Đã nhận", tone: "green" },
+  PARTIALLY_RECEIVED: { label: "Nhận thiếu · chờ bù", tone: "blue" },
+  RECEIVED: { label: "Đã nhận đủ", tone: "green" },
+  RECEIVED_SHORT: { label: "Chốt nhận thiếu", tone: "amber" },
   REJECTED: { label: "Từ chối", tone: "red" },
   CANCELLED: { label: "Đã hủy", tone: "gray" },
 };

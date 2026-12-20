@@ -6,12 +6,12 @@ import type {
   GiftItem,
   Group,
   Order,
+  OrderReceiptLog,
   OrderStatKpiCheck,
   OrderStatistics,
   OrderWeek,
   Page,
   Product,
-  Receipt,
   User,
 } from "../shared/types";
 import {
@@ -123,7 +123,7 @@ type OrderStatsView =
   | "summary"
   | "unreceived"
   | "gifts";
-type OrdersView = OrderStageView | Exclude<OrderStatsView, "unreceived">;
+type OrdersView = OrderStageView | Exclude<OrderStatsView, "unreceived"> | "logs";
 const isStageView = (value: OrdersView): value is OrderStageView =>
   value === "pending" || value === "preparing" || value === "delivering";
 const stageLabels: Record<OrderStageView, string> = {
@@ -137,6 +137,7 @@ export default function Orders({ user }: { user: User }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Order | null>(null);
   const [receivingId, setReceivingId] = useState<string | null>(null);
+  const [shortClosingId, setShortClosingId] = useState<string | null>(null);
   const [correctingId, setCorrectingId] = useState<string | null>(null);
   const [canceling, setCanceling] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState<Order | null>(null);
@@ -162,6 +163,15 @@ export default function Orders({ user }: { user: User }) {
     queryKey: ["order-weeks"],
     queryFn: fetchOrderWeeks,
   });
+  const receiptLogsExistQuery = useQuery({
+    queryKey: ["order-receipt-logs-exists"],
+    queryFn: () =>
+      api<{ items: OrderReceiptLog[]; total: number }>(
+        "/orders/receipt-logs?limit=1&offset=0",
+      ),
+    enabled: isAdmin,
+  });
+  const hasReceiptLogs = (receiptLogsExistQuery.data?.total || 0) > 0;
   const orderWeeks = weeksQuery.data?.items || [];
   const currentWeek = findCurrentWeek(orderWeeks) || orderWeeks[0] || null;
   const effectiveWeekSelection =
@@ -282,12 +292,20 @@ export default function Orders({ user }: { user: User }) {
               ...(giftsEnabled
                 ? [{ value: "gifts" as const, label: "Quà tặng kèm" }]
                 : []),
+              ...(hasReceiptLogs
+                ? [
+                    {
+                      value: "logs" as const,
+                      label: "Lịch sử sửa xác nhận",
+                    },
+                  ]
+                : []),
             ]}
           />
         </div>
       )}
 
-      {isAdmin && hasWeekFilter && fromWeek && toWeek && (
+      {isAdmin && view !== "logs" && hasWeekFilter && fromWeek && toWeek && (
         <div className="toolbar">
           <small className="muted">
             {selectedWeeksLabel(fromWeek, toWeek)}
@@ -328,15 +346,22 @@ export default function Orders({ user }: { user: User }) {
         </div>
       )}
 
-      {isAdmin && !isStageView(view) && fromWeek && toWeek && (
-        <OrderStatisticsPanel
-          tab={view}
-          fromWeek={fromWeek}
-          toWeek={toWeek}
-          onReceive={setReceivingId}
-          onCorrectReceipt={setCorrectingId}
-        />
-      )}
+      {isAdmin &&
+        view !== "logs" &&
+        !isStageView(view) &&
+        fromWeek &&
+        toWeek && (
+          <OrderStatisticsPanel
+            tab={view}
+            fromWeek={fromWeek}
+            toWeek={toWeek}
+            onReceive={setReceivingId}
+            onShortClose={setShortClosingId}
+            onCorrectReceipt={setCorrectingId}
+          />
+        )}
+
+      {isAdmin && view === "logs" && <OrderReceiptLogsPanel />}
 
       {(!isAdmin || isStageView(view)) && (
         <>
@@ -485,6 +510,7 @@ export default function Orders({ user }: { user: User }) {
             isAdmin={isAdmin}
             giftsEnabled={giftsEnabled}
             onReceive={() => setReceivingId(order.id)}
+            onShortClose={() => setShortClosingId(order.id)}
             onEdit={() => setEditing(order)}
             onUndoReceipts={() => setCorrectingId(order.id)}
             onCancel={() => setCanceling(order)}
@@ -516,7 +542,7 @@ export default function Orders({ user }: { user: User }) {
       <ConfirmDialog
         open={!!canceling}
         title="Hủy phần chưa nhận?"
-        description="Phần hàng chưa thực nhận sẽ được trả lại kho. Thao tác này không thể hoàn tác."
+        description="Phần hàng chưa thực nhận sẽ được trả lại kho. Nếu khách đã nhận một phần và chấp nhận nhận thiếu, hãy dùng “Chốt nhận thiếu” thay vì hủy đơn. Thao tác này không thể hoàn tác."
         confirmLabel="Hủy phần chưa nhận"
         danger
         pending={write.isPending}
@@ -550,6 +576,13 @@ export default function Orders({ user }: { user: User }) {
         />
       )}
 
+      {shortClosingId && (
+        <ShortCloseDialog
+          orderId={shortClosingId}
+          onClose={() => setShortClosingId(null)}
+        />
+      )}
+
       {correctingId && (
         <ReceiptCorrectionDialog
           orderId={correctingId}
@@ -565,6 +598,7 @@ function OrderCard({
   isAdmin,
   giftsEnabled,
   onReceive,
+  onShortClose,
   onEdit,
   onUndoReceipts,
   onCancel,
@@ -574,6 +608,7 @@ function OrderCard({
   isAdmin: boolean;
   giftsEnabled: boolean;
   onReceive: () => void;
+  onShortClose: () => void;
   onEdit: () => void;
   onUndoReceipts: () => void;
   onCancel: () => void;
@@ -616,13 +651,20 @@ function OrderCard({
         <div>
           <h2>{isAdmin ? order.memberName : "Yêu cầu cấp hàng"}</h2>
           <p>
-            {order.items.length} sản phẩm · đã nhận {received}/{requested}
+            {order.items.length} sản phẩm · đặt {requested} · thực nhận{" "}
+            {received}
             {giftsEnabled && giftQuantity > 0
               ? ` · ${giftQuantity} quà tặng kèm`
               : ""}
           </p>
         </div>
-        <strong className="order-total">{money(order.totalAmount)}</strong>
+        <div className="order-amounts">
+          <strong className="order-total">{money(order.totalAmount)}</strong>
+          <small>Giá trị đặt</small>
+          {order.receivedAmount != null && received > 0 && (
+            <small>Thực nhận {money(order.receivedAmount)}</small>
+          )}
+        </div>
       </div>
 
       <details className="order-details">
@@ -638,8 +680,8 @@ function OrderCard({
                   <small>{money(item.price)} / sản phẩm</small>
                 </span>
                 <span>
-                  {item.receivedQuantity}/{item.quantity}
-                  <small>đã nhận</small>
+                  <strong>{item.receivedQuantity}/{item.quantity}</strong>
+                  <small>thực nhận / đặt</small>
                 </span>
               </div>
             ))}
@@ -737,10 +779,19 @@ function OrderCard({
           (order.status === "PARTIALLY_RECEIVED" ||
             (order.status === "APPROVED" && packed)) && (
             <button type="button" className="btn sm primary" onClick={onReceive}>
-              Xác nhận nhận hàng
+              {order.status === "PARTIALLY_RECEIVED"
+                ? "Xác nhận nhận bù"
+                : "Xác nhận nhận hàng"}
             </button>
           )}
-        {["RECEIVED", "PARTIALLY_RECEIVED"].includes(order.status) && (
+        {isAdmin && order.status === "PARTIALLY_RECEIVED" && (
+          <button type="button" className="btn sm" onClick={onShortClose}>
+            Chốt nhận thiếu
+          </button>
+        )}
+        {["RECEIVED", "PARTIALLY_RECEIVED", "RECEIVED_SHORT"].includes(
+          order.status,
+        ) && (
           <button type="button" className="btn sm ghost" onClick={onUndoReceipts}>
             Sửa xác nhận nhận hàng
           </button>
@@ -1001,7 +1052,7 @@ function downloadKpiChecks(
       "Ban",
       "Đơn",
       "Chờ duyệt",
-      "Giá trị đặt",
+      "Giá trị thực nhận",
       "KPI tuần",
       "Đạt (%)",
       "Còn thiếu",
@@ -1148,12 +1199,14 @@ function OrderStatisticsPanel({
   fromWeek,
   toWeek,
   onReceive,
+  onShortClose,
   onCorrectReceipt,
 }: {
   tab: OrderStatsView;
   fromWeek: OrderWeek;
   toWeek: OrderWeek;
   onReceive: (orderId: string) => void;
+  onShortClose: (orderId: string) => void;
   onCorrectReceipt: (orderId: string) => void;
 }) {
   const [onlyBelow, setOnlyBelow] = useState(true);
@@ -1283,10 +1336,10 @@ function OrderStatisticsPanel({
       ),
     0,
   );
-  const receivedPartialTotal = receivedViewWeeks.reduce(
+  const receivedShortClosedTotal = receivedViewWeeks.reduce(
     (sum, week) =>
       sum +
-      week.receivedOrders.filter((order) => order.remainingQuantity > 0)
+      week.receivedOrders.filter((order) => order.status === "RECEIVED_SHORT")
         .length,
     0,
   );
@@ -1532,11 +1585,12 @@ function OrderStatisticsPanel({
                   />
                 </div>
                 <p className="muted">
-                  Chỉ tính đơn đã duyệt (gồm đã duyệt, nhận một phần, nhận đủ);
-                  đơn chờ duyệt chưa được tính. Nhiều đơn được cộng gộp trước
-                  khi so KPI. Ưu tiên mục tiêu riêng của thành viên, sau đó mới
-                  dùng KPI chung; KPI của khoảng nhiều tuần là tổng KPI các
-                  tuần.
+                  Chỉ tính đơn đã duyệt (gồm đã duyệt, nhận thiếu chờ bù, nhận
+                  đủ, chốt nhận thiếu); đơn chờ duyệt chưa được tính. KPI tính
+                  theo giá trị hàng thực nhận (số lượng thực nhận × giá đơn).
+                  Nhiều đơn được cộng gộp trước khi so KPI. Ưu tiên mục tiêu
+                  riêng của thành viên, sau đó mới dùng KPI chung; KPI của
+                  khoảng nhiều tuần là tổng KPI các tuần.
                   {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
                 </p>
                 <div className="actions">
@@ -1618,8 +1672,8 @@ function OrderStatisticsPanel({
                     tone="amber"
                   />
                   <StatCard
-                    label="Đơn còn thiếu hàng"
-                    value={`${receivedPartialTotal} đơn`}
+                    label="Đơn chốt nhận thiếu"
+                    value={`${receivedShortClosedTotal} đơn`}
                     icon="alert"
                     tone="gray"
                   />
@@ -1627,7 +1681,8 @@ function OrderStatisticsPanel({
                 <p className="muted">
                   Đơn có ít nhất một đợt nhận hàng, nhóm theo tuần đặt hàng;
                   ngày nhận thực tế có thể ở tuần sau. Số lượng đã nhận là lũy
-                  kế của đơn.
+                  kế của đơn; đơn chốt nhận thiếu vẫn xem được số đặt và số
+                  thực nhận.
                   {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
                 </p>
                 <div className="actions">
@@ -1866,7 +1921,7 @@ function OrderStatisticsPanel({
                         </small>
                       </span>
                       <span>
-                        <strong>Tổng {money(check.amount)}</strong>
+                        <strong>Thực nhận {money(check.amount)}</strong>
                         <small>
                           KPI{" "}
                           {check.targetRevenue == null
@@ -1913,6 +1968,10 @@ function OrderStatisticsPanel({
                                       ? `Tuần ${order.periodId} · `
                                       : ""}
                                   {date(order.createdAt)}
+                                  {order.orderedAmount != null &&
+                                  order.orderedAmount !== order.amount
+                                    ? ` · đặt ${money(order.orderedAmount)}`
+                                    : ""}
                                 </small>
                               </span>
                               <span>
@@ -2136,6 +2195,15 @@ function OrderStatisticsPanel({
                         >
                           Sửa xác nhận nhận hàng
                         </button>
+                        {order.status === "PARTIALLY_RECEIVED" && (
+                          <button
+                            type="button"
+                            className="btn sm"
+                            onClick={() => onShortClose(order.orderId)}
+                          >
+                            Chốt nhận thiếu
+                          </button>
+                        )}
                       </div>
                       <div className="line-list">
                         {order.lines.map((line) => (
@@ -2143,8 +2211,8 @@ function OrderStatisticsPanel({
                             <span>
                               <strong>{line.productName}</strong>
                               <small>
-                                Đã nhận {line.receivedQuantity}/{line.quantity}{" "}
-                                · lần cuối {date(order.lastReceivedAt)}
+                                Đặt {line.quantity} · thực nhận{" "}
+                                {line.receivedQuantity}
                               </small>
                             </span>
                             <span>
@@ -2152,7 +2220,11 @@ function OrderStatisticsPanel({
                                 line.quantity - line.receivedQuantity,
                                 0,
                               )}
-                              <small>còn lại</small>
+                              <small>
+                                {order.status === "RECEIVED_SHORT"
+                                  ? "thiếu đã chốt"
+                                  : "còn lại"}
+                              </small>
                             </span>
                           </div>
                         ))}
@@ -2299,9 +2371,6 @@ function OrderDialog({
   const orderWeeks = weeksQuery.data?.items || [];
   const openWeeks = orderWeeks.filter((week) => !week.locked);
   const [search, setSearch] = useState("");
-  const [weekChoice, setWeekChoice] = useState<string | null>(
-    editing?.orderWeekId || null,
-  );
   const editingWeek = editing
     ? orderWeeks.find((week) => week.id === editing.orderWeekId) ||
       orderWeeks.find(
@@ -2312,10 +2381,9 @@ function OrderDialog({
       null
     : null;
   const fallbackWeek = findPreferredOpenWeek(openWeeks);
-  const weekId =
-    weekChoice ?? editingWeek?.id ?? fallbackWeek?.id ?? "";
-  const selectedWeek = orderWeeks.find((week) => week.id === weekId) || null;
-  const selectedLocked = !!selectedWeek?.locked;
+  const selectedWeek =
+    editingWeek && !editingWeek.locked ? editingWeek : fallbackWeek || null;
+  const weekId = selectedWeek?.id ?? "";
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
   );
@@ -2451,8 +2519,7 @@ function OrderDialog({
             disabled={
               write.isPending ||
               (count === 0 && !(giftsEnabled && giftQuantityTotal > 0)) ||
-              !weekId ||
-              selectedLocked
+              !weekId
             }
           >
             {editing ? "Lưu yêu cầu" : "Gửi yêu cầu"}
@@ -2462,33 +2529,27 @@ function OrderDialog({
     >
       <form id="order-form" onSubmit={submit}>
         <Field label="Tuần đặt">
-          <select
-            required
-            value={weekId}
-            disabled={!orderWeeks.length}
-            onChange={(event) => setWeekChoice(event.target.value)}
-          >
-            <option value="" disabled>
-              Chọn tuần đặt hàng
-            </option>
-            {orderWeeks.map((week) => (
-              <option key={week.id} value={week.id} disabled={week.locked}>
-                {configuredWeekOption(week)}
-                {week.locked ? " · Đã khóa" : ""}
-              </option>
-            ))}
-          </select>
+          <input
+            readOnly
+            value={
+              selectedWeek
+                ? configuredWeekOption(selectedWeek)
+                : "Không có tuần đang mở"
+            }
+            aria-label="Tuần đặt hàng"
+          />
         </Field>
         {selectedWeek && (
           <p className="fine-print">
-            Đơn được tính vào {configuredWeekLabel(selectedWeek)} trên danh
-            sách, thống kê, KPI và thi đua.
+            Hệ thống tự chọn tuần đang mở gần nhất. Đơn được tính vào{" "}
+            {configuredWeekLabel(selectedWeek)} trên danh sách, thống kê, KPI
+            và thi đua.
           </p>
         )}
-        {selectedLocked && (
+        {editingWeek?.locked && selectedWeek && (
           <p className="fine-print">
-            Tuần này đã khóa nên không thể tạo hoặc sửa đơn. Hãy chọn tuần
-            khác đang mở.
+            Đơn đang thuộc {configuredWeekLabel(editingWeek)} đã khóa. Lưu thay
+            đổi sẽ chuyển đơn sang {configuredWeekLabel(selectedWeek)} đang mở.
           </p>
         )}
         {!weeksQuery.isPending && orderWeeks.length > 0 && !openWeeks.length && (
@@ -2832,11 +2893,18 @@ function ReceiptForm({
     0,
   );
 
+  const partial = order.status === "PARTIALLY_RECEIVED";
   return (
     <Dialog
       open
       onClose={onClose}
-      title={giftOnly ? "Xác nhận đã giao quà tặng kèm" : "Xác nhận hàng thực nhận"}
+      title={
+        giftOnly
+          ? "Xác nhận đã giao quà tặng kèm"
+          : partial
+            ? "Xác nhận nhận bù"
+            : "Xác nhận hàng thực nhận"
+      }
       footer={
         <div className="dialog-submit">
           <span>
@@ -2856,7 +2924,7 @@ function ReceiptForm({
             className="btn primary"
             disabled={write.isPending || (!giftOnly && receiving === 0)}
           >
-            {giftOnly ? "Xác nhận đã giao" : "Ghi nhận"}
+            {giftOnly ? "Xác nhận đã giao" : partial ? "Ghi nhận nhận bù" : "Ghi nhận"}
           </button>
         </div>
       }
@@ -2985,6 +3053,12 @@ function ReceiptForm({
             })}
           </div>
         )}
+        {!giftOnly && (
+          <p className="fine-print">
+            Nếu khách nhận thiếu và không nhận bù, giảm số thực nhận rồi ghi
+            nhận; sau đó bấm “Chốt nhận thiếu” để chốt đơn theo số đã nhận.
+          </p>
+        )}
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>
@@ -3031,36 +3105,49 @@ function ReceiptCorrectionForm({
   order: Order;
   onClose: () => void;
 }) {
-  const query = useQuery({
-    queryKey: ["order-receipts", order.id],
-    queryFn: () =>
-      api<{ items: Receipt[] }>(`/orders/${order.id}/receipts`),
-  });
-  const [picked, setPicked] = useState<string[] | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>(() =>
+    Object.fromEntries(
+      order.items.map((item) => [
+        item.productId,
+        item.receivedQuantity || 0,
+      ]),
+    ),
+  );
+  const [closeShort, setCloseShort] = useState(
+    order.status === "RECEIVED_SHORT",
+  );
   const [reason, setReason] = useState("");
+  const [when, setWhen] = useState(nowLocal());
   const write = useWrite();
-  const items = query.data?.items || [];
-  const active = items.filter((receipt) => !receipt.voided);
-  const selected =
-    picked ?? (active.length === 1 ? [active[0].id] : []);
-  const selectedSet = new Set(selected);
-  const allSelected =
-    active.length > 0 && active.every((receipt) => selectedSet.has(receipt.id));
-  const toggle = (id: string) =>
-    setPicked(
-      selected.includes(id)
-        ? selected.filter((value) => value !== id)
-        : [...selected, id],
-    );
+  const totalOrdered = order.items.reduce(
+    (sum, item) => sum + item.quantity,
+    0,
+  );
+  const totalReceived = order.items.reduce(
+    (sum, item) => sum + (counts[item.productId] ?? 0),
+    0,
+  );
+  const shortfall = totalOrdered - totalReceived;
+  const hasIncrease = order.items.some(
+    (item) =>
+      (counts[item.productId] ?? 0) > (item.receivedQuantity || 0),
+  );
+  const canCloseShort = shortfall > 0 && totalReceived > 0;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     write.mutate(
       {
-        path: `/orders/${order.id}/receipts/corrections`,
+        path: `/orders/${order.id}/receipts/adjustments`,
         body: {
-          receiptIds: selected,
+          items: order.items.map((item) => ({
+            productId: item.productId,
+            receivedQuantity:
+              counts[item.productId] ?? item.receivedQuantity ?? 0,
+          })),
           version: order.version,
           reason,
+          closeShort: canCloseShort && closeShort,
+          ...(hasIncrease ? { effectiveAt: effective(when) } : {}),
         },
       },
       { onSuccess: onClose },
@@ -3075,87 +3162,398 @@ function ReceiptCorrectionForm({
       footer={
         <div className="dialog-submit">
           <span>
-            <strong>{selected.length}</strong> đợt đã chọn
+            Thực nhận mới: <strong>{totalReceived}</strong>/{totalOrdered} sản
+            phẩm
           </span>
           <button
             type="submit"
             form="receipt-correction-form"
             className="btn primary"
-            disabled={write.isPending || !selected.length || !reason.trim()}
+            disabled={write.isPending || !reason.trim()}
           >
-            Hoàn tác đã chọn
+            Lưu sửa xác nhận
           </button>
         </div>
       }
     >
       <form id="receipt-correction-form" onSubmit={submit}>
-        {query.error && <ErrorNotice error={query.error} />}
-        {query.isPending && <p className="loading">Đang tải đợt nhận hàng…</p>}
-        {!query.isPending && !items.length && (
-          <p className="muted">Đơn này chưa có đợt nhận hàng nào.</p>
-        )}
-        {!!active.length && (
-          <div className="actions">
-            <button
-              type="button"
-              className="btn sm ghost"
-              onClick={() =>
-                setPicked(allSelected ? [] : active.map((item) => item.id))
-              }
-            >
-              {allSelected ? "Bỏ chọn tất cả" : "Chọn tất cả đợt đang hiệu lực"}
-            </button>
-          </div>
-        )}
         <div className="picker-list">
-          {items.map((receipt) => (
-            <label
-              className={`picker-row${
-                !receipt.voided && selectedSet.has(receipt.id) ? " selected" : ""
-              }`}
-              key={receipt.id}
-            >
-              <span className="picker-main">
-                {!receipt.voided && (
-                  <input
-                    type="checkbox"
-                    checked={selectedSet.has(receipt.id)}
-                    onChange={() => toggle(receipt.id)}
-                  />
-                )}
-                <span className="picker-copy">
-                  <strong>{receipt.productName}</strong>
+          {order.items.map((item) => {
+            const value =
+              counts[item.productId] ?? item.receivedQuantity ?? 0;
+            return (
+              <div className="picker-row" key={item.productId}>
+                <div className="picker-copy">
+                  <strong>{item.productName}</strong>
                   <small>
-                    {date(receipt.effectiveAt)} · {receipt.quantity} sản phẩm ·{" "}
-                    {money(receipt.price)}
+                    Đặt {item.quantity} · đã xác nhận{" "}
+                    {item.receivedQuantity || 0} · {money(item.price)}
                   </small>
-                  {receipt.voided && (
-                    <small>
-                      Đã hoàn tác
-                      {receipt.voidReason ? `: ${receipt.voidReason}` : ""}
-                    </small>
-                  )}
-                </span>
-              </span>
-              {receipt.voided && <Badge tone="gray">Đã hoàn tác</Badge>}
-            </label>
-          ))}
+                </div>
+                <div className="stepper">
+                  <button
+                    type="button"
+                    aria-label={`Giảm ${item.productName}`}
+                    onClick={() =>
+                      setCounts({
+                        ...counts,
+                        [item.productId]: Math.max(0, value - 1),
+                      })
+                    }
+                    disabled={value === 0}
+                  >
+                    <Icon name="minus" size={16} />
+                  </button>
+                  <input
+                    aria-label={`Thực nhận mới ${item.productName}`}
+                    type="number"
+                    min="0"
+                    max={item.quantity}
+                    step="1"
+                    value={value}
+                    onChange={(event) =>
+                      setCounts({
+                        ...counts,
+                        [item.productId]: Math.min(
+                          item.quantity,
+                          Math.max(0, Number(event.target.value)),
+                        ),
+                      })
+                    }
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Tăng ${item.productName}`}
+                    onClick={() =>
+                      setCounts({
+                        ...counts,
+                        [item.productId]: Math.min(item.quantity, value + 1),
+                      })
+                    }
+                    disabled={value >= item.quantity}
+                  >
+                    <Icon name="plus" size={16} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
-        <Field label="Lý do hoàn tác">
+        {canCloseShort && (
+          <label className="kpi-check-toggle">
+            <input
+              type="checkbox"
+              checked={closeShort}
+              onChange={(event) => setCloseShort(event.target.checked)}
+            />
+            Chốt nhận thiếu (không nhận bù phần còn thiếu {shortfall} sản phẩm)
+          </label>
+        )}
+        {shortfall > 0 && totalReceived > 0 && !closeShort && (
+          <p className="fine-print">
+            Đơn sẽ ở trạng thái “Nhận thiếu · chờ bù”, phần còn thiếu vẫn được
+            giữ chỗ và chưa tính doanh thu cho đến khi chốt đơn.
+          </p>
+        )}
+        {shortfall > 0 && totalReceived > 0 && closeShort && (
+          <p className="fine-print">
+            Đơn sẽ chốt nhận thiếu theo {totalReceived} sản phẩm thực nhận; phần
+            còn thiếu được trả lại kho và doanh thu tính theo số thực nhận.
+          </p>
+        )}
+        {shortfall === 0 && (
+          <p className="fine-print">
+            Đơn sẽ được ghi nhận đủ và tính doanh thu theo toàn bộ sản phẩm.
+          </p>
+        )}
+        {totalReceived === 0 && (
+          <p className="fine-print">
+            Sẽ hoàn tác toàn bộ xác nhận; đơn trở lại trạng thái đã duyệt và
+            giữ chỗ phần hàng chưa nhận.
+          </p>
+        )}
+        {hasIncrease && (
+          <Field label="Thời điểm nhận bổ sung (Việt Nam)">
+            <input
+              type="datetime-local"
+              step="any"
+              required
+              value={when}
+              max={nowLocal()}
+              onChange={(event) => setWhen(event.target.value)}
+            />
+          </Field>
+        )}
+        <Field label="Lý do sửa xác nhận">
           <textarea
             required
             value={reason}
             onChange={(event) => setReason(event.target.value)}
-            placeholder="Ví dụ: bấm nhầm xác nhận đã nhận, thực tế chưa nhận hàng"
+            placeholder="Ví dụ: bấm nhầm xác nhận đủ, khách thực nhận thiếu 2 sản phẩm"
           />
         </Field>
         <p className="fine-print">
-          Hoàn tác sẽ trả hàng về kho trung tâm, giảm số đã nhận của đơn và ghi
-          lịch sử. Không thể hoàn tác đợt hàng đã dùng trong báo cáo đang hiệu
-          lực; hãy xử lý báo cáo trước.
+          Thao tác trả lại kho phần chênh lệch và ghi log hiển thị ở tab “Lịch
+          sử sửa xác nhận” cho tất cả chủ cửa hàng.
         </p>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>
+  );
+}
+
+function ShortCloseDialog({
+  orderId,
+  onClose,
+}: {
+  orderId: string;
+  onClose: () => void;
+}) {
+  const lookup = useQuery({
+    queryKey: ["order", orderId],
+    queryFn: () => api<Order>(`/orders/${orderId}`),
+  });
+  if (lookup.data)
+    return <ShortCloseForm order={lookup.data} onClose={onClose} />;
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title="Chốt nhận thiếu"
+      footer={
+        <button type="button" className="btn" onClick={onClose}>
+          Đóng
+        </button>
+      }
+    >
+      {lookup.error ? (
+        <ErrorNotice error={lookup.error} />
+      ) : (
+        <p className="loading">Đang tải đơn…</p>
+      )}
+    </Dialog>
+  );
+}
+
+function ShortCloseForm({
+  order,
+  onClose,
+}: {
+  order: Order;
+  onClose: () => void;
+}) {
+  const [reason, setReason] = useState("");
+  const write = useWrite();
+  const received = order.items.reduce(
+    (sum, item) => sum + (item.receivedQuantity || 0),
+    0,
+  );
+  const ordered = order.items.reduce((sum, item) => sum + item.quantity, 0);
+  const remaining = Math.max(ordered - received, 0);
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Chốt nhận thiếu · ${order.memberName}`}
+      footer={
+        <div className="dialog-submit">
+          <span>
+            Còn thiếu <strong>{remaining}</strong> sản phẩm
+          </span>
+          <button
+            type="submit"
+            form="short-close-form"
+            className="btn primary"
+            disabled={write.isPending || !reason.trim()}
+          >
+            Chốt nhận thiếu
+          </button>
+        </div>
+      }
+    >
+      <form
+        id="short-close-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          write.mutate(
+            {
+              path: `/orders/${order.id}/short-close`,
+              body: { version: order.version, reason },
+            },
+            { onSuccess: onClose },
+          );
+        }}
+      >
+        <p className="fine-print">
+          Đơn đã nhận {received}/{ordered} sản phẩm. Chốt nhận thiếu sẽ trả lại
+          kho {remaining} sản phẩm chưa nhận, đưa đơn ra khỏi danh sách chờ
+          nhận và tính doanh thu theo {received} sản phẩm thực nhận. Có thể sửa
+          lại xác nhận sau nếu cần.
+        </p>
+        <div className="line-list">
+          {order.items.map((item) => (
+            <div className="line-row" key={item.productId}>
+              <span>
+                <strong>{item.productName}</strong>
+                <small>
+                  Đặt {item.quantity} · thực nhận {item.receivedQuantity || 0}
+                </small>
+              </span>
+              <span>
+                {Math.max(item.quantity - (item.receivedQuantity || 0), 0)}
+                <small>thiếu</small>
+              </span>
+            </div>
+          ))}
+        </div>
+        <Field label="Lý do chốt nhận thiếu">
+          <textarea
+            required
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            placeholder="Ví dụ: khách chấp nhận nhận thiếu, không nhận bù"
+          />
+        </Field>
+        <MutationStatus pending={write.isPending} error={write.error} />
+      </form>
+    </Dialog>
+  );
+}
+
+const receiptLogActionLabels: Record<OrderReceiptLog["action"], string> = {
+  ADJUST_RECEIPT: "Sửa xác nhận",
+  SHORT_CLOSE: "Chốt nhận thiếu",
+  VOID_RECEIPT: "Hoàn tác đợt nhận",
+};
+
+function OrderReceiptLogsPanel() {
+  const [offset, setOffset] = useOffset();
+  const query = useQuery({
+    queryKey: ["order-receipt-logs", offset],
+    queryFn: () =>
+      api<{
+        items: OrderReceiptLog[];
+        total: number;
+        hasMore: boolean;
+        offset: number;
+        limit: number;
+      }>(`/orders/receipt-logs?limit=50&offset=${offset}`),
+  });
+  const data = query.data;
+  return (
+    <>
+      <section className="panel">
+        <div className="section-head">
+          <div>
+            <h2>Lịch sử sửa xác nhận đơn hàng</h2>
+            <small>
+              Lưu mọi thay đổi xác nhận nhận hàng, chốt nhận thiếu và hoàn tác
+              đợt nhận; tất cả chủ cửa hàng đều xem được.
+            </small>
+          </div>
+          {data && (
+            <Badge tone="amber">{data.total} lần sửa</Badge>
+          )}
+        </div>
+        {query.error && <ErrorNotice error={query.error} />}
+        {query.isPending && <p className="loading">Đang tải lịch sử…</p>}
+        {data && !data.items.length && (
+          <p className="muted">Chưa có lần sửa xác nhận nào.</p>
+        )}
+      </section>
+      <div className="card-list">
+        {data?.items.map((log) => {
+          const beforeStatus = orderStatus[log.before.status] || {
+            label: log.before.status,
+            tone: "gray" as const,
+          };
+          const afterStatus = orderStatus[log.after.status] || {
+            label: log.after.status,
+            tone: "gray" as const,
+          };
+          const changedItems = log.after.items.filter((item) => {
+            const previous = log.before.items.find(
+              (candidate) => candidate.productId === item.productId,
+            );
+            return (
+              !previous ||
+              previous.receivedQuantity !== item.receivedQuantity
+            );
+          });
+          return (
+            <article className="order-card" key={log.id}>
+              <div className="order-top">
+                <div>
+                  <Badge tone="amber">
+                    {receiptLogActionLabels[log.action] || log.action}
+                  </Badge>
+                  <span className="period-chip">
+                    {log.orderWeekNumber != null
+                      ? `Tuần ${log.orderWeekNumber}`
+                      : "Đơn cũ"}
+                  </span>
+                </div>
+                <span className="order-date">{date(log.createdAt)}</span>
+              </div>
+              <div className="order-main">
+                <div>
+                  <h2>{log.memberName || "Khách đã xóa"}</h2>
+                  <p>
+                    Người sửa:{" "}
+                    <strong>{log.actorName || "Không rõ"}</strong> · Lý do:{" "}
+                    {log.reason}
+                  </p>
+                </div>
+                <span>
+                  {beforeStatus.label} → {afterStatus.label}
+                </span>
+              </div>
+              <div className="line-list">
+                <div className="line-row">
+                  <span>
+                    <strong>Tổng thực nhận</strong>
+                    <small>
+                      Đặt {log.before.orderedQuantity} · trước{" "}
+                      {log.before.receivedQuantity} · sau{" "}
+                      {log.after.receivedQuantity} sản phẩm
+                    </small>
+                  </span>
+                  <span>
+                    {money(log.before.receivedAmount)} →{" "}
+                    {money(log.after.receivedAmount)}
+                  </span>
+                </div>
+                {changedItems.map((item) => {
+                  const previous = log.before.items.find(
+                    (candidate) => candidate.productId === item.productId,
+                  );
+                  return (
+                    <div className="line-row" key={item.productId}>
+                      <span>
+                        <strong>{item.productName}</strong>
+                        <small>
+                          Đặt {item.quantity} · thực nhận
+                        </small>
+                      </span>
+                      <span>
+                        {previous?.receivedQuantity ?? 0} →{" "}
+                        {item.receivedQuantity}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {data && (
+        <PageControls
+          offset={offset}
+          hasMore={data.hasMore}
+          onChange={setOffset}
+        />
+      )}
+    </>
   );
 }

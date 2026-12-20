@@ -99,9 +99,10 @@ function OrderWeekSettings() {
         <div>
           <h2>Cấu hình thứ tự tuần</h2>
           <small>
-            Đánh số tuần đặt hàng (thứ Hai–Chủ nhật). Thành viên chọn tuần đặt
-            khi tạo đơn; mọi thống kê, KPI và thi đua nhóm theo tuần đặt này.
-            Khóa tuần để chặn thành viên đặt hoặc sửa đơn vào tuần đó.
+            Đánh số tuần đặt hàng (thứ Hai–Chủ nhật). Thành viên chỉ thấy tuần
+            đang mở gần nhất khi tạo đơn; mọi thống kê, KPI và thi đua nhóm
+            theo tuần đặt này. Tuần đã qua tự động khóa, quản trị có thể khóa
+            thêm tuần đang mở để chặn đặt hoặc sửa đơn.
           </small>
         </div>
         <Badge tone="blue">{weeks.length} tuần</Badge>
@@ -121,14 +122,20 @@ function OrderWeekSettings() {
                 <strong>
                   Tuần {week.weekNumber}{" "}
                   <Badge tone={week.locked ? "gray" : "green"}>
-                    {week.locked ? "Đã khóa" : "Đang mở"}
+                    {week.autoLocked
+                      ? "Tự động khóa"
+                      : week.locked
+                        ? "Đã khóa"
+                        : "Đang mở"}
                   </Badge>
                 </strong>
                 <small>
                   {orderWeekRange(week)} · phiên bản {week.revision}
-                  {week.locked && week.lockReason
-                    ? ` · ${week.lockReason}`
-                    : ""}
+                  {week.autoLocked
+                    ? " · Tuần đã kết thúc, tự động khóa"
+                    : week.locked && week.lockReason
+                      ? ` · ${week.lockReason}`
+                      : ""}
                 </small>
               </div>
               <div className="actions">
@@ -139,13 +146,15 @@ function OrderWeekSettings() {
                 >
                   Sửa
                 </button>
-                <button
-                  type="button"
-                  className={`btn sm ${week.locked ? "ghost" : "primary"}`}
-                  onClick={() => setLocking(week)}
-                >
-                  {week.locked ? "Mở khóa" : "Khóa tuần"}
-                </button>
+                {!week.autoLocked && (
+                  <button
+                    type="button"
+                    className={`btn sm ${week.locked ? "ghost" : "primary"}`}
+                    onClick={() => setLocking(week)}
+                  >
+                    {week.locked ? "Mở khóa" : "Khóa tuần"}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn sm ghost danger-text"

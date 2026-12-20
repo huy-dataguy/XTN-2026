@@ -50,6 +50,11 @@ function periodId(value) {
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
   return d.toISOString().slice(0, 10);
 }
+function todayKey(value = new Date()) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) fail(400, "INVALID_DATE", "Ngày không hợp lệ");
+  return new Date(d.getTime() + 7 * 3600000).toISOString().slice(0, 10);
+}
 function bounds(key) {
   const start = new Date(`${key}T00:00:00+07:00`);
   return {
@@ -150,6 +155,7 @@ module.exports = {
   parse,
   safeMoney,
   periodId,
+  todayKey,
   bounds,
   weeks,
   quantities,

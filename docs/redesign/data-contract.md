@@ -15,15 +15,37 @@ movements at the original effective time; warehouse onHand/reserved are restored
 order receivedQuantity/version change, and the lot leaves the member receipt list.
 Voiding is rejected while a later period is closed. Received metrics net RECEIPT
 and RECEIPT_REVERSAL deltas.
+Receipt quantity edits (including closed short orders and mistaken full
+confirmations) use an order-level adjustment command with reason, expected
+version and optional effective time for increases. It sets cumulative
+`receivedQuantity` per product, posts `RECEIPT_ADJUSTMENT` movements for
+decreases against existing active lots, creates a new immutable receipt lot for
+increases, updates warehouse onHand/reserved according to the resulting open or
+finalized status, re-derives the order status, and appends an
+`order_receipt_logs` row. Orders with a prior adjustment cannot be voided through
+receipt_voids; use the adjustment command instead.
 
 Order revenue: the revenue week is the Vietnam Monday week of `orders.approved_at`.
-Only fully RECEIVED orders contribute their `total_amount`; pending,
-approved-but-not-received, partial, cancelled, rejected and archived orders do not.
-Revenue and sold quantity are a live projection over orders, so a receipt confirmed
-in a later week still credits the approval week. COGS is the sum of item quantity ×
-unitCost; contribution is nullable when any cost line is missing. Employee reports,
-DECLARATION/REVERSAL movements, report completion and report extensions are removed;
-historical report rows and declaration movements are deleted.
+Only finalized orders (`RECEIVED` fully received, or `RECEIVED_SHORT` short-closed
+with no further compensation) contribute revenue, computed as
+sum(receivedQuantity × price) from the order line snapshots; sold quantity is the
+received quantity and COGS is sum(receivedQuantity × unitCost), nullable when a
+received line lacks cost. Pending, approved-but-not-received, partial
+(`PARTIALLY_RECEIVED`, awaiting top-up), cancelled, rejected and archived orders
+do not contribute. Revenue and sold quantity are a live projection over
+finalized orders, so a receipt confirmed in a later week still credits the
+approval week. Employee reports, DECLARATION/REVERSAL movements, report
+completion and report extensions are removed; historical report rows and
+declaration movements are deleted.
+Order statuses: PENDING, APPROVED, PARTIALLY_RECEIVED (short received, awaiting
+compensation), RECEIVED (full finalized), RECEIVED_SHORT (short finalized without
+compensation), REJECTED, CANCELLED. `POST /orders/:id/short-close` finalizes a
+PARTIALLY_RECEIVED order at current received quantities, releases the remaining
+reservation, and logs the action. `POST /orders/:id/receipts/adjustments` edits
+cumulative received quantities with reason/version and logs before/after status,
+quantities and received amounts. Every adjustment, short-close and void writes an
+`order_receipt_logs` row with actor snapshot, action, reason, before and after;
+admins can list them at `GET /orders/receipt-logs`.
 Period: id/revision/status OPEN|CLOSED; MemberPeriod: memberId/periodId,
 targetRevenue nullable/group snapshot (legacy extension/complete fields are unused).
 KpiPhase: id/startPeriod/endPeriod/weeklyTarget/reason/revision, configured by
@@ -63,10 +85,13 @@ Ngừng cấp. Every create, update, stock adjustment, activity, delete and rest
 appends an immutable product_revisions snapshot with actor, reason, revision and
 action. Restore clears the tombstone, increments the revision and records the
 restore event.
-OrderWeek: id/weekNumber/startDate/endDate/revision/locked/lockedAt/lockedBy/lockReason/createdBy; numbered weeks are
+OrderWeek: id/weekNumber/startDate/endDate/revision/locked/autoLocked/lockedAt/lockedBy/lockReason/createdBy; numbered weeks are
 Monday–Sunday, non-overlapping, unique number and chronologically ordered.
-Locking a week blocks new orders and pending amendments in that week
-(`ORDER_WEEK_LOCKED`) while preserving historical projections. The
+A week whose end date is before today in Vietnam time is automatically locked
+(`locked=true`, `autoLocked=true`), cannot be unlocked (`ORDER_WEEK_ENDED`), and
+cannot receive new orders or pending amendments (`ORDER_WEEK_LOCKED`);
+manual locking still blocks non-ended weeks while preserving historical
+projections. The member order dialog exposes only the nearest open week. The
 initial configuration seeds Tuần 1 (2026-12-07..2026-12-13) through Tuần 7
 (2027-01-18..2027-01-24). Order snapshot fields: orderWeekId/orderWeekNumber/
 orderWeekStart/orderWeekEnd/orderWeekSelected plus intendedPeriodId (set to
@@ -97,11 +122,14 @@ order-week snapshot and subject to the same `createdFrom/createdTo` creation
 date filter as other statistics.
 
 Order: id/memberId/memberName snapshot/intendedPeriodId/items snapshot/gifts snapshot/status/version/packedAt/packedBy.
-Orders are not editable after placement except the existing pending amendment and
-receiving workflow. Admin can mark an APPROVED/PARTIALLY_RECEIVED order as packed
-(or clear the marker) without changing status, stock, receipts or financial
-projections. The active order list is grouped by the memberName snapshot so
-multiple orders from one customer stay adjacent, newest first within a customer.
+API order DTO also returns server-computed orderedQuantity, receivedQuantity and
+receivedAmount so old/partial/short-closed orders always show ordered versus
+actually received goods. Orders are not editable after placement except the
+existing pending amendment and the receiving/correction workflow. Admin can mark
+an APPROVED/PARTIALLY_RECEIVED order as packed (or clear the marker) without
+changing status, stock, receipts or financial projections. The active order list
+excludes both finalized statuses RECEIVED and RECEIVED_SHORT unless
+includeReceived=true is requested for member history.
 Renaming a product updates productName snapshots on open orders
 (PENDING/APPROVED/PARTIALLY_RECEIVED) and bumps their version; it never changes
 quantity, price, allocation or status. Admin may archive a CANCELLED or REJECTED
@@ -124,12 +152,14 @@ that order-placement week. Each week also reports active distributors created
 before the week ends as eligibleMembers/orderedMembers; notOrderedMembers lists
 those without any order placed in that week, excluding REJECTED and CANCELLED
 orders. Each week also
-reports kpiChecks: the full ordered value (quantity × order price) of orders that
-are APPROVED, PARTIALLY_RECEIVED or RECEIVED for each member, grouped by the
-order-placement week (Saturday-before through Friday). PENDING orders are counted
-separately as pendingOrders and do not contribute to the KPI amount until an
-admin approves them; CANCELLED/REJECTED orders never contribute. The
-intendedPeriodId is not used for KPI grouping, so a Saturday order for the
+reports kpiChecks: the actual received value sum(receivedQuantity × order price)
+of orders that are APPROVED, PARTIALLY_RECEIVED, RECEIVED or RECEIVED_SHORT for
+each member, grouped by the order-placement week (Saturday-before through
+Friday). PENDING orders are counted separately as pendingOrders and do not
+contribute to the KPI amount until an admin approves them; CANCELLED/REJECTED
+orders never contribute. Approved orders with no receipt yet contribute zero
+until goods are actually received; partial receipts contribute the received
+quantity. The intendedPeriodId is not used for KPI grouping, so a Saturday order for the
 previous intended week still belongs to the upcoming KPI week. It is compared with the member-week
 target or the global KPI phase (frozen snapshot for closed weeks). belowKpi is
 true when a positive target exists and the order total is lower; the

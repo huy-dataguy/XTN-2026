@@ -193,6 +193,34 @@ function commerceRoutes(config = {}) {
       );
     },
   );
+  router.get(
+    "/orders/receipt-logs",
+    admin,
+    async (req, res) => {
+      const input = p.parse(
+        p.z
+          .object({
+            limit: p.z.coerce.number().int().min(1).max(200).default(50),
+            offset: p.z.coerce.number().int().min(0).max(100000).default(0),
+          })
+          .strict(),
+        req.query,
+      );
+      res.json(
+        await snapshot(async (tx) => {
+          const items = await repo.listOrderReceiptLogs(tx, input);
+          const total = await repo.countOrderReceiptLogs(tx);
+          return {
+            items,
+            total,
+            offset: input.offset,
+            limit: input.limit,
+            hasMore: input.offset + items.length < total,
+          };
+        }),
+      );
+    },
+  );
   router.get("/orders/:id", async (req, res) => {
     res.json(
       await snapshot(async (tx) => {
@@ -274,6 +302,18 @@ function commerceRoutes(config = {}) {
     "/orders/:id/receipts/corrections",
     mutate("order.receipt-correct", s.receiptCorrection, (req, input, tx) =>
       commerce.correctReceipts(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.post(
+    "/orders/:id/receipts/adjustments",
+    mutate("order.receipt-adjust", s.receiptAdjustment, (req, input, tx) =>
+      commerce.adjustReceipts(req.params.id, input, req.actor, tx),
+    ),
+  );
+  router.post(
+    "/orders/:id/short-close",
+    mutate("order.short-close", s.receiptShortClose, (req, input, tx) =>
+      commerce.shortCloseOrder(req.params.id, input, req.actor, tx),
     ),
   );
   router.post(

@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS xtn.orders (
   items jsonb NOT NULL DEFAULT '[]'::jsonb,
   gifts jsonb NOT NULL DEFAULT '[]'::jsonb,
   total_amount bigint NOT NULL DEFAULT 0,
-  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'REJECTED', 'CANCELLED')),
+  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'RECEIVED_SHORT', 'REJECTED', 'CANCELLED')),
   version integer NOT NULL DEFAULT 0,
   packed_at timestamptz,
   packed_by text,
@@ -103,6 +103,20 @@ CREATE TABLE IF NOT EXISTS xtn.receipt_voids (
   reason text NOT NULL,
   actor_id text,
   effective_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS xtn.order_receipt_logs (
+  id text PRIMARY KEY,
+  order_id text NOT NULL,
+  member_id text NOT NULL,
+  member_name text NOT NULL DEFAULT '',
+  actor_id text,
+  actor_name text NOT NULL DEFAULT '',
+  action text NOT NULL CHECK (action IN ('ADJUST_RECEIPT', 'SHORT_CLOSE', 'VOID_RECEIPT')),
+  reason text NOT NULL,
+  before jsonb NOT NULL DEFAULT '{}'::jsonb,
+  after jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -327,6 +341,8 @@ ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_number integer;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_start date;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_end date;
 ALTER TABLE xtn.orders ADD COLUMN IF NOT EXISTS order_week_selected boolean NOT NULL DEFAULT false;
+ALTER TABLE xtn.orders DROP CONSTRAINT IF EXISTS orders_status_check;
+ALTER TABLE xtn.orders ADD CONSTRAINT orders_status_check CHECK (status IN ('PENDING', 'APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'RECEIVED_SHORT', 'REJECTED', 'CANCELLED'));
 
 -- Orders created with the new "choose order week" flow store an explicit week
 -- selection. Older orders created through the legacy UI only sent
@@ -393,10 +409,22 @@ UPDATE xtn.orders o
         FROM xtn.audit_events a
        WHERE a.action = 'order.status:' || o.id
          AND a.after->>'status' = 'APPROVED'),
-     o.created_at
+     CASE
+       WHEN o.status IN ('APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED')
+         THEN o.created_at
+       ELSE NULL
+     END
    )
  WHERE o.approved_at IS NULL
-   AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED');
+   AND o.status IN ('APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CANCELLED')
+   AND (
+     o.status IN ('APPROVED', 'PARTIALLY_RECEIVED', 'RECEIVED')
+     OR EXISTS (
+       SELECT 1 FROM xtn.audit_events a
+        WHERE a.action = 'order.status:' || o.id
+          AND a.after->>'status' = 'APPROVED'
+     )
+   );
 
 -- Move legacy single assignees into the task_assignees join table once, then
 -- clear the old column so re-running the migration cannot re-add removed
@@ -460,6 +488,8 @@ CREATE INDEX IF NOT EXISTS receipts_member_effective_idx ON xtn.receipts (member
 CREATE INDEX IF NOT EXISTS receipts_order_idx ON xtn.receipts (order_id);
 CREATE INDEX IF NOT EXISTS receipts_product_idx ON xtn.receipts (product_id);
 CREATE INDEX IF NOT EXISTS receipt_voids_order_idx ON xtn.receipt_voids (order_id);
+CREATE INDEX IF NOT EXISTS order_receipt_logs_created_idx ON xtn.order_receipt_logs (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS order_receipt_logs_order_idx ON xtn.order_receipt_logs (order_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS reports_member_period_idx ON xtn.reports (member_id, period_id);
 CREATE INDEX IF NOT EXISTS reports_status_idx ON xtn.reports (period_id, status);
 CREATE INDEX IF NOT EXISTS reports_created_idx ON xtn.reports (created_at DESC, id DESC);

@@ -51,7 +51,7 @@ async function ok(path, method, body, token, key) {
 
 before(async () => {
   if (!enabled) return;
-  await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, reports, movements,
+  await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, order_receipt_logs, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
     system_guards, kpi_phases, kpi_snapshots, order_weeks, gift_items`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
@@ -667,10 +667,10 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     );
     assert.equal(kpiCheck.orders, 2);
     assert.equal(kpiCheck.pendingOrders, 0);
-    assert.equal(kpiCheck.amount, 300000);
-    assert.equal(kpiCheck.targetRevenue, 50000);
+    assert.equal(kpiCheck.amount, 0);
+    assert.equal(kpiCheck.targetRevenue, null);
     assert.equal(kpiCheck.belowKpi, false);
-    assert.equal(stats.week.checkedKpiMembers, 1);
+    assert.equal(stats.week.checkedKpiMembers, 0);
     assert.equal(stats.week.belowKpiMembers, 0);
     assert.equal(stats.week.unreceivedMembers, 1);
     assert.equal(stats.week.unreceivedQuantity, 15);
@@ -737,6 +737,11 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       ]),
       [["Sản phẩm thống kê", 10, 4]],
     );
+    const partialKpi = stats.week.kpiChecks.find(
+      (item) => item.memberName === "Alice",
+    );
+    assert.equal(partialKpi.amount, 80000);
+    assert.equal(partialKpi.quantity, 4);
     const partial = stats.week.unreceivedOrders.find(
       (item) => item.orderId === first.id,
     );
@@ -1417,6 +1422,26 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       second.id,
       new Date(weekStart + 2 * 86400000 + 10 * 3600000).toISOString(),
     ]);
+    const firstReceived = await ok(
+      `/orders/${first.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: kpiProduct.id, quantity: 6 }],
+        version: firstApproved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    const secondReceived = await ok(
+      `/orders/${second.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: kpiProduct.id, quantity: 6 }],
+        version: secondApproved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
     const mondayStats = await ok(
       `/orders/statistics?from=${W2}&to=${W2}&createdFrom=${W2}&createdTo=${W2}`,
       "GET",
@@ -1459,18 +1484,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
         )
       ).status,
       400,
-    );
-    await ok(
-      `/orders/${first.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: firstApproved.version },
-      token,
-    );
-    await ok(
-      `/orders/${second.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: secondApproved.version },
-      token,
     );
   });
 
@@ -1553,6 +1566,26 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       high.id,
       time(W2, 1),
     ]);
+    const lowReceived = await ok(
+      `/orders/${low.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: rangeProduct.id, quantity: 3 }],
+        version: lowApproved.version,
+        effectiveAt: time(W1, 1),
+      },
+      admin,
+    );
+    const highReceived = await ok(
+      `/orders/${high.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: rangeProduct.id, quantity: 9 }],
+        version: highApproved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
     const stats = await ok(
       `/orders/statistics?from=${W1}&to=${W2}`,
       "GET",
@@ -1576,18 +1609,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(week1.belowKpi, true);
     assert.equal(week2.amount, 90000);
     assert.equal(week2.belowKpi, false);
-    await ok(
-      `/orders/${low.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: lowApproved.version },
-      token,
-    );
-    await ok(
-      `/orders/${high.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: highApproved.version },
-      token,
-    );
   });
 
   await t.test("KPI ignores pending orders until approved", async () => {
@@ -1676,6 +1697,21 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     check = await statsFor();
     assert.equal(check.orders, 1);
     assert.equal(check.pendingOrders, 1);
+    assert.equal(check.amount, 0);
+    assert.equal(check.belowKpi, true);
+    const firstReceived = await ok(
+      `/orders/${first.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: pendingProduct.id, quantity: 6 }],
+        version: firstApproved.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
+    check = await statsFor();
+    assert.equal(check.orders, 1);
+    assert.equal(check.pendingOrders, 1);
     assert.equal(check.amount, 60000);
     assert.equal(check.belowKpi, true);
     const secondApproved = await ok(
@@ -1684,23 +1720,21 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       { status: "APPROVED", version: 0 },
       admin,
     );
+    const secondReceived = await ok(
+      `/orders/${second.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: pendingProduct.id, quantity: 6 }],
+        version: secondApproved.version,
+        effectiveAt: new Date().toISOString(),
+      },
+      admin,
+    );
     check = await statsFor();
     assert.equal(check.orders, 2);
     assert.equal(check.pendingOrders, 0);
     assert.equal(check.amount, 120000);
     assert.equal(check.belowKpi, false);
-    await ok(
-      `/orders/${first.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: firstApproved.version },
-      token,
-    );
-    await ok(
-      `/orders/${second.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: secondApproved.version },
-      token,
-    );
   });
 
   await t.test("KPI groups Saturday orders into the upcoming order week", async () => {
@@ -1788,13 +1822,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       undefined,
       admin,
     );
-    const check = stats.kpiRangeChecks.find(
-      (item) => item.memberId === satMember.id,
-    );
-    assert.equal(check.orders, 2);
-    assert.equal(check.amount, 190000);
-    assert.equal(check.targetRevenue, 100000);
-    assert.equal(check.belowKpi, false);
     const week2 = stats.weeks.find((week) => week.periodId === W2);
     assert.equal(
       week2.notOrderedMembers.some(
@@ -1808,6 +1835,39 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
       ).quantity,
       19,
     );
+    const satReceived = await ok(
+      `/orders/${saturday.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: satProduct.id, quantity: 10 }],
+        version: satApproved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    const monReceived = await ok(
+      `/orders/${monday.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: satProduct.id, quantity: 9 }],
+        version: monApproved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    const statsAfterReceipt = await ok(
+      `/orders/statistics?from=${W2}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const check = statsAfterReceipt.kpiRangeChecks.find(
+      (item) => item.memberId === satMember.id,
+    );
+    assert.equal(check.orders, 2);
+    assert.equal(check.amount, 190000);
+    assert.equal(check.targetRevenue, 100000);
+    assert.equal(check.belowKpi, false);
     const outside = await ok(
       `/orders/statistics?from=${W1}&to=${W1}`,
       "GET",
@@ -1817,18 +1877,6 @@ test("Postgres API port keeps inventory, reporting, idempotency and auth", {
     assert.equal(
       outside.kpiRangeChecks.some((item) => item.memberId === satMember.id),
       false,
-    );
-    await ok(
-      `/orders/${saturday.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: satApproved.version },
-      token,
-    );
-    await ok(
-      `/orders/${monday.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: monApproved.version },
-      token,
     );
   });
 
@@ -2186,7 +2234,7 @@ await t.test("tasks can assign one or many store owners", async () => {
       undefined,
       admin,
     );
-    assert.equal(find("Alice", W1).targetRevenue, 200000);
+    assert.equal(find("Alice", W1).targetRevenue, 300000);
     assert.equal(find("Alice", W2).targetRevenue, 50000);
     const after = await ok(`/kpi?from=${W1}&to=${W2}`, "GET", undefined, admin);
     assert.equal(after.phases[0].weeklyTarget, 300000);
@@ -2933,9 +2981,30 @@ await t.test(
     const kpiCheck = stats.kpiRangeChecks.find(
       (item) => item.memberId === weekMember.id,
     );
-    assert.equal(kpiCheck.amount, 100000);
-    assert.equal(kpiCheck.belowKpi, false);
-    assert.equal(kpiCheck.orderBreakdown[0].weekNumber, 1);
+    assert.equal(kpiCheck.amount, 0);
+    assert.equal(kpiCheck.belowKpi, true);
+    const weekReceived = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: weekProduct.id, quantity: 10 }],
+        version: approved.version,
+        effectiveAt: time(weekStart, 1),
+      },
+      admin,
+    );
+    const statsAfterReceipt = await ok(
+      `/orders/statistics?from=${weekStart}&to=${weekStart}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const kpiCheckAfter = statsAfterReceipt.kpiRangeChecks.find(
+      (item) => item.memberId === weekMember.id,
+    );
+    assert.equal(kpiCheckAfter.amount, 100000);
+    assert.equal(kpiCheckAfter.belowKpi, false);
+    assert.equal(kpiCheckAfter.orderBreakdown[0].weekNumber, 1);
     const fundraising = await ok(
       `/analytics/fundraising?from=${weekStart}&to=${weekStart}`,
       "GET",
@@ -2991,13 +3060,7 @@ await t.test(
       ).status,
       409,
     );
-    const cancelled = await ok(
-      `/orders/${order.id}/status`,
-      "PUT",
-      { status: "CANCELLED", version: approved.version },
-      token,
-    );
-    assert.equal(cancelled.status, "CANCELLED");
+    assert.equal(weekReceived.order.status, "RECEIVED");
   });
 
   await t.test("locked order weeks reject new orders and members can include received history", async () => {
@@ -3102,6 +3165,58 @@ await t.test(
     );
     assert.ok(listedHistory);
     assert.equal(listedHistory.status, "RECEIVED");
+  });
+
+  await t.test("ended order weeks lock automatically and cannot be reopened or ordered", async () => {
+    const plusDays = (iso, days) =>
+      new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000)
+        .toISOString()
+        .slice(0, 10);
+    const oldId = randomUUID().replace(/-/g, "").slice(0, 24);
+    const oldStart = plusDays(currentWeek, -7);
+    const oldEnd = plusDays(currentWeek, -1);
+    await query(
+      `INSERT INTO order_weeks
+         (id, week_number, start_date, end_date, revision, locked)
+       VALUES ($1, 99, $2::date, $3::date, 0, false)`,
+      [oldId, oldStart, oldEnd],
+    );
+    const weeks = await ok("/order-weeks", "GET", undefined, admin);
+    const oldWeek = weeks.items.find((week) => week.id === oldId);
+    assert.ok(oldWeek);
+    assert.equal(oldWeek.locked, true);
+    assert.equal(oldWeek.autoLocked, true);
+    const oldProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm tuần cũ",
+        price: 5000,
+        unitCost: 3000,
+        openingStock: 5,
+      },
+      admin,
+    );
+    const blocked = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: oldProduct.id, quantity: 1 }],
+        orderWeekId: oldId,
+      },
+      member,
+    );
+    assert.equal(blocked.status, 409);
+    assert.equal(blocked.data.code, "ORDER_WEEK_LOCKED");
+    const unlockBlocked = await request(
+      `/order-weeks/${oldId}/lock`,
+      "POST",
+      { locked: false, version: oldWeek.revision },
+      admin,
+    );
+    assert.equal(unlockBlocked.status, 409);
+    assert.equal(unlockBlocked.data.code, "ORDER_WEEK_ENDED");
+    await query("DELETE FROM order_weeks WHERE id = $1", [oldId]);
   });
 
   await t.test("gift catalog, order gifts and weekly gift summary respect the feature toggle", async () => {
@@ -3690,5 +3805,333 @@ await t.test(
     assert.deepEqual(kept.gifts, [
       { giftItemId: null, giftName: "Quà cũ", quantity: 2 },
     ]);
+  });
+
+  await t.test("partial receipts can be topped up or short-closed with logged corrections", async () => {
+    const password = "receipt-adjust-2026";
+    const adjustMember = await repo.createUser(undefined, {
+      username: "receipt_adjust",
+      name: "Thành viên nhận thiếu",
+      role: "DISTRIBUTOR",
+      group: "Tài Chính",
+      password: await bcrypt.hash(password, 4),
+      createdAt: time(W1, 0),
+    });
+    const token = (
+      await ok(
+        "/auth/login",
+        "POST",
+        { username: "receipt_adjust", password },
+        null,
+      )
+    ).token;
+    const adjustProduct = await ok(
+      "/products",
+      "POST",
+      {
+        name: "Sản phẩm nhận thiếu",
+        price: 10000,
+        unitCost: 6000,
+        openingStock: 20,
+      },
+      admin,
+    );
+    const warehouseOf = async () =>
+      (await ok("/inventory", "GET", undefined, admin)).warehouse.find(
+        (item) => item.id === adjustProduct.id,
+      );
+    const revenueOf = async () => {
+      const analytics = await ok(
+        `/analytics/weekly?from=${W2}&to=${W2}`,
+        "GET",
+        undefined,
+        admin,
+      );
+      return analytics.rows.find(
+        (row) =>
+          row.memberId === adjustMember.id && row.periodId === W2,
+      );
+    };
+    const kpiOf = async () => {
+      const stats = await ok(
+        `/orders/statistics?from=${W2}&to=${W2}`,
+        "GET",
+        undefined,
+        admin,
+      );
+      return stats.kpiRangeChecks.find(
+        (check) => check.memberId === adjustMember.id,
+      );
+    };
+
+    const order = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, quantity: 10 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      order.id,
+      time(W2, 1),
+    ]);
+    const approved = await ok(
+      `/orders/${order.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    await query("UPDATE orders SET approved_at = $2 WHERE id = $1", [
+      order.id,
+      time(W2, 1),
+    ]);
+    const partial = await ok(
+      `/orders/${order.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, quantity: 8 }],
+        version: approved.version,
+        effectiveAt: time(W2, 1),
+      },
+      admin,
+    );
+    assert.equal(partial.order.status, "PARTIALLY_RECEIVED");
+    assert.equal(partial.order.orderedQuantity, 10);
+    assert.equal(partial.order.receivedQuantity, 8);
+    assert.equal(partial.order.receivedAmount, 80000);
+    assert.equal((await revenueOf()).revenue, 0);
+    let kpi = await kpiOf();
+    assert.equal(kpi.amount, 80000);
+    assert.equal(kpi.quantity, 8);
+    let warehouse = await warehouseOf();
+    assert.equal(warehouse.onHand, 12);
+    assert.equal(warehouse.reserved, 2);
+    assert.equal(warehouse.available, 10);
+
+    const shortClosed = await ok(
+      `/orders/${order.id}/short-close`,
+      "POST",
+      { version: partial.order.version, reason: "Khách chốt nhận thiếu" },
+      admin,
+    );
+    assert.equal(shortClosed.order.status, "RECEIVED_SHORT");
+    assert.equal(shortClosed.order.receivedQuantity, 8);
+    assert.equal(shortClosed.order.receivedAmount, 80000);
+    assert.match(shortClosed.log.actorName, /Admin/);
+    warehouse = await warehouseOf();
+    assert.equal(warehouse.onHand, 12);
+    assert.equal(warehouse.reserved, 0);
+    assert.equal(warehouse.available, 12);
+    const shortRevenue = await revenueOf();
+    assert.equal(shortRevenue.revenue, 80000);
+    assert.equal(shortRevenue.sold, 8);
+    assert.equal(shortRevenue.contribution, 32000);
+    kpi = await kpiOf();
+    assert.equal(kpi.amount, 80000);
+    assert.equal(kpi.quantity, 8);
+    const activeList = await ok("/orders?limit=200", "GET", undefined, admin);
+    assert.equal(
+      activeList.items.some((item) => item.id === order.id),
+      false,
+    );
+    const memberHistory = await ok(
+      "/orders?limit=200&includeReceived=true",
+      "GET",
+      undefined,
+      token,
+    );
+    const historyOrder = memberHistory.items.find(
+      (item) => item.id === order.id,
+    );
+    assert.equal(historyOrder.status, "RECEIVED_SHORT");
+    assert.equal(historyOrder.items[0].quantity, 10);
+    assert.equal(historyOrder.items[0].receivedQuantity, 8);
+    assert.equal(historyOrder.receivedAmount, 80000);
+
+    let logs = await ok(
+      "/orders/receipt-logs?limit=50&offset=0",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.ok(logs.total >= 1);
+    assert.equal(
+      (
+        await request(
+          "/orders/receipt-logs?limit=50&offset=0",
+          "GET",
+          undefined,
+          token,
+        )
+      ).status,
+      403,
+    );
+    const orderLogs = () =>
+      ok(
+        "/orders/receipt-logs?limit=50&offset=0",
+        "GET",
+        undefined,
+        admin,
+      ).then((response) =>
+        response.items.filter((log) => log.orderId === order.id),
+      );
+    let ownLogs = await orderLogs();
+    assert.equal(ownLogs.length, 1);
+    assert.equal(ownLogs[0].action, "SHORT_CLOSE");
+    assert.equal(ownLogs[0].reason, "Khách chốt nhận thiếu");
+    assert.equal(ownLogs[0].actorName, "Admin");
+    assert.equal(ownLogs[0].before.status, "PARTIALLY_RECEIVED");
+    assert.equal(ownLogs[0].after.status, "RECEIVED_SHORT");
+
+    const toppedUp = await ok(
+      `/orders/${order.id}/receipts/adjustments`,
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, receivedQuantity: 10 }],
+        version: shortClosed.order.version,
+        reason: "Khách nhận bù 2 sản phẩm",
+        closeShort: false,
+        effectiveAt: time(W2, 2),
+      },
+      admin,
+    );
+    assert.equal(toppedUp.order.status, "RECEIVED");
+    assert.equal(toppedUp.order.receivedQuantity, 10);
+    assert.equal(toppedUp.order.receivedAmount, 100000);
+    assert.equal(toppedUp.receipts.length, 1);
+    assert.equal(toppedUp.receipts[0].quantity, 2);
+    warehouse = await warehouseOf();
+    assert.equal(warehouse.onHand, 10);
+    assert.equal(warehouse.reserved, 0);
+    const fullRevenue = await revenueOf();
+    assert.equal(fullRevenue.revenue, 100000);
+    assert.equal(fullRevenue.sold, 10);
+    assert.equal(fullRevenue.contribution, 40000);
+    ownLogs = await orderLogs();
+    assert.equal(ownLogs.length, 2);
+    assert.equal(ownLogs[0].action, "ADJUST_RECEIPT");
+    assert.equal(ownLogs[0].before.receivedQuantity, 8);
+    assert.equal(ownLogs[0].after.receivedQuantity, 10);
+
+    const mistake = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, quantity: 5 }],
+        intendedPeriodId: W2,
+      },
+      token,
+    );
+    await query("UPDATE orders SET created_at = $2 WHERE id = $1", [
+      mistake.id,
+      time(W2, 2),
+    ]);
+    const mistakeApproved = await ok(
+      `/orders/${mistake.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    await query("UPDATE orders SET approved_at = $2 WHERE id = $1", [
+      mistake.id,
+      time(W2, 2),
+    ]);
+    const mistakenFull = await ok(
+      `/orders/${mistake.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, quantity: 5 }],
+        version: mistakeApproved.version,
+        effectiveAt: time(W2, 2),
+      },
+      admin,
+    );
+    assert.equal(mistakenFull.order.status, "RECEIVED");
+    assert.equal((await revenueOf()).revenue, 150000);
+    const correctedShort = await ok(
+      `/orders/${mistake.id}/receipts/adjustments`,
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, receivedQuantity: 3 }],
+        version: mistakenFull.order.version,
+        reason: "Bấm nhầm xác nhận đủ, thực nhận 3",
+        closeShort: true,
+      },
+      admin,
+    );
+    assert.equal(correctedShort.order.status, "RECEIVED_SHORT");
+    assert.equal(correctedShort.order.receivedQuantity, 3);
+    assert.equal(correctedShort.order.receivedAmount, 30000);
+    warehouse = await warehouseOf();
+    assert.equal(warehouse.onHand, 7);
+    assert.equal(warehouse.reserved, 0);
+    const correctedRevenue = await revenueOf();
+    assert.equal(correctedRevenue.revenue, 130000);
+    assert.equal(correctedRevenue.sold, 13);
+    const correctedLogs = (
+      await ok(
+        "/orders/receipt-logs?limit=50&offset=0",
+        "GET",
+        undefined,
+        admin,
+      )
+    ).items.filter((log) => log.orderId === mistake.id);
+    assert.equal(correctedLogs.length, 1);
+    assert.equal(correctedLogs[0].action, "ADJUST_RECEIPT");
+    assert.equal(correctedLogs[0].before.receivedQuantity, 5);
+    assert.equal(correctedLogs[0].after.receivedQuantity, 3);
+    assert.equal(correctedLogs[0].after.status, "RECEIVED_SHORT");
+    assert.equal(correctedLogs[0].actorName, "Admin");
+
+    const reopened = await ok(
+      `/orders/${mistake.id}/receipts/adjustments`,
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, receivedQuantity: 4 }],
+        version: correctedShort.order.version,
+        reason: "Mở lại chờ nhận bù 1 sản phẩm",
+        closeShort: false,
+        effectiveAt: time(W2, 3),
+      },
+      admin,
+    );
+    assert.equal(reopened.order.status, "PARTIALLY_RECEIVED");
+    assert.equal(reopened.order.receivedQuantity, 4);
+    warehouse = await warehouseOf();
+    assert.equal(warehouse.onHand, 6);
+    assert.equal(warehouse.reserved, 1);
+    assert.equal((await revenueOf()).revenue, 100000);
+    kpi = await kpiOf();
+    assert.equal(kpi.amount, 140000);
+    assert.equal(kpi.quantity, 14);
+    const finalReceipt = await ok(
+      `/orders/${mistake.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: adjustProduct.id, quantity: 1 }],
+        version: reopened.order.version,
+        effectiveAt: time(W2, 3),
+      },
+      admin,
+    );
+    assert.equal(finalReceipt.order.status, "RECEIVED");
+    warehouse = await warehouseOf();
+    assert.equal(warehouse.onHand, 5);
+    assert.equal(warehouse.reserved, 0);
+    assert.equal((await revenueOf()).revenue, 150000);
+    kpi = await kpiOf();
+    assert.equal(kpi.amount, 150000);
+    assert.equal(kpi.quantity, 15);
+    logs = await ok(
+      "/orders/receipt-logs?limit=50&offset=0",
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.ok(
+      logs.items.filter((log) => log.orderId === mistake.id).length >= 2,
+    );
   });
 });

@@ -1,6 +1,11 @@
 const repo = require("../infrastructure/repository");
 const { objectId } = require("../infrastructure/db");
-const { fail, parse, week } = require("../domain/policy");
+const { fail, parse, week, todayKey } = require("../domain/policy");
+
+function effectiveWeek(week, today = todayKey()) {
+  const autoLocked = week.endDate < today;
+  return { ...week, locked: week.locked || autoLocked, autoLocked };
+}
 
 function addDays(iso, days) {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000)
@@ -46,21 +51,26 @@ function validateOrder(existing, candidate) {
 }
 
 async function list(tx) {
-  return repo.listOrderWeeks(tx);
+  const today = todayKey();
+  return (await repo.listOrderWeeks(tx)).map((week) =>
+    effectiveWeek(week, today),
+  );
 }
 
 async function create(actor, input, tx) {
   validateWindow(input.startDate, input.endDate);
   const existing = await repo.listOrderWeeks(tx);
   validateOrder(existing, { ...input, id: null });
-  return repo.createOrderWeek(tx, {
-    id: objectId(),
-    weekNumber: input.weekNumber,
-    startDate: input.startDate,
-    endDate: input.endDate,
-    revision: 0,
-    createdBy: actor.id,
-  });
+  return effectiveWeek(
+    await repo.createOrderWeek(tx, {
+      id: objectId(),
+      weekNumber: input.weekNumber,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      revision: 0,
+      createdBy: actor.id,
+    }),
+  );
 }
 
 async function update(actor, input, tx) {
@@ -77,10 +87,12 @@ async function update(actor, input, tx) {
   validateWindow(next.startDate, next.endDate);
   const existing = await repo.listOrderWeeks(tx);
   validateOrder(existing, next);
-  return repo.saveOrderWeek(tx, {
-    ...next,
-    revision: current.revision + 1,
-  });
+  return effectiveWeek(
+    await repo.saveOrderWeek(tx, {
+      ...next,
+      revision: current.revision + 1,
+    }),
+  );
 }
 
 async function setLock(actor, input, tx) {
@@ -88,13 +100,23 @@ async function setLock(actor, input, tx) {
   if (!current) fail(404, "NOT_FOUND", "Không tìm thấy cấu hình tuần");
   if (current.revision !== input.version)
     fail(409, "VERSION_CONFLICT", "Cấu hình tuần đã thay đổi; tải lại trước khi khóa");
-  if (current.locked === input.locked) return current;
-  return repo.setOrderWeekLock(tx, current.id, {
-    locked: input.locked,
-    actorId: actor.id,
-    reason: input.reason || (input.locked ? "Khóa đặt hàng tuần" : "Mở khóa tuần"),
-    revision: current.revision + 1,
-  });
+  const today = todayKey();
+  if (!input.locked && current.endDate < today)
+    fail(
+      409,
+      "ORDER_WEEK_ENDED",
+      "Tuần đã kết thúc nên tự động khóa; không thể mở khóa để đặt hàng",
+    );
+  if (current.locked === input.locked) return effectiveWeek(current, today);
+  return effectiveWeek(
+    await repo.setOrderWeekLock(tx, current.id, {
+      locked: input.locked,
+      actorId: actor.id,
+      reason: input.reason || (input.locked ? "Khóa đặt hàng tuần" : "Mở khóa tuần"),
+      revision: current.revision + 1,
+    }),
+    today,
+  );
 }
 
 async function remove(input, tx) {
@@ -109,7 +131,15 @@ async function remove(input, tx) {
       "Tuần đã có đơn hàng, không thể xóa; có thể sửa số thứ tự hoặc khoảng ngày",
     );
   const deleted = await repo.deleteOrderWeek(tx, current.id);
-  return { id: deleted.id, deleted: true, week: deleted };
+  return { id: deleted.id, deleted: true, week: effectiveWeek(deleted) };
 }
 
-module.exports = { list, create, update, setLock, remove, validateWindow };
+module.exports = {
+  list,
+  create,
+  update,
+  setLock,
+  remove,
+  validateWindow,
+  effectiveWeek,
+};

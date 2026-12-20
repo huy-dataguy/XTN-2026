@@ -162,6 +162,26 @@ function receiptVoidRow(r) {
     createdAt: r.created_at,
   };
 }
+function orderReceiptLogRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    orderId: r.order_id,
+    memberId: r.member_id,
+    memberName: r.member_name || "",
+    actorId: r.actor_id || null,
+    actorName: r.actor_name || "",
+    action: r.action,
+    reason: r.reason,
+    before: r.before || null,
+    after: r.after || null,
+    orderWeekNumber:
+      r.order_week_number == null ? null : Number(r.order_week_number),
+    orderWeekStart: dateKey(r.order_week_start),
+    orderWeekEnd: dateKey(r.order_week_end),
+    createdAt: r.created_at,
+  };
+}
 function reportRow(r) {
   if (!r) return null;
   return {
@@ -902,7 +922,7 @@ async function listOrders(
     ? "o.created_at DESC, o.id DESC"
     : "o.member_name ASC, o.created_at DESC, o.id DESC";
   const where = ["o.schema_version = 1", "o.deleted_at IS NULL"];
-  if (!includeReceived) where.push("o.status <> 'RECEIVED'");
+  if (!includeReceived) where.push("o.status NOT IN ('RECEIVED', 'RECEIVED_SHORT')");
   const params = [];
   if (memberId) {
     params.push(memberId);
@@ -1061,17 +1081,21 @@ async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
               o.total_amount, o.created_at,
               COALESCE(u.group_name, '') AS group_name,
               ${orderWeekSql("o")} AS period_id,
-              COALESCE(
-                (
-                  SELECT sum((item->>'quantity')::int)
-                    FROM jsonb_array_elements(o.items) item
-                   WHERE jsonb_typeof(item) = 'object'
-                     AND (item->>'quantity') ~ '^[0-9]{1,9}$'
-                ),
-                0
-              )::int AS quantity
+              COALESCE(lines.quantity, 0)::int AS quantity,
+              COALESCE(lines.received_quantity, 0)::int AS received_quantity,
+              COALESCE(lines.received_amount, 0)::bigint AS received_amount
          FROM orders o
          LEFT JOIN users u ON u.id = o.member_id
+         LEFT JOIN LATERAL (
+           SELECT sum((item->>'quantity')::int) AS quantity,
+                  sum(COALESCE((item->>'receivedQuantity')::int, 0)) AS received_quantity,
+                  sum(COALESCE((item->>'receivedQuantity')::int, 0) * (item->>'price')::bigint) AS received_amount
+             FROM jsonb_array_elements(o.items) item
+            WHERE jsonb_typeof(item) = 'object'
+              AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+              AND (item->>'price') ~ '^[0-9]{1,15}$'
+              AND COALESCE(item->>'receivedQuantity', '0') ~ '^[0-9]{1,9}$'
+         ) lines ON true
         WHERE o.schema_version = 1
           AND o.deleted_at IS NULL
           AND o.status NOT IN ('REJECTED', 'CANCELLED')
@@ -1079,7 +1103,8 @@ async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
           AND ($3::timestamptz IS NULL OR o.created_at < $3)
      )
      SELECT period_id, member_id, member_name, group_name, order_id,
-            status, total_amount, created_at, quantity
+            status, total_amount, created_at, quantity, received_quantity,
+            received_amount
        FROM kpi_orders
       WHERE period_id = ANY($1)
       ORDER BY period_id, member_id, created_at, order_id`,
@@ -1092,8 +1117,12 @@ async function kpiOrdersByWeek(executor, periodIds, createdRange = {}) {
     group: row.group_name,
     orderId: row.order_id,
     status: row.status,
-    amount: Number(row.total_amount),
-    quantity: row.quantity,
+    amount: Number(row.received_amount),
+    receivedAmount: Number(row.received_amount),
+    orderedAmount: Number(row.total_amount),
+    quantity: row.received_quantity,
+    receivedQuantity: row.received_quantity,
+    orderedQuantity: row.quantity,
     createdAt: row.created_at,
   }));
 }
@@ -1106,7 +1135,7 @@ async function weeklyOrderRevenue(
   const rows = await many(
     executor,
     `WITH lines AS (
-       SELECT o.id AS order_id, o.member_id, o.total_amount,
+       SELECT o.id AS order_id, o.member_id,
               to_char(
                 date_trunc(
                   'week',
@@ -1115,34 +1144,41 @@ async function weeklyOrderRevenue(
                 ),
                 'YYYY-MM-DD'
               ) AS period_id,
-              (item->>'quantity')::int AS quantity,
+              COALESCE((item->>'receivedQuantity')::int, 0) AS quantity,
+              (item->>'price')::bigint AS price,
               (item->>'unitCost')::bigint AS unit_cost
          FROM orders o
          CROSS JOIN LATERAL jsonb_array_elements(o.items) item
         WHERE o.schema_version = 1
           AND o.deleted_at IS NULL
-          AND o.status = 'RECEIVED'
+          AND o.status IN ('RECEIVED', 'RECEIVED_SHORT')
           AND ($2::text[] IS NULL OR o.member_id = ANY($2))
           AND ($3::timestamptz IS NULL OR COALESCE(o.approved_at, o.created_at) >= $3)
           AND ($4::timestamptz IS NULL OR COALESCE(o.approved_at, o.created_at) < $4)
           AND jsonb_typeof(item) = 'object'
           AND item ? 'productId'
           AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+          AND COALESCE(item->>'receivedQuantity', '0') ~ '^[0-9]{1,9}$'
+          AND (item->>'price') ~ '^[0-9]{1,15}$'
+     ),
+     received_lines AS (
+       SELECT * FROM lines WHERE quantity > 0
      ),
      per_order AS (
-       SELECT order_id, member_id, period_id, total_amount,
+       SELECT order_id, member_id, period_id,
               sum(quantity)::int AS quantity,
+              sum(quantity * price)::bigint AS revenue,
               CASE
                 WHEN count(*) FILTER (WHERE unit_cost IS NULL) > 0 THEN NULL
                 ELSE sum(quantity * unit_cost)::bigint
               END AS cogs
-         FROM lines
-        GROUP BY order_id, member_id, period_id, total_amount
+         FROM received_lines
+        GROUP BY order_id, member_id, period_id
      )
      SELECT member_id, period_id,
             count(*)::int AS order_count,
             sum(quantity)::int AS quantity,
-            sum(total_amount)::bigint AS revenue,
+            sum(revenue)::bigint AS revenue,
             sum(cogs)::bigint AS cogs,
             count(*) FILTER (WHERE cogs IS NULL)::int AS missing_cost_orders
        FROM per_order
@@ -1314,7 +1350,7 @@ async function receivedOrdersByWeek(executor, periodIds, createdRange = {}) {
                 'receivedQuantity', l.received_quantity
               )
               ORDER BY COALESCE(p.name, l.snapshot_name, ''), l.product_id
-            ) FILTER (WHERE l.received_quantity > 0) AS lines
+            ) AS lines
        FROM received_orders ro
        JOIN lines l ON l.order_id = ro.order_id
        JOIN receipt_info ri ON ri.order_id = ro.order_id
@@ -1345,6 +1381,10 @@ async function receivedOrdersByWeek(executor, periodIds, createdRange = {}) {
     remainingQuantity: ["APPROVED", "PARTIALLY_RECEIVED"].includes(row.status)
       ? Math.max(row.ordered_quantity - row.received_quantity, 0)
       : 0,
+    shortfallQuantity:
+      row.status === "RECEIVED_SHORT"
+        ? Math.max(row.ordered_quantity - row.received_quantity, 0)
+        : 0,
     lines: row.lines || [],
   }));
 }
@@ -1507,6 +1547,81 @@ async function createReceiptVoid(executor, data) {
       ],
     ),
   );
+}
+async function listActiveReceiptBalancesForAdjustment(
+  executor,
+  orderId,
+  productId,
+) {
+  const rows = await many(
+    executor,
+    `SELECT r.*,
+            COALESCE(sum(m.sellable_delta), 0)::int AS adjustment_delta
+       FROM receipts r
+       LEFT JOIN movements m
+         ON m.lot_id = r.id AND m.kind = 'RECEIPT_ADJUSTMENT'
+      WHERE r.order_id = $1
+        AND r.product_id = $2
+        AND NOT EXISTS (SELECT 1 FROM receipt_voids v WHERE v.receipt_id = r.id)
+      GROUP BY r.id
+      ORDER BY r.effective_at DESC, r.id DESC`,
+    [orderId, productId],
+  );
+  return rows.map((row) => ({
+    ...receiptRow(row),
+    adjustmentDelta: Number(row.adjustment_delta || 0),
+  }));
+}
+async function countReceiptAdjustments(executor, receiptId) {
+  const row = await one(
+    executor,
+    `SELECT count(*)::int AS count
+       FROM movements
+      WHERE lot_id = $1 AND kind = 'RECEIPT_ADJUSTMENT'`,
+    [receiptId],
+  );
+  return row.count;
+}
+async function createOrderReceiptLog(executor, data) {
+  const row = await one(
+    executor,
+    `INSERT INTO order_receipt_logs
+       (id, order_id, member_id, member_name, actor_id, actor_name, action,
+        reason, before, after)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
+    [
+      data.id || objectId(),
+      data.orderId,
+      data.memberId,
+      data.memberName || "",
+      data.actorId || null,
+      data.actorName || "",
+      data.action,
+      data.reason,
+      json(data.before),
+      json(data.after),
+    ],
+  );
+  return orderReceiptLogRow(row);
+}
+async function listOrderReceiptLogs(executor, { limit, offset }) {
+  const rows = await many(
+    executor,
+    `SELECT l.*, o.order_week_number, o.order_week_start, o.order_week_end
+       FROM order_receipt_logs l
+       LEFT JOIN orders o ON o.id = l.order_id
+      ORDER BY l.created_at DESC, l.id DESC
+      OFFSET $1 LIMIT $2`,
+    [offset, limit],
+  );
+  return rows.map(orderReceiptLogRow);
+}
+async function countOrderReceiptLogs(executor) {
+  const row = await one(
+    executor,
+    "SELECT count(*)::int AS count FROM order_receipt_logs",
+  );
+  return row.count;
 }
 async function activeReportReferencesLot(executor, lotId) {
   return reportRow(
@@ -2162,6 +2277,11 @@ module.exports = {
   listReceiptsByOrder,
   getReceiptVoid,
   createReceiptVoid,
+  listActiveReceiptBalancesForAdjustment,
+  countReceiptAdjustments,
+  createOrderReceiptLog,
+  listOrderReceiptLogs,
+  countOrderReceiptLogs,
   activeReportReferencesLot,
   createReport,
   getReportForUpdate,

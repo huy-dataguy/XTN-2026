@@ -1,5 +1,39 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-20 (receipt short-close, actual-received KPI, logged corrections):
+orders may be finalized short without compensation (`RECEIVED_SHORT`) from a
+PARTIALLY_RECEIVED order via `POST /api/v1/orders/:id/short-close` with reason
+and version; remaining reservation is released. Revenue is recognized only when
+an order is finalized (`RECEIVED` or `RECEIVED_SHORT`) and is computed from
+actual received quantities × snapshot price, with COGS/sold also using received
+quantities; `PARTIALLY_RECEIVED` awaiting top-up contributes zero revenue.
+Member KPI and weekly KPI projections count actual received value
+(`receivedQuantity × price`) for approved orders, so partial receipts already
+count but un-received quantity does not. Any finalized/partial/mistaken
+confirmation can be edited via
+`POST /api/v1/orders/:id/receipts/adjustments` (`items` cumulative received
+quantities, `version`, `reason`, optional `closeShort` and `effectiveAt` for
+increases), which logs before/after snapshots with actor name, reason and
+changes in `order_receipt_logs`; admins list them at
+`GET /api/v1/orders/receipt-logs`. Every short-close, quantity adjustment and
+legacy receipt void appends a log row. The web adds a separate admin tab
+“Lịch sử sửa xác nhận” when logs exist, plus “Xác nhận nhận bù”, “Chốt nhận
+thiếu”, and the editable confirmation dialog; old/partial/short orders show
+ordered versus actually received quantities and received value. Schema adds
+`orders.status` value `RECEIVED_SHORT` and table `order_receipt_logs`.
+`contracts/requests.v1.json` is regenerated.
+
+Update 2026-12-20: an order week is automatically locked once its end date is
+before today in Vietnam time, even if no admin lock is stored; the API returns
+`locked=true` and `autoLocked=true`, order creation/amendment in an ended week
+returns `409 ORDER_WEEK_LOCKED`, and unlocking an ended week returns
+`409 ORDER_WEEK_ENDED`. The member order dialog no longer lists all weeks: it
+shows a read-only field with only the nearest open week (the current week when
+open, otherwise the next open week) and submits that week automatically, so
+members cannot forget or select an old week. Editing an order from a locked week
+moves it to the displayed open week with an explicit notice. Admins still lock
+or unlock non-ended weeks manually.
+
 Update 2026-12-18: optional gift add-ons are controlled by
 `FEATURE_GIFTS_ENABLED` (default off; exposed read-only at
 `/api/v1/public/config`). When disabled, gift catalog endpoints and gift-bearing

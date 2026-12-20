@@ -92,6 +92,7 @@ export interface OrderWeek {
   endDate: string;
   revision: number;
   locked: boolean;
+  autoLocked?: boolean;
   lockedAt?: string | null;
   lockedBy?: string | null;
   lockReason?: string | null;
@@ -111,6 +112,9 @@ export interface Order {
   items: OrderLine[];
   gifts: OrderGift[];
   totalAmount: number;
+  orderedQuantity?: number;
+  receivedQuantity?: number;
+  receivedAmount?: number;
   version: number;
   packedAt?: string | null;
   packedBy?: string | null;
@@ -120,6 +124,7 @@ export interface Order {
     | "APPROVED"
     | "PARTIALLY_RECEIVED"
     | "RECEIVED"
+    | "RECEIVED_SHORT"
     | "REJECTED"
     | "CANCELLED";
   deletedAt?: string | null;
@@ -189,6 +194,7 @@ export interface OrderStatReceivedOrder {
   orderedQuantity: number;
   receivedQuantity: number;
   remainingQuantity: number;
+  shortfallQuantity?: number;
   lines: OrderStatReceivedLine[];
 }
 export interface OrderStatKpiOrder {
@@ -196,6 +202,9 @@ export interface OrderStatKpiOrder {
   weekNumber?: number | null;
   orderId: string;
   amount: number;
+  orderedAmount?: number;
+  quantity?: number;
+  orderedQuantity?: number;
   status: Order["status"];
   createdAt: string;
 }
@@ -329,6 +338,37 @@ export interface Receipt {
   voidReason: string | null;
   voidEffectiveAt: string | null;
   voidedAt: string | null;
+}
+export interface ReceiptLogSnapshot {
+  status: Order["status"];
+  orderedQuantity: number;
+  receivedQuantity: number;
+  orderedAmount: number;
+  receivedAmount: number;
+  items: {
+    productId: string;
+    productName: string;
+    quantity: number;
+    receivedQuantity: number;
+    price: number;
+    receivedAmount: number;
+  }[];
+}
+export interface OrderReceiptLog {
+  id: string;
+  orderId: string;
+  memberId: string;
+  memberName: string;
+  actorId: string | null;
+  actorName: string;
+  action: "ADJUST_RECEIPT" | "SHORT_CLOSE" | "VOID_RECEIPT";
+  reason: string;
+  before: ReceiptLogSnapshot;
+  after: ReceiptLogSnapshot;
+  orderWeekNumber: number | null;
+  orderWeekStart: string | null;
+  orderWeekEnd: string | null;
+  createdAt: string;
 }
 export interface Inventory {
   warehouse: Warehouse[];
