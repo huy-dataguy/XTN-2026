@@ -24,7 +24,15 @@ bảng `order_receipt_logs` và giá trị trạng thái `RECEIVED_SHORT`; đã 
 `contracts/requests.v1.json`. Đã kiểm chứng: chạy migration PostgreSQL tạm,
 40/40 test tích hợp (thêm test nhận thiếu/chốt thiếu/nhận bù/sửa xác nhận bấm
 nhầm/log diễn viên và doanh thu–KPI theo thực nhận), unit test backend,
-typecheck/lint/build frontend. Chưa deploy production trong lần này.
+typecheck/lint/build frontend. Đã deploy production ngày 2026-12-20: API
+https://xtn-api.vercel.app (`dpl_5tyeJoznZdNdM3URPYFfSr3gqLbf`, migration chạy
+trong build tạo bảng `order_receipt_logs`, 2 index, ràng buộc trạng thái có
+`RECEIVED_SHORT`), web https://volunteer-vovinam-hcmute.vercel.app
+(`dpl_HNnXZ2bmbnzHq4q8XugipVH5r5WW`). So sánh trước/sau deploy: 22/22 bảng
+Neon trùng count + MD5 từng dòng (0 khác biệt; 113 đơn, 425 đợt nhận, 967
+movement, 569 audit… giữ nguyên); chỉ thêm bảng/index/ràng buộc mới, không sửa
+dòng dữ liệu nào. Bằng chứng chi tiết:
+`docs/redesign/evidence/receipt-short-close/deployment-2026-12-20.md`.
 
 Cập nhật 2026-12-20 (tự động khóa tuần cũ + chỉ hiện tuần đang mở gần nhất):
 tuần đặt hàng đã kết thúc (ngày kết thúc trước ngày hôm nay theo giờ Việt Nam)
