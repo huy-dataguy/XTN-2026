@@ -2333,15 +2333,13 @@ function OrderDialog({
         .map((gift) => [gift.giftItemId as string, gift.quantity]),
     ),
   );
-  const [customGifts, setCustomGifts] = useState<
+  const [legacyCustomGifts, setLegacyCustomGifts] = useState<
     { name: string; quantity: number }[]
   >(() =>
     (editing?.gifts || [])
       .filter((gift) => !gift.giftItemId)
       .map((gift) => ({ name: gift.giftName, quantity: gift.quantity })),
   );
-  const [newGiftName, setNewGiftName] = useState("");
-  const [newGiftQty, setNewGiftQty] = useState(1);
   const write = useWrite();
   const visible = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -2384,7 +2382,7 @@ function OrderDialog({
     allGiftRows.reduce(
       (sum, gift) => sum + (giftQuantities[gift.id] || 0),
       0,
-    ) + customGifts.reduce((sum, gift) => sum + gift.quantity, 0);
+    ) + legacyCustomGifts.reduce((sum, gift) => sum + gift.quantity, 0);
 
   const setQuantity = (id: string, value: number) =>
     setCart((prev) => ({ ...prev, [id]: Math.max(0, value) }));
@@ -2393,28 +2391,6 @@ function OrderDialog({
       ...prev,
       [id]: Math.min(1000000, Math.max(0, Math.floor(value) || 0)),
     }));
-  const addCustomGift = () => {
-    const name = newGiftName.trim();
-    if (!name) return;
-    const quantity = Math.min(
-      1000000,
-      Math.max(1, Math.floor(Number(newGiftQty) || 1)),
-    );
-    setCustomGifts((prev) => {
-      const found = prev.find(
-        (gift) => gift.name.toLowerCase() === name.toLowerCase(),
-      );
-      if (found)
-        return prev.map((gift) =>
-          gift === found
-            ? { ...gift, quantity: Math.min(1000000, gift.quantity + quantity) }
-            : gift,
-        );
-      return [...prev, { name, quantity }];
-    });
-    setNewGiftName("");
-    setNewGiftQty(1);
-  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -2429,7 +2405,7 @@ function OrderDialog({
               giftItemId: gift.id,
               quantity: giftQuantities[gift.id],
             })),
-          ...customGifts
+          ...legacyCustomGifts
             .filter((gift) => gift.quantity > 0)
             .map((gift) => ({ giftName: gift.name, quantity: gift.quantity })),
         ]
@@ -2619,9 +2595,8 @@ function OrderDialog({
                 <Icon name="gift" size={17} /> Quà tặng kèm
               </h3>
               <small>
-                Không tính vào giá trị đơn; chọn quà trong danh mục hoặc thêm
-                quà riêng không cần sản phẩm. Có thể gửi đơn chỉ gồm quà tặng
-                kèm.
+                Không tính vào giá trị đơn; chọn quà trong danh mục. Có thể gửi
+                đơn chỉ gồm quà tặng kèm.
               </small>
             </div>
             {giftCatalog.error && <ErrorNotice error={giftCatalog.error} />}
@@ -2684,7 +2659,7 @@ function OrderDialog({
                   </div>
                 );
               })}
-              {customGifts.map((gift, index) => (
+              {legacyCustomGifts.map((gift, index) => (
                 <div
                   className="picker-row selected"
                   key={`${gift.name.toLowerCase()}-${index}`}
@@ -2698,7 +2673,7 @@ function OrderDialog({
                     </span>
                     <div className="picker-copy">
                       <strong>{gift.name}</strong>
-                      <small>Quà tặng riêng · không cần sản phẩm</small>
+                      <small>Quà tặng kèm đã tạo trước đây</small>
                     </div>
                   </div>
                   <div className="stepper">
@@ -2706,7 +2681,7 @@ function OrderDialog({
                       type="button"
                       aria-label={`Giảm ${gift.name}`}
                       onClick={() =>
-                        setCustomGifts((prev) =>
+                        setLegacyCustomGifts((prev) =>
                           prev.map((item, itemIndex) =>
                             itemIndex === index
                               ? {
@@ -2722,7 +2697,7 @@ function OrderDialog({
                       <Icon name="minus" size={16} />
                     </button>
                     <input
-                      aria-label={`Số lượng quà riêng ${gift.name}`}
+                      aria-label={`Số lượng quà ${gift.name}`}
                       type="number"
                       min="0"
                       max="1000000"
@@ -2733,7 +2708,7 @@ function OrderDialog({
                           1000000,
                           Math.max(0, Math.floor(Number(event.target.value)) || 0),
                         );
-                        setCustomGifts((prev) =>
+                        setLegacyCustomGifts((prev) =>
                           prev.map((item, itemIndex) =>
                             itemIndex === index
                               ? { ...item, quantity: value }
@@ -2746,7 +2721,7 @@ function OrderDialog({
                       type="button"
                       aria-label={`Tăng ${gift.name}`}
                       onClick={() =>
-                        setCustomGifts((prev) =>
+                        setLegacyCustomGifts((prev) =>
                           prev.map((item, itemIndex) =>
                             itemIndex === index
                               ? {
@@ -2768,7 +2743,7 @@ function OrderDialog({
                       type="button"
                       aria-label={`Xóa ${gift.name}`}
                       onClick={() =>
-                        setCustomGifts((prev) =>
+                        setLegacyCustomGifts((prev) =>
                           prev.filter((_, itemIndex) => itemIndex !== index),
                         )
                       }
@@ -2780,39 +2755,11 @@ function OrderDialog({
               ))}
               {giftCatalog.data &&
                 !allGiftRows.length &&
-                !customGifts.length && (
+                !legacyCustomGifts.length && (
                   <p className="muted">
                     Chưa có quà tặng kèm trong danh mục.
                   </p>
                 )}
-            </div>
-            <div className="gift-add-row">
-              <input
-                placeholder="Tên quà tặng riêng (không cần sản phẩm)"
-                maxLength={200}
-                value={newGiftName}
-                aria-label="Tên quà tặng riêng"
-                onChange={(event) => setNewGiftName(event.target.value)}
-              />
-              <input
-                type="number"
-                min="1"
-                max="1000000"
-                step="1"
-                value={newGiftQty}
-                aria-label="Số lượng quà tặng riêng"
-                onChange={(event) =>
-                  setNewGiftQty(Math.max(1, Number(event.target.value) || 1))
-                }
-              />
-              <button
-                type="button"
-                className="btn sm"
-                disabled={!newGiftName.trim()}
-                onClick={addCustomGift}
-              >
-                <Icon name="plus" size={15} /> Thêm quà riêng
-              </button>
             </div>
           </section>
         )}

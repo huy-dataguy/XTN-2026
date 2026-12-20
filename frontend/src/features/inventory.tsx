@@ -613,8 +613,8 @@ function GiftItemDialog({
         </Field>
         <p className="fine-print">
           Quà tặng kèm được quản lý riêng, không phải sản phẩm và không ảnh
-          hưởng tồn kho, giá trị đơn, KPI hay doanh thu. Thành viên cũng có thể
-          thêm quà riêng khi đặt đơn.
+          hưởng tồn kho, giá trị đơn, KPI hay doanh thu. Thành viên chọn quà
+          trong danh mục khi đặt đơn.
         </p>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>

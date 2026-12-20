@@ -78,7 +78,7 @@ const giftLine = z
   })
   .strict()
   .refine((value) => !!value.giftItemId || !!value.giftName, {
-    message: "Cần chọn hoặc nhập tên quà tặng kèm",
+    message: "Cần chọn quà tặng kèm trong danh mục",
   });
 const gifts = z.array(giftLine).max(100).default([]);
 const order = z

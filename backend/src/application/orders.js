@@ -60,6 +60,11 @@ async function normalizeGifts(gifts, tx, existingGifts = []) {
       .filter((gift) => gift.giftItemId)
       .map((gift) => [gift.giftItemId, gift.giftName]),
   );
+  const existingCustom = new Map(
+    (existingGifts || [])
+      .filter((gift) => !gift.giftItemId && gift.giftName)
+      .map((gift) => [gift.giftName.trim().toLowerCase(), gift.giftName]),
+  );
   const merged = new Map();
   for (const line of gifts) {
     const giftItemId = line.giftItemId || null;
@@ -79,6 +84,15 @@ async function normalizeGifts(gifts, tx, existingGifts = []) {
       } else {
         fail(400, "INVALID_GIFT_ITEM", "Quà tặng kèm không tồn tại");
       }
+    } else {
+      const legacyName = existingCustom.get(giftName.toLowerCase());
+      if (!legacyName)
+        fail(
+          400,
+          "INVALID_GIFT_ITEM",
+          "Cần chọn quà tặng kèm trong danh mục",
+        );
+      giftName = legacyName;
     }
     if (!giftName) fail(400, "INVALID_GIFT_ITEM", "Cần tên quà tặng kèm");
     const key = giftItemId ? `id:${giftItemId}` : `name:${giftName.toLowerCase()}`;

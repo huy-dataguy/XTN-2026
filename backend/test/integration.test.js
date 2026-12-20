@@ -3215,6 +3215,19 @@ await t.test(
     );
     assert.equal(invalidQuantity.status, 400);
 
+    const rejectedCustom = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Sticker tự tạo", quantity: 3 }],
+      },
+      member,
+    );
+    assert.equal(rejectedCustom.status, 400);
+    assert.equal(rejectedCustom.data.code, "INVALID_GIFT_ITEM");
+
     const order = await ok(
       "/orders",
       "POST",
@@ -3223,8 +3236,7 @@ await t.test(
         orderWeekId: week.id,
         gifts: [
           { giftItemId: memberGift.id, quantity: 2 },
-          { giftName: "Sticker tự tạo", quantity: 3 },
-          { giftName: "Sticker tự tạo", quantity: 1 },
+          { giftItemId: adminGift.id, quantity: 4 },
         ],
       },
       member,
@@ -3240,8 +3252,8 @@ await t.test(
       },
     );
     assert.deepEqual(
-      order.gifts.find((gift) => !gift.giftItemId),
-      { giftItemId: null, giftName: "Sticker tự tạo", quantity: 4 },
+      order.gifts.find((gift) => gift.giftItemId === adminGift.id),
+      { giftItemId: adminGift.id, giftName: "Túi vải", quantity: 4 },
     );
 
     const second = await ok(
@@ -3250,7 +3262,7 @@ await t.test(
       {
         items: [{ productId: product.id, quantity: 1 }],
         orderWeekId: week.id,
-        gifts: [{ giftName: "Sticker tự tạo", quantity: 2 }],
+        gifts: [{ giftItemId: adminGift.id, quantity: 1 }],
       },
       member,
     );
@@ -3278,7 +3290,7 @@ await t.test(
       {
         items: [{ productId: product.id, quantity: 1 }],
         orderWeekId: week.id,
-        gifts: [{ giftName: "Quà bị hủy", quantity: 9 }],
+        gifts: [{ giftItemId: memberGift.id, quantity: 9 }],
       },
       member,
     );
@@ -3289,24 +3301,34 @@ await t.test(
       member,
     );
 
+    const rejectedCustomAmend = await request(
+      `/orders/${second.id}`,
+      "PUT",
+      {
+        items: [{ productId: product.id, quantity: 1 }],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Băng rôn", quantity: 1 }],
+        version: second.version,
+      },
+      member,
+    );
+    assert.equal(rejectedCustomAmend.status, 400);
+    assert.equal(rejectedCustomAmend.data.code, "INVALID_GIFT_ITEM");
     const amended = await ok(
       `/orders/${second.id}`,
       "PUT",
       {
         items: [{ productId: product.id, quantity: 1 }],
         orderWeekId: week.id,
-        gifts: [
-          { giftName: "Sticker tự tạo", quantity: 2 },
-          { giftName: "Băng rôn", quantity: 1 },
-        ],
+        gifts: [{ giftItemId: memberGift.id, quantity: 2 }],
         version: second.version,
       },
       member,
     );
-    assert.equal(amended.gifts.length, 2);
+    assert.equal(amended.gifts.length, 1);
     assert.equal(
-      amended.gifts.find((gift) => gift.giftName === "Băng rôn").quantity,
-      1,
+      amended.gifts.find((gift) => gift.giftItemId === memberGift.id).quantity,
+      2,
     );
 
     const stats = await ok(
@@ -3319,32 +3341,21 @@ await t.test(
       (item) => item.periodId === week.startDate,
     );
     assert.ok(statWeek);
-    const sticker = statWeek.gifts.find(
-      (gift) =>
-        gift.custom && gift.giftName.toLowerCase() === "sticker tự tạo",
-    );
-    assert.ok(sticker);
-    assert.equal(sticker.quantity, 6);
-    assert.equal(sticker.orders, 2);
-    assert.equal(sticker.members.length, 1);
     const chain = statWeek.gifts.find(
       (gift) => gift.giftItemId === memberGift.id,
     );
     assert.equal(chain.giftName, "Móc khóa in logo");
-    assert.equal(chain.quantity, 2);
-    assert.equal(
-      statWeek.gifts.some((gift) => gift.giftName === "Quà bị hủy"),
-      false,
-    );
-    assert.equal(statWeek.giftQuantity, 14);
+    assert.equal(chain.quantity, 4);
+    assert.equal(statWeek.gifts.some((gift) => gift.custom), false);
+    assert.equal(statWeek.giftQuantity, 13);
     assert.equal(statWeek.giftOrders, 3);
     assert.equal(statWeek.giftMembers, 2);
-    assert.equal(stats.totals.giftQuantity, 14);
+    assert.equal(stats.totals.giftQuantity, 13);
     assert.equal(stats.totals.giftOrders, 3);
     assert.equal(stats.totals.giftMembers, 2);
     assert.equal(
       statWeek.gifts.find((gift) => gift.giftItemId === adminGift.id).quantity,
-      5,
+      9,
     );
     const today = new Date(Date.now() + 7 * 3600000)
       .toISOString()
@@ -3355,7 +3366,7 @@ await t.test(
       undefined,
       admin,
     );
-    assert.equal(filteredStats.totals.giftQuantity, 14);
+    assert.equal(filteredStats.totals.giftQuantity, 13);
 
     const renamedAgain = await ok(
       `/gift-items/${memberGift.id}`,
@@ -3390,7 +3401,7 @@ await t.test(
         orderWeekId: week.id,
         gifts: [
           { giftItemId: memberGift.id, quantity: 2 },
-          { giftName: "Sticker tự tạo", quantity: 4 },
+          { giftItemId: adminGift.id, quantity: 4 },
         ],
         version: order.version,
       },
@@ -3483,7 +3494,7 @@ await t.test(
         body: JSON.stringify({
           items: [],
           orderWeekId: week.id,
-          gifts: [{ giftName: "Quà khi tắt", quantity: 1 }],
+          gifts: [{ giftItemId: adminGift.id, quantity: 1 }],
         }),
       });
       assert.equal(disabledOrder.status, 403);
@@ -3521,20 +3532,26 @@ await t.test(
     const weeks = await ok("/order-weeks", "GET", undefined, admin);
     const week = weeks.items.find((item) => !item.locked);
     assert.ok(week);
+    const giftOnlyItem = await ok(
+      "/gift-items",
+      "POST",
+      { name: "Quà chỉ tặng" },
+      admin,
+    );
     const giftOnly = await ok(
       "/orders",
       "POST",
       {
         items: [],
         orderWeekId: week.id,
-        gifts: [{ giftName: "Quà chỉ tặng", quantity: 2 }],
+        gifts: [{ giftItemId: giftOnlyItem.id, quantity: 2 }],
       },
       giftOnlyToken,
     );
     assert.deepEqual(giftOnly.items, []);
     assert.equal(giftOnly.totalAmount, 0);
     assert.deepEqual(giftOnly.gifts, [
-      { giftItemId: null, giftName: "Quà chỉ tặng", quantity: 2 },
+      { giftItemId: giftOnlyItem.id, giftName: "Quà chỉ tặng", quantity: 2 },
     ]);
     const emptyOrder = await request(
       "/orders",
@@ -3624,5 +3641,54 @@ await t.test(
     );
     assert.equal(emptyReceipt.status, 400);
     assert.equal(emptyReceipt.data.code, "RECEIPT_EMPTY");
+  });
+
+  await t.test("legacy custom gift snapshots stay amendable but no new custom gift is accepted", async () => {
+    const weeks = await ok("/order-weeks", "GET", undefined, admin);
+    const week = weeks.items.find((item) => !item.locked);
+    assert.ok(week);
+    const [{ id: aliceId, name: aliceName }] = (
+      await query("SELECT id, name FROM users WHERE username = 'alice'")
+    ).rows;
+    const legacy = await repo.createOrder(undefined, {
+      memberId: aliceId,
+      memberName: aliceName,
+      intendedPeriodId: week.startDate,
+      orderWeekId: week.id,
+      orderWeekNumber: week.weekNumber,
+      orderWeekStart: week.startDate,
+      orderWeekEnd: week.endDate,
+      orderWeekSelected: true,
+      items: [],
+      gifts: [{ giftItemId: null, giftName: "Quà cũ", quantity: 1 }],
+      totalAmount: 0,
+    });
+    const rejectedNewCustom = await request(
+      `/orders/${legacy.id}`,
+      "PUT",
+      {
+        items: [],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Quà mới", quantity: 1 }],
+        version: legacy.version,
+      },
+      member,
+    );
+    assert.equal(rejectedNewCustom.status, 400);
+    assert.equal(rejectedNewCustom.data.code, "INVALID_GIFT_ITEM");
+    const kept = await ok(
+      `/orders/${legacy.id}`,
+      "PUT",
+      {
+        items: [],
+        orderWeekId: week.id,
+        gifts: [{ giftName: "Quà cũ", quantity: 2 }],
+        version: legacy.version,
+      },
+      member,
+    );
+    assert.deepEqual(kept.gifts, [
+      { giftItemId: null, giftName: "Quà cũ", quantity: 2 },
+    ]);
   });
 });
