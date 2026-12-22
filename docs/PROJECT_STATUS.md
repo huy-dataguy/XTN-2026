@@ -11,7 +11,13 @@ tổng. Trang **Thành tích thi đua** (`/`) với thành viên và trang công
 trong bảng tuần và dòng **Lãi** trên bảng xếp hạng); quản trị vẫn thấy lãi. Đã
 kiểm chứng unit test backend, 40/40 test tích hợp (bổ sung kiểm tra API công khai
 và thành viên không có trường lãi, quản trị vẫn có), typecheck/lint/build
-frontend.
+frontend. Đã deploy production ngày 2026-12-22: API
+https://xtn-api.vercel.app (`dpl_7MHe3o7QodcCvzCmrPSWFx6mrzpw`) và web
+https://volunteer-vovinam-hcmute.vercel.app
+(`dpl_5AunVF1osn5kGGEEPjkyqfLv73sF`); smoke production xác nhận public
+fundraising không còn khóa `contribution`, quản trị vẫn thấy lãi, `/` và `/live`
+trả 200 với bundle `fundraising-Hdqr2pCJ.js`. Bằng chứng chi tiết:
+`docs/redesign/evidence/hide-profit/deployment-2026-12-22.md`.
 
 Cập nhật 2026-12-22 (cho phép mở lại tuần cũ + lưu lịch sử khóa/mở và thay đổi đơn):
 tuần đã kết thúc vẫn tự động khóa, nhưng quản trị giờ có thể **mở lại** tuần cũ
