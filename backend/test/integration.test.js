@@ -2256,11 +2256,39 @@ await t.test("tasks can assign one or many store owners", async () => {
     assert.equal(aliceMember.group, "Tài Chính");
     assert.equal(aliceMember.activeWeeks, 1);
     assert.equal(aliceMember.eligibleWeeks, 2);
+    assert.equal("contribution" in aliceMember, false);
+    assert.equal("contribution" in phase.totals, false);
     const group = phase.groups.find((item) => item.group === "Tài Chính");
     assert.ok(group);
     assert.ok(group.revenue >= 100000);
+    assert.equal("contribution" in group, false);
     const week2 = phase.weeks.find((item) => item.periodId === W2);
     assert.ok(week2.totals.revenue >= 100000);
+    assert.equal("contribution" in week2.totals, false);
+    assert.ok(week2.groups.every((item) => !("contribution" in item)));
+    const adminPhase = await ok(
+      `/analytics/fundraising?from=${W1}&to=${W2}`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.equal("contribution" in adminPhase.totals, true);
+    assert.ok(adminPhase.members.every((item) => "contribution" in item));
+    const memberWeekly = await ok(
+      `/analytics/weekly?from=${W1}&to=${W2}`,
+      "GET",
+      undefined,
+      member,
+    );
+    assert.equal("contribution" in memberWeekly.totals, false);
+    assert.ok(
+      memberWeekly.rows.every(
+        (row) =>
+          !("contribution" in row) &&
+          !("grossProfit" in row) &&
+          !("cogs" in row),
+      ),
+    );
 
     const weekly = await ok(
       `/analytics/fundraising?from=${W2}&to=${W2}`,
@@ -2292,6 +2320,20 @@ await t.test(
         );
         assert.equal(anonymous.status, 200);
         assert.ok(anonymous.data.totals.revenue >= 100000);
+        assert.equal("contribution" in anonymous.data.totals, false);
+        assert.ok(
+          anonymous.data.members.every((item) => !("contribution" in item)),
+        );
+        assert.ok(
+          anonymous.data.groups.every((item) => !("contribution" in item)),
+        );
+        assert.ok(
+          anonymous.data.weeks.every(
+            (week) =>
+              !("contribution" in week.totals) &&
+              week.groups.every((item) => !("contribution" in item)),
+          ),
+        );
         assert.equal(
           anonymous.data.members.find(
             (item) => item.memberName === "Alice",

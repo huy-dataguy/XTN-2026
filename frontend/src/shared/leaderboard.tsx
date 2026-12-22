@@ -75,11 +75,13 @@ export function GroupPodiumCard({
   place,
   max,
   mine,
+  showProfit = false,
 }: {
   group: FundraisingGroup;
   place: number;
   max: number;
   mine: boolean;
+  showProfit?: boolean;
 }) {
   return (
     <article
@@ -108,7 +110,7 @@ export function GroupPodiumCard({
         sinh
       </span>
       <div className="podium-foot">
-        <span>Lãi {money(group.contribution)}</span>
+        {showProfit && <span>Lãi {money(group.contribution)}</span>}
         <Badge tone={kpiTone(group.achievement, group.complete)}>
           {kpiLabel(group.achievement, group.complete)}
         </Badge>
@@ -121,10 +123,12 @@ export function GroupRankRow({
   group,
   max,
   mine,
+  showProfit = false,
 }: {
   group: FundraisingGroup;
   max: number;
   mine: boolean;
+  showProfit?: boolean;
 }) {
   const idle = group.rank == null;
   return (
@@ -152,7 +156,7 @@ export function GroupRankRow({
       </span>
       <div className="rank-money">
         <strong>{money(group.revenue)}</strong>
-        <small>Lãi {money(group.contribution)}</small>
+        {showProfit && <small>Lãi {money(group.contribution)}</small>}
       </div>
       {idle ? (
         <Badge tone="gray">Chưa phát sinh</Badge>
@@ -214,12 +218,14 @@ export function MemberRankRow({
   view,
   maxRevenue,
   idle = false,
+  showProfit = false,
 }: {
   member: FundraisingMember;
   selfId: string;
   view: "week" | "phase";
   maxRevenue: number;
   idle?: boolean;
+  showProfit?: boolean;
 }) {
   return (
     <div
@@ -253,7 +259,8 @@ export function MemberRankRow({
       <div className="rank-money">
         <strong>{money(member.revenue)}</strong>
         <small>
-          {member.sold} sản phẩm · lãi {money(member.contribution)}
+          {member.sold} sản phẩm
+          {showProfit ? ` · lãi ${money(member.contribution)}` : ""}
         </small>
       </div>
       {idle ? (

@@ -63,6 +63,7 @@ function publicRoutes(config = {}) {
       fundraising.statistics(input.from, input.to, tx, {
         fromDate: input.fromDate,
         toDate: input.toDate,
+        includeContribution: false,
       }),
     );
     res.set("Cache-Control", "public, max-age=30, stale-while-revalidate=120");

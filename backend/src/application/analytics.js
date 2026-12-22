@@ -333,7 +333,7 @@ async function weekly(
     !totals.missingTargets && !totals.incompleteRows && totals.targetRevenue > 0
       ? (totals.kpiAmount / totals.targetRevenue) * 100
       : null;
-  return {
+  const result = {
     from,
     to,
     asOfRecordedAt: new Date().toISOString(),
@@ -349,6 +349,25 @@ async function weekly(
       total: members.length,
       hasMore: offset + limit < members.length,
     },
+  };
+  if (actor.role === "ADMIN") return result;
+  const withoutProfit = (value) => {
+    if (!value || typeof value !== "object") return value;
+    const {
+      contribution,
+      grossProfit,
+      cogs,
+      damageCost,
+      giftCost,
+      ...rest
+    } = value;
+    return rest;
+  };
+  return {
+    ...result,
+    memberTotals: result.memberTotals.map(withoutProfit),
+    rows: result.rows.map(withoutProfit),
+    totals: withoutProfit(result.totals),
   };
 }
 async function stock(actor, tx) {

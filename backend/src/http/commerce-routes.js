@@ -364,6 +364,7 @@ function commerceRoutes(config = {}) {
         fundraising.statistics(input.from, input.to, tx, {
           fromDate: input.fromDate,
           toDate: input.toDate,
+          includeContribution: req.actor.role === "ADMIN",
         }),
       ),
     );

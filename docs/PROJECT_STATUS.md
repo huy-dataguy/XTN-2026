@@ -1,5 +1,18 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-22 (ẩn lợi nhuận khỏi live công khai và thành viên): API
+`GET /api/v1/public/fundraising` và `GET /api/v1/analytics/fundraising` cho tài
+khoản không phải quản trị không còn trả trường `contribution` (lãi đóng góp) ở
+`totals`, `weeks[].totals`, `weeks[].groups`, `groups` và `members`; quản trị
+vẫn thấy đầy đủ. Tương tự `GET /api/v1/analytics/weekly` với thành viên đã bỏ
+`contribution`, `grossProfit`, `cogs`, `damageCost`, `giftCost` khỏi từng dòng và
+tổng. Trang **Thành tích thi đua** (`/`) với thành viên và trang công khai
+`/live` chỉ hiển thị **Doanh thu** (bỏ thẻ **Lãi đóng góp**, cột **Lãi đóng góp**
+trong bảng tuần và dòng **Lãi** trên bảng xếp hạng); quản trị vẫn thấy lãi. Đã
+kiểm chứng unit test backend, 40/40 test tích hợp (bổ sung kiểm tra API công khai
+và thành viên không có trường lãi, quản trị vẫn có), typecheck/lint/build
+frontend.
+
 Cập nhật 2026-12-22 (cho phép mở lại tuần cũ + lưu lịch sử khóa/mở và thay đổi đơn):
 tuần đã kết thúc vẫn tự động khóa, nhưng quản trị giờ có thể **mở lại** tuần cũ
 bằng `POST /api/v1/order-weeks/:id/lock` (`{locked:false, version, reason}`) thay

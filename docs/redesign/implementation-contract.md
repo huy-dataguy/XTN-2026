@@ -1,5 +1,14 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-22 (hide profit from public and members): the public fundraising
+endpoint and the authenticated fundraising endpoint for non-admin accounts omit
+`contribution` from totals, weekly totals, group and member objects; admins
+still receive it. `GET /analytics/weekly` for non-admin accounts also omits
+`contribution`, `grossProfit`, `cogs`, `damageCost` and `giftCost` from rows,
+member totals and totals. The public `/live` page and member leaderboard UI show
+revenue, sold quantity and KPI only, hiding profit cards, columns and labels;
+admin UI keeps profit. No schema change.
+
 Update 2026-12-22 (reopenable order weeks with lock/unlock and change logs):
 ended order weeks are still auto-locked by default, but admins may unlock and
 reopen them (`POST /api/v1/order-weeks/:id/lock` with `locked:false`, `version`,

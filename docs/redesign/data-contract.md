@@ -54,7 +54,10 @@ periodId/weeklyTarget/phaseId, immutable, frozen when the period closes. Effecti
 target = member override ?? weekly snapshot ?? phase target; `targetSource` reports
 which one was used.
 Fundraising leaderboard: read-only projection over received orders and their
-approval-week revenue, never over pending or incomplete orders.
+approval-week revenue, never over pending or incomplete orders. Public and
+non-admin responses omit all contribution/profit fields; only admin responses
+include `contribution`. Non-admin weekly analytics also omit profit/cost fields
+(`contribution`, `grossProfit`, `cogs`, `damageCost`, `giftCost`).
 Range is one or more Vietnam weeks (max 52), optionally narrowed to inclusive
 calendar `fromDate`/`toDate` bounds inside those weeks. The page defaults to seven
 weeks counted back from week 1 (2026-12-07 to 2026-12-13), i.e. 2026-10-26 to

@@ -308,6 +308,25 @@ async function coverage(tx) {
   };
 }
 
+function stripContribution(report) {
+  const strip = (value) => {
+    if (!value || typeof value !== "object") return value;
+    const { contribution, ...rest } = value;
+    return rest;
+  };
+  return {
+    ...report,
+    totals: strip(report.totals),
+    groups: report.groups.map(strip),
+    members: report.members.map(strip),
+    weeks: report.weeks.map((week) => ({
+      ...week,
+      totals: strip(week.totals),
+      groups: week.groups.map(strip),
+    })),
+  };
+}
+
 function dateKey(value) {
   return new Date(+value + 7 * 3600000).toISOString().slice(0, 10);
 }
@@ -407,6 +426,9 @@ async function statistics(from, to, tx, options = {}) {
       });
     }
   }
+  const report = buildReport(records, keys, periodMap, weekMeta);
+  const visibleReport =
+    options.includeContribution === false ? stripContribution(report) : report;
   return {
     from,
     to,
@@ -422,7 +444,7 @@ async function statistics(from, to, tx, options = {}) {
       startDate,
       endDate,
     })),
-    ...buildReport(records, keys, periodMap, weekMeta),
+    ...visibleReport,
   };
 }
 

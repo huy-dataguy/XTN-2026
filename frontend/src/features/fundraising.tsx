@@ -62,10 +62,12 @@ function GroupBoard({
   groups,
   myGroup,
   periodLabel,
+  showProfit,
 }: {
   groups: FundraisingGroup[];
   myGroup: string;
   periodLabel: string;
+  showProfit: boolean;
 }) {
   const max = groups.reduce(
     (value, group) => Math.max(value, group.revenue),
@@ -119,6 +121,7 @@ function GroupBoard({
                 place={index + 1}
                 max={max}
                 mine={group.group === myGroup}
+                showProfit={showProfit}
               />
             ))}
           </div>
@@ -130,6 +133,7 @@ function GroupBoard({
                   group={group}
                   max={max}
                   mine={group.group === myGroup}
+                  showProfit={showProfit}
                 />
               ))}
             </div>
@@ -169,11 +173,13 @@ function MemberBoard({
   selfId,
   view,
   periodLabel,
+  showProfit,
 }: {
   members: FundraisingMember[];
   selfId: string;
   view: "week" | "phase";
   periodLabel: string;
+  showProfit: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState("ALL");
@@ -311,6 +317,7 @@ function MemberBoard({
               selfId={selfId}
               view={view}
               maxRevenue={maxRevenue}
+              showProfit={showProfit}
             />
           ))}
         </div>
@@ -354,6 +361,7 @@ function MemberBoard({
               view={view}
               maxRevenue={maxRevenue}
               idle
+              showProfit={showProfit}
             />
           ))}
         </>
@@ -495,6 +503,7 @@ export default function Fundraising({
   const totals = data?.totals;
   const groups = useMemo(() => data?.groups || [], [data]);
   const members = useMemo(() => data?.members || [], [data]);
+  const showProfit = !publicView && user.role === "ADMIN";
   const self = members.find((member) => member.memberId === user.id);
   const myGroupName =
     self?.group ||
@@ -763,12 +772,14 @@ export default function Fundraising({
               icon="inventory"
               tone="blue"
             />
-            <StatCard
-              label="Lãi đóng góp"
-              value={money(totals.contribution)}
-              hint="Doanh thu trừ giá vốn hàng bán, hàng hư và hàng tặng. Chưa trừ hoa hồng và chi phí vận hành."
-              icon="wallet-in"
-            />
+            {showProfit && (
+              <StatCard
+                label="Lãi đóng góp"
+                value={money(totals.contribution)}
+                hint="Doanh thu trừ giá vốn hàng bán, hàng hư và hàng tặng. Chưa trừ hoa hồng và chi phí vận hành."
+                icon="wallet-in"
+              />
+            )}
             <StatCard
               label="Hoàn thành KPI"
               value={kpiLabel(totals.achievement, !totals.incompleteMembers)}
@@ -853,7 +864,7 @@ export default function Fundraising({
                     <tr>
                       <th>Tuần</th>
                       <th>Doanh thu</th>
-                      <th>Lãi đóng góp</th>
+                      {showProfit && <th>Lãi đóng góp</th>}
                       <th>Đã bán</th>
                       <th>Ban dẫn đầu</th>
                       <th>Thành viên</th>
@@ -896,7 +907,9 @@ export default function Fundraising({
                             </small>
                           </td>
                           <td>{money(week.totals.revenue)}</td>
-                          <td>{money(week.totals.contribution)}</td>
+                          {showProfit && (
+                            <td>{money(week.totals.contribution)}</td>
+                          )}
                           <td>{week.totals.sold} sản phẩm</td>
                           <td>
                             {topGroup ? topGroup.group : "—"}
@@ -940,6 +953,7 @@ export default function Fundraising({
             groups={groups}
             myGroup={myGroupName}
             periodLabel={periodLabel}
+            showProfit={showProfit}
           />
 
           <MemberBoard
@@ -947,14 +961,17 @@ export default function Fundraising({
             selfId={user.id}
             view={data.weeks.length > 1 ? "phase" : "week"}
             periodLabel={periodLabel}
+            showProfit={showProfit}
           />
 
           <p className="fine-print">
             KPI tính theo giá trị đơn đã duyệt; xếp hạng theo doanh thu đơn đã
             giao thành công, bằng doanh thu thì đồng hạng. Ban được tính theo
             nhóm tại từng tuần, thành viên đổi ban có thể xuất hiện ở nhiều ban
-            trong giai đoạn. Lãi đóng góp tính trên đơn đã giao; chưa gồm chi phí
-            tại kho trung tâm, hoa hồng và chi phí vận hành.
+            trong giai đoạn.
+            {showProfit
+              ? " Lãi đóng góp tính trên đơn đã giao; chưa gồm chi phí tại kho trung tâm, hoa hồng và chi phí vận hành."
+              : ""}
             {publicView
               ? " Trang công khai chỉ đọc; dữ liệu cập nhật theo đơn đã giao thành công."
               : ""}

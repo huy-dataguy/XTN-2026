@@ -506,7 +506,7 @@ export interface FundraisingGroup {
   revenue: number;
   kpiAmount: number;
   sold: number;
-  contribution: number | null;
+  contribution?: number | null;
   targetRevenue: number;
   achievement: number | null;
   memberCount: number;
@@ -524,7 +524,7 @@ export interface FundraisingMember {
   revenue: number;
   kpiAmount: number;
   sold: number;
-  contribution: number | null;
+  contribution?: number | null;
   targetRevenue: number;
   achievement: number | null;
   complete: boolean;
@@ -538,7 +538,7 @@ export interface FundraisingTotals {
   revenue: number;
   kpiAmount: number;
   sold: number;
-  contribution: number | null;
+  contribution?: number | null;
   targetRevenue: number;
   achievement: number | null;
   eligibleMembers: number;
