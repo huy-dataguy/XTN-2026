@@ -19,7 +19,15 @@ trang Cấu hình (có lọc theo tuần). Trang Cấu hình hiển thị nhãn 
 Schema thêm cột `order_weeks.reopened*` và bảng `order_week_logs`. Đã kiểm chứng
 migration PostgreSQL local, unit test backend, 40/40 test tích hợp (gồm mở lại
 tuần cũ, chặn đặt lại sau khi khóa lại, log người khóa/mở và thay đổi đơn), và
-typecheck/lint/build frontend.
+typecheck/lint/build frontend. Đã deploy production ngày 2026-12-22: API
+https://xtn-api.vercel.app (`dpl_HvcZJb8DCa3aTne9rfxD34tK5TKC`, migration chạy
+trong build `schema-ready` 24 bảng) và web
+https://volunteer-vovinam-hcmute.vercel.app
+(`dpl_EWx5gXKEHusL6guQD1P8JJB8eQ2j`); smoke production xác nhận `/health/ready`
+`ready`, `/order-weeks` trả 7 tuần kèm `reopened`, `/order-weeks/logs` trả 200,
+các trang web 200 và bundle có nút **Mở lại** cùng mục **Lịch sử khóa/mở tuần &
+thay đổi**. Bằng chứng chi tiết:
+`docs/redesign/evidence/order-week-reopen/deployment-2026-12-22.md`.
 
 Cập nhật 2026-12-20 (xác nhận nhận thiếu/chốt thiếu, KPI thực nhận, log sửa xác nhận):
 thêm trạng thái đơn `RECEIVED_SHORT` (Đã chốt nhận thiếu) cho đơn nhận thiếu
