@@ -85,14 +85,21 @@ Ngừng cấp. Every create, update, stock adjustment, activity, delete and rest
 appends an immutable product_revisions snapshot with actor, reason, revision and
 action. Restore clears the tombstone, increments the revision and records the
 restore event.
-OrderWeek: id/weekNumber/startDate/endDate/revision/locked/autoLocked/lockedAt/lockedBy/lockReason/createdBy; numbered weeks are
+OrderWeek: id/weekNumber/startDate/endDate/revision/locked/autoLocked/reopened/lockedAt/lockedBy/lockReason/reopenedAt/reopenedBy/reopenReason/createdBy; numbered weeks are
 Monday–Sunday, non-overlapping, unique number and chronologically ordered.
 A week whose end date is before today in Vietnam time is automatically locked
-(`locked=true`, `autoLocked=true`), cannot be unlocked (`ORDER_WEEK_ENDED`), and
-cannot receive new orders or pending amendments (`ORDER_WEEK_LOCKED`);
-manual locking still blocks non-ended weeks while preserving historical
-projections. The member order dialog exposes only the nearest open week. The
-initial configuration seeds Tuần 1 (2026-12-07..2026-12-13) through Tuần 7
+(`locked=true`, `autoLocked=true`) unless an admin reopened it
+(`reopened=true`, `locked=false`, `autoLocked=false`); manual lock/unlock works
+on any week, locking clears the reopen override, and unlocking an ended week
+sets it. Locked weeks cannot receive new orders or pending amendments
+(`ORDER_WEEK_LOCKED`) while preserving historical projections. The member order
+dialog exposes the nearest open week by default and also offers reopened weeks
+when any exist. OrderWeekLog: week snapshot, action (LOCK/UNLOCK and order
+create/amend/status/pack/receive/receipt-adjust/short-close/receipt-void/
+archive/restore), actor id/name snapshot, reason, optional order/member
+snapshot and before/after JSON; written in the same transaction as each lock
+or order change and listed to admins at `GET /order-weeks/logs` (optional
+`weekId`, bounded limit/offset). The initial configuration seeds Tuần 1 (2026-12-07..2026-12-13) through Tuần 7
 (2027-01-18..2027-01-24). Order snapshot fields: orderWeekId/orderWeekNumber/
 orderWeekStart/orderWeekEnd/orderWeekSelected plus intendedPeriodId (set to
 orderWeekStart for configured selections). All order-placement projections

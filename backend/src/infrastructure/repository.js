@@ -127,9 +127,33 @@ function orderWeekRow(r) {
     lockedAt: r.locked_at || null,
     lockedBy: r.locked_by || null,
     lockReason: r.lock_reason || null,
+    reopened: !!r.reopened,
+    reopenedAt: r.reopened_at || null,
+    reopenedBy: r.reopened_by || null,
+    reopenReason: r.reopen_reason || null,
     createdBy: r.created_by || null,
     createdAt: r.created_at,
     updatedAt: r.updated_at,
+  };
+}
+function orderWeekLogRow(r) {
+  if (!r) return null;
+  return {
+    id: r.id,
+    weekId: r.week_id,
+    weekNumber: Number(r.week_number),
+    weekStart: dateKey(r.week_start),
+    weekEnd: dateKey(r.week_end),
+    action: r.action,
+    actorId: r.actor_id || null,
+    actorName: r.actor_name || "",
+    reason: r.reason || null,
+    orderId: r.order_id || null,
+    memberId: r.member_id || null,
+    memberName: r.member_name || "",
+    before: r.before || null,
+    after: r.after || null,
+    createdAt: r.created_at,
   };
 }
 function receiptRow(r) {
@@ -771,6 +795,26 @@ async function saveOrderWeek(executor, week) {
     executor,
     `UPDATE order_weeks
         SET week_number = $2, start_date = $3::date, end_date = $4::date,
+            reopened = CASE
+              WHEN $4::date < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                THEN reopened
+              ELSE false
+            END,
+            reopened_at = CASE
+              WHEN $4::date < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                THEN reopened_at
+              ELSE NULL
+            END,
+            reopened_by = CASE
+              WHEN $4::date < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                THEN reopened_by
+              ELSE NULL
+            END,
+            reopen_reason = CASE
+              WHEN $4::date < (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+                THEN reopen_reason
+              ELSE NULL
+            END,
             revision = $5, updated_at = now()
       WHERE id = $1 RETURNING *`,
     [
@@ -797,11 +841,76 @@ async function setOrderWeekLock(executor, id, data) {
         SET locked = $2, locked_at = CASE WHEN $2 THEN now() ELSE NULL END,
             locked_by = CASE WHEN $2 THEN $3::text ELSE NULL END,
             lock_reason = CASE WHEN $2 THEN $4::text ELSE NULL END,
-            revision = $5, updated_at = now()
+            reopened = $5::boolean,
+            reopened_at = CASE WHEN $5::boolean THEN now() ELSE NULL END,
+            reopened_by = CASE WHEN $5::boolean THEN $3::text ELSE NULL END,
+            reopen_reason = CASE WHEN $5::boolean THEN $4::text ELSE NULL END,
+            revision = $6, updated_at = now()
       WHERE id = $1 RETURNING *`,
-    [id, data.locked === true, data.actorId || null, data.reason || null, data.revision],
+    [
+      id,
+      data.locked === true,
+      data.actorId || null,
+      data.reason || null,
+      data.reopened === true,
+      data.revision,
+    ],
   );
   return orderWeekRow(row);
+}
+async function createOrderWeekLog(executor, data) {
+  const row = await one(
+    executor,
+    `INSERT INTO order_week_logs
+       (id, week_id, week_number, week_start, week_end, action, actor_id,
+        actor_name, reason, order_id, member_id, member_name, before, after)
+     VALUES ($1, $2, $3, $4::date, $5::date, $6, $7, $8, $9, $10, $11, $12,
+             $13, $14) RETURNING *`,
+    [
+      data.id || objectId(),
+      data.weekId,
+      data.weekNumber,
+      data.weekStart,
+      data.weekEnd,
+      data.action,
+      data.actorId || null,
+      data.actorName || "",
+      data.reason || null,
+      data.orderId || null,
+      data.memberId || null,
+      data.memberName || "",
+      json(data.before),
+      json(data.after),
+    ],
+  );
+  return orderWeekLogRow(row);
+}
+async function listOrderWeekLogs(executor, { weekId, limit, offset }) {
+  const params = [];
+  let where = "";
+  if (weekId) {
+    params.push(weekId);
+    where = `WHERE week_id = $${params.length}`;
+  }
+  params.push(limit, offset);
+  const rows = await many(
+    executor,
+    `SELECT * FROM order_week_logs
+     ${where}
+     ORDER BY created_at DESC, id DESC
+     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    params,
+  );
+  return rows.map(orderWeekLogRow);
+}
+async function countOrderWeekLogs(executor, weekId) {
+  const row = await one(
+    executor,
+    `SELECT count(*)::int AS count FROM order_week_logs
+     ${weekId ? "WHERE week_id = $1" : ""}`,
+    weekId ? [weekId] : [],
+  );
+  return row.count;
 }
 async function countOrdersByOrderWeek(executor, id) {
   const row = await one(
@@ -2253,6 +2362,9 @@ module.exports = {
   setOrderWeekLock,
   deleteOrderWeek,
   countOrdersByOrderWeek,
+  createOrderWeekLog,
+  listOrderWeekLogs,
+  countOrderWeekLogs,
   createOrder,
   getOrder,
   getOrderForUpdate,

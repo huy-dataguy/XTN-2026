@@ -1,5 +1,23 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-22 (reopenable order weeks with lock/unlock and change logs):
+ended order weeks are still auto-locked by default, but admins may unlock and
+reopen them (`POST /api/v1/order-weeks/:id/lock` with `locked:false`, `version`,
+optional `reason`); `ORDER_WEEK_ENDED` is no longer returned. A reopened ended
+week stays open (`locked=false`, `autoLocked=false`, `reopened=true`) until an
+admin locks it again, which clears the reopen override. When any week is
+reopened, the member order dialog offers a select of the nearest open week plus
+reopened weeks (default nearest open week); otherwise it still shows only the
+nearest open week. A new `order_week_logs` table records every manual LOCK/UNLOCK
+with actor id/name, reason and before/after lock state, and every order change
+in a configured week (create, amend, status, packing, receipt, receipt
+adjustment, short close, receipt void, archive, restore) with actor, member,
+reason and before/after order snapshots. Admins read the log at
+`GET /api/v1/order-weeks/logs` (`weekId`, `limit`, `offset`); the Settings page
+shows lock/unlock/reopen buttons with a required reason and a filterable log
+panel. Schema adds `order_weeks.reopened/reopened_at/reopened_by/reopen_reason`
+and table `order_week_logs`.
+
 Update 2026-12-20 (receipt short-close, actual-received KPI, logged corrections):
 orders may be finalized short without compensation (`RECEIVED_SHORT`) from a
 PARTIALLY_RECEIVED order via `POST /api/v1/orders/:id/short-close` with reason

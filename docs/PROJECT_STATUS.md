@@ -1,5 +1,26 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-22 (cho phép mở lại tuần cũ + lưu lịch sử khóa/mở và thay đổi đơn):
+tuần đã kết thúc vẫn tự động khóa, nhưng quản trị giờ có thể **mở lại** tuần cũ
+bằng `POST /api/v1/order-weeks/:id/lock` (`{locked:false, version, reason}`) thay
+vì bị chặn `ORDER_WEEK_ENDED`; trạng thái `reopened=true` giữ tuần mở cho tới khi
+quản trị khóa lại (`locked=true` xóa `reopened`). Khi có tuần được mở lại, hộp
+thoại tạo/sửa đơn của thành viên hiển thị danh sách chọn gồm tuần đang mở gần
+nhất và các tuần đã mở lại (kèm nhãn **Mở lại**), mặc định vẫn là tuần đang mở gần
+nhất; nếu không có tuần mở lại thì giao diện giữ nguyên chỉ hiển thị tuần đang mở
+gần nhất. Bảng mới `order_week_logs` lưu từng lần **khóa/mở lại** (người thực
+hiện, tên, lý do, trạng thái trước/sau) và mọi thay đổi đơn hàng trong tuần (tạo,
+sửa, đổi trạng thái, đóng gói, xác nhận nhận hàng, sửa xác nhận, chốt nhận thiếu,
+hoàn tác đợt nhận, ẩn/khôi phục đơn) kèm người thực hiện, khách hàng, trạng thái
+và số liệu trước/sau; quản trị xem tại `GET /api/v1/order-weeks/logs`
+(`weekId`, `limit`, `offset`) và mục **Lịch sử khóa/mở tuần & thay đổi** trong
+trang Cấu hình (có lọc theo tuần). Trang Cấu hình hiển thị nhãn **Tự động khóa /
+Đã khóa / Đã mở lại / Đang mở**, nút **Mở lại / Mở khóa / Khóa tuần** kèm lý do.
+Schema thêm cột `order_weeks.reopened*` và bảng `order_week_logs`. Đã kiểm chứng
+migration PostgreSQL local, unit test backend, 40/40 test tích hợp (gồm mở lại
+tuần cũ, chặn đặt lại sau khi khóa lại, log người khóa/mở và thay đổi đơn), và
+typecheck/lint/build frontend.
+
 Cập nhật 2026-12-20 (xác nhận nhận thiếu/chốt thiếu, KPI thực nhận, log sửa xác nhận):
 thêm trạng thái đơn `RECEIVED_SHORT` (Đã chốt nhận thiếu) cho đơn nhận thiếu
 và không nhận bù; thao tác **Chốt nhận thiếu** (`POST /api/v1/orders/:id/short-close`,

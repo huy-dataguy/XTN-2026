@@ -93,12 +93,68 @@ export interface OrderWeek {
   revision: number;
   locked: boolean;
   autoLocked?: boolean;
+  reopened?: boolean;
   lockedAt?: string | null;
   lockedBy?: string | null;
   lockReason?: string | null;
+  reopenedAt?: string | null;
+  reopenedBy?: string | null;
+  reopenReason?: string | null;
   createdBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+export type OrderWeekLogAction =
+  | "LOCK"
+  | "UNLOCK"
+  | "ORDER_CREATE"
+  | "ORDER_AMEND"
+  | "ORDER_STATUS"
+  | "ORDER_PACK"
+  | "ORDER_RECEIVE"
+  | "ORDER_RECEIPT_ADJUST"
+  | "ORDER_SHORT_CLOSE"
+  | "ORDER_RECEIPT_VOID"
+  | "ORDER_ARCHIVE"
+  | "ORDER_RESTORE";
+export interface OrderWeekLogSnapshot {
+  id?: string;
+  status?: string;
+  memberName?: string;
+  totalAmount?: number;
+  version?: number;
+  items?: {
+    productId: string;
+    productName: string;
+    quantity: number;
+    receivedQuantity?: number;
+    price?: number;
+  }[];
+  gifts?: {
+    giftItemId?: string | null;
+    giftName: string;
+    quantity: number;
+  }[];
+  locked?: boolean;
+  autoLocked?: boolean;
+  reopened?: boolean;
+}
+export interface OrderWeekLog {
+  id: string;
+  weekId: string;
+  weekNumber: number;
+  weekStart: string;
+  weekEnd: string;
+  action: OrderWeekLogAction;
+  actorId: string | null;
+  actorName: string;
+  reason: string | null;
+  orderId: string | null;
+  memberId: string | null;
+  memberName: string;
+  before: OrderWeekLogSnapshot | null;
+  after: OrderWeekLogSnapshot | null;
+  createdAt: string;
 }
 export interface Order {
   id: string;

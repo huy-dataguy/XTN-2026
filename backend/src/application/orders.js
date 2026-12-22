@@ -11,6 +11,7 @@ const {
 } = require("../domain/policy");
 const { openPeriod, incomplete, invalidateDownstream } = require("./periods");
 const { movement, getProduct } = require("./inventory-shared");
+const { effectiveWeek } = require("./order-weeks");
 const scoped = (actor) =>
   actor.role === "ADMIN" ? null : actor.id;
 const orderDTO = (order) => {
@@ -38,6 +39,8 @@ const orderDTO = (order) => {
     deleteReason: order?.deleteReason || null,
   };
 };
+const orderLogSnapshot = (order) =>
+  order ? JSON.parse(JSON.stringify(orderDTO(order))) : null;
 function normalizeItems(items) {
   const map = new Map();
   for (const item of items)
@@ -131,7 +134,47 @@ async function normalizeGifts(gifts, tx, existingGifts = []) {
   );
 }
 const weekUnavailable = (week, today = todayKey()) =>
-  !!week && (week.locked || week.endDate < today);
+  !!week && effectiveWeek(week, today).locked;
+async function orderWeekForLog(tx, order) {
+  if (!order) return null;
+  if (order.orderWeekId) {
+    const week = await repo.getOrderWeek(tx, order.orderWeekId);
+    if (week) return week;
+  }
+  const start = order.orderWeekStart || order.intendedPeriodId;
+  return start ? repo.getOrderWeekByStart(tx, start) : null;
+}
+async function logOrderWeekChange(
+  tx,
+  actor,
+  { before = null, after = null, action, reason = null },
+) {
+  const target = after || before;
+  if (!target) return;
+  const weeks = new Map();
+  for (const snapshot of [before, after]) {
+    if (!snapshot) continue;
+    const week = await orderWeekForLog(tx, snapshot);
+    if (week) weeks.set(week.id, week);
+  }
+  for (const week of weeks.values()) {
+    await repo.createOrderWeekLog(tx, {
+      weekId: week.id,
+      weekNumber: week.weekNumber,
+      weekStart: week.startDate,
+      weekEnd: week.endDate,
+      action,
+      actorId: actor?.id || null,
+      actorName: actor?.name || actor?.username || "",
+      reason,
+      orderId: target.id || null,
+      memberId: target.memberId || null,
+      memberName: target.memberName || "",
+      before,
+      after,
+    });
+  }
+}
 function receiptSnapshot(
   order,
   { items = order.items || [], status = order.status } = {},
@@ -235,7 +278,13 @@ async function createOrder(input, actor, tx, { giftsEnabled = false } = {}) {
       items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),
     ),
   });
-  return orderDTO(order);
+  const dto = orderDTO(order);
+  await logOrderWeekChange(tx, actor, {
+    after: orderLogSnapshot(order),
+    action: "ORDER_CREATE",
+    reason: "Tạo yêu cầu cấp hàng",
+  });
+  return dto;
 }
 async function amendOrder(id, input, actor, tx, { giftsEnabled = false } = {}) {
   const order = await repo.getOrderForUpdate(tx, id);
@@ -248,6 +297,7 @@ async function amendOrder(id, input, actor, tx, { giftsEnabled = false } = {}) {
       "STATE_CONFLICT",
       "Đơn đã duyệt/đã đổi hoặc đã nhận hàng; tạo yêu cầu bổ sung",
     );
+  const before = orderLogSnapshot(order);
   if (input.orderWeekId !== undefined) {
     const week = await resolveOrderWeek(input, tx);
     order.orderWeekId = week.id;
@@ -280,7 +330,15 @@ async function amendOrder(id, input, actor, tx, { giftsEnabled = false } = {}) {
     order.items.reduce((s, i) => safeMoney(s + i.quantity * i.price), 0),
   );
   order.version++;
-  return orderDTO(await repo.saveOrder(tx, order));
+  const saved = await repo.saveOrder(tx, order);
+  const after = orderDTO(saved);
+  await logOrderWeekChange(tx, actor, {
+    before,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_AMEND",
+    reason: "Sửa yêu cầu cấp hàng",
+  });
+  return after;
 }
 async function orderStatus(id, input, actor, tx) {
   const order = await repo.getOrderForUpdate(tx, id);
@@ -289,6 +347,7 @@ async function orderStatus(id, input, actor, tx) {
   owner(actor, order.memberId);
   if (order.version !== input.version)
     fail(409, "STATE_CONFLICT", "Đơn đã thay đổi");
+  const before = orderLogSnapshot(order);
   if (
     input.status === "APPROVED" &&
     actor.role === "ADMIN" &&
@@ -313,7 +372,20 @@ async function orderStatus(id, input, actor, tx) {
     order.status = input.status;
   } else fail(409, "STATE_CONFLICT", "Chuyển trạng thái không hợp lệ");
   order.version++;
-  return orderDTO(await repo.saveOrder(tx, order));
+  const saved = await repo.saveOrder(tx, order);
+  const after = orderDTO(saved);
+  await logOrderWeekChange(tx, actor, {
+    before,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_STATUS",
+    reason:
+      input.status === "APPROVED"
+        ? "Duyệt đơn"
+        : input.status === "REJECTED"
+          ? "Từ chối đơn"
+          : "Hủy phần chưa nhận",
+  });
+  return after;
 }
 async function setPacked(id, input, actor, tx) {
   const order = await repo.getOrderForUpdate(tx, id);
@@ -323,10 +395,19 @@ async function setPacked(id, input, actor, tx) {
     fail(409, "STATE_CONFLICT", "Đơn đã thay đổi");
   if (!["APPROVED", "PARTIALLY_RECEIVED"].includes(order.status))
     fail(409, "STATE_CONFLICT", "Chỉ đóng gói đơn đã duyệt");
+  const before = orderLogSnapshot(order);
   order.packedAt = input.packed ? new Date() : null;
   order.packedBy = input.packed ? actor.id : null;
   order.version++;
-  return orderDTO(await repo.saveOrder(tx, order));
+  const saved = await repo.saveOrder(tx, order);
+  const after = orderDTO(saved);
+  await logOrderWeekChange(tx, actor, {
+    before,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_PACK",
+    reason: input.packed ? "Đóng gói xong" : "Bỏ đóng gói",
+  });
+  return after;
 }
 async function receiveOrder(id, input, actor, tx) {
   const order = await repo.getOrderForUpdate(tx, id);
@@ -340,6 +421,7 @@ async function receiveOrder(id, input, actor, tx) {
     fail(409, "STATE_CONFLICT", "Đơn chưa duyệt hoặc đã thay đổi");
   if (order.items.length > 0 && input.items.length === 0)
     fail(400, "RECEIPT_EMPTY", "Cần nhập số lượng hàng thực nhận");
+  const before = orderLogSnapshot(order);
   const key = periodId(input.effectiveAt);
   const member = await repo.bumpInventoryRevision(tx, order.memberId);
   if (
@@ -407,6 +489,12 @@ async function receiveOrder(id, input, actor, tx) {
       : "PARTIALLY_RECEIVED";
   order.version++;
   const saved = await repo.saveOrder(tx, order);
+  await logOrderWeekChange(tx, actor, {
+    before,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_RECEIVE",
+    reason: "Xác nhận nhận hàng",
+  });
   return { id: saved.id, order: orderDTO(saved), receipts };
 }
 
@@ -433,6 +521,7 @@ async function adjustReceipts(id, input, actor, tx) {
     );
   if (!order.items?.length)
     fail(400, "RECEIPT_EMPTY", "Đơn không có sản phẩm để sửa xác nhận");
+  const orderBefore = orderLogSnapshot(order);
   const requested = new Map();
   for (const item of input.items) {
     if (requested.has(item.productId))
@@ -665,9 +754,16 @@ async function adjustReceipts(id, input, actor, tx) {
   order.status = nextStatus;
   order.version++;
   const saved = await repo.saveOrder(tx, order);
+  const orderAfter = orderDTO(saved);
+  await logOrderWeekChange(tx, actor, {
+    before: orderBefore,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_RECEIPT_ADJUST",
+    reason: input.reason,
+  });
   return {
     id: saved.id,
-    order: orderDTO(saved),
+    order: orderAfter,
     receipts: createdReceipts,
     log,
   };
@@ -700,6 +796,7 @@ async function shortCloseOrder(id, input, actor, tx) {
   if (!remainingLines.length)
     fail(409, "STATE_CONFLICT", "Đơn đã nhận đủ, không còn phần thiếu");
   const before = receiptSnapshot(order);
+  const orderBefore = orderLogSnapshot(order);
   for (const { line, remaining } of remainingLines) {
     const product = await getProduct(line.productId, tx);
     product.reserved -= remaining;
@@ -724,6 +821,12 @@ async function shortCloseOrder(id, input, actor, tx) {
     before,
     after,
   });
+  await logOrderWeekChange(tx, actor, {
+    before: orderBefore,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_SHORT_CLOSE",
+    reason: input.reason,
+  });
   return { id: saved.id, order: orderDTO(saved), log };
 }
 
@@ -742,6 +845,7 @@ async function correctReceipts(id, input, actor, tx) {
       "Đơn không còn ở trạng thái đã nhận hoặc đã thay đổi; tải lại trước khi sửa",
     );
   const before = receiptSnapshot(order);
+  const orderBefore = orderLogSnapshot(order);
   const receiptIds = [...new Set(input.receiptIds)].sort();
   const receipts = [];
   for (const receiptId of receiptIds) {
@@ -850,6 +954,12 @@ async function correctReceipts(id, input, actor, tx) {
     before,
     after: receiptSnapshot(saved),
   });
+  await logOrderWeekChange(tx, actor, {
+    before: orderBefore,
+    after: orderLogSnapshot(saved),
+    action: "ORDER_RECEIPT_VOID",
+    reason: input.reason,
+  });
   return { id: saved.id, order: orderDTO(saved), voids, log };
 }
 
@@ -865,8 +975,16 @@ async function deleteOrder(id, input, actor, tx) {
       "ORDER_NOT_DELETABLE",
       "Chỉ xóa được đơn đã hủy hoặc bị từ chối",
     );
+  const before = orderLogSnapshot(order);
   const archived = await repo.archiveOrder(tx, id, {
     actorId: actor.id,
+    reason: input.reason,
+  });
+  const after = orderDTO(archived);
+  await logOrderWeekChange(tx, actor, {
+    before,
+    after: orderLogSnapshot(archived),
+    action: "ORDER_ARCHIVE",
     reason: input.reason,
   });
   return {
@@ -874,7 +992,7 @@ async function deleteOrder(id, input, actor, tx) {
     deleted: true,
     mode: "ARCHIVED",
     reason: input.reason,
-    order: orderDTO(archived),
+    order: after,
   };
 }
 
@@ -884,12 +1002,20 @@ async function restoreOrder(id, input, actor, tx) {
     fail(404, "NOT_FOUND", "Không tìm thấy đơn hoặc cần migrate");
   if (!order.deletedAt)
     fail(409, "ORDER_NOT_ARCHIVED", "Đơn hiện không bị ẩn");
+  const before = orderLogSnapshot(order);
   const restored = await repo.restoreOrder(tx, id);
+  const after = orderDTO(restored);
+  await logOrderWeekChange(tx, actor, {
+    before,
+    after: orderLogSnapshot(restored),
+    action: "ORDER_RESTORE",
+    reason: input.reason || "Khôi phục đơn",
+  });
   return {
     id: order.id,
     restored: true,
     reason: input.reason || "Khôi phục đơn",
-    order: orderDTO(restored),
+    order: after,
   };
 }
 

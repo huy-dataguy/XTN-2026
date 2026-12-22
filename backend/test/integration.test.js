@@ -51,7 +51,7 @@ async function ok(path, method, body, token, key) {
 
 before(async () => {
   if (!enabled) return;
-  await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, order_receipt_logs, reports, movements,
+  await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, order_receipt_logs, order_week_logs, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
     system_guards, kpi_phases, kpi_snapshots, order_weeks, gift_items`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
@@ -3167,7 +3167,7 @@ await t.test(
     assert.equal(listedHistory.status, "RECEIVED");
   });
 
-  await t.test("ended order weeks lock automatically and cannot be reopened or ordered", async () => {
+  await t.test("ended order weeks auto-lock, reopen with logged lock/unlock and order changes", async () => {
     const plusDays = (iso, days) =>
       new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000)
         .toISOString()
@@ -3186,6 +3186,7 @@ await t.test(
     assert.ok(oldWeek);
     assert.equal(oldWeek.locked, true);
     assert.equal(oldWeek.autoLocked, true);
+    assert.equal(oldWeek.reopened, false);
     const oldProduct = await ok(
       "/products",
       "POST",
@@ -3208,15 +3209,142 @@ await t.test(
     );
     assert.equal(blocked.status, 409);
     assert.equal(blocked.data.code, "ORDER_WEEK_LOCKED");
-    const unlockBlocked = await request(
+    assert.equal(
+      (await request("/order-weeks/logs", "GET", undefined, member)).status,
+      403,
+    );
+    const reopened = await ok(
       `/order-weeks/${oldId}/lock`,
       "POST",
-      { locked: false, version: oldWeek.revision },
+      {
+        locked: false,
+        version: oldWeek.revision,
+        reason: "Mở lại tuần cũ để bổ sung đơn",
+      },
       admin,
     );
-    assert.equal(unlockBlocked.status, 409);
-    assert.equal(unlockBlocked.data.code, "ORDER_WEEK_ENDED");
-    await query("DELETE FROM order_weeks WHERE id = $1", [oldId]);
+    assert.equal(reopened.locked, false);
+    assert.equal(reopened.autoLocked, false);
+    assert.equal(reopened.reopened, true);
+    assert.equal(reopened.revision, oldWeek.revision + 1);
+    const reopenedList = await ok("/order-weeks", "GET", undefined, admin);
+    const listedOld = reopenedList.items.find((week) => week.id === oldId);
+    assert.equal(listedOld.locked, false);
+    assert.equal(listedOld.autoLocked, false);
+    assert.equal(listedOld.reopened, true);
+    const oldOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: oldProduct.id, quantity: 1 }],
+        orderWeekId: oldId,
+      },
+      member,
+    );
+    assert.equal(oldOrder.orderWeekId, oldId);
+    const oldAmended = await ok(
+      `/orders/${oldOrder.id}`,
+      "PUT",
+      {
+        items: [{ productId: oldProduct.id, quantity: 2 }],
+        orderWeekId: oldId,
+        version: oldOrder.version,
+      },
+      member,
+    );
+    assert.equal(oldAmended.items[0].quantity, 2);
+    const oldApproved = await ok(
+      `/orders/${oldOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: oldAmended.version },
+      admin,
+    );
+    assert.equal(oldApproved.status, "APPROVED");
+    const logs = await ok("/order-weeks/logs?limit=200", "GET", undefined, admin);
+    const unlockLog = logs.items.find(
+      (log) =>
+        log.weekId === oldId &&
+        log.action === "UNLOCK" &&
+        log.actorName === "Admin" &&
+        log.reason === "Mở lại tuần cũ để bổ sung đơn",
+    );
+    assert.ok(unlockLog);
+    assert.equal(unlockLog.before.locked, true);
+    assert.equal(unlockLog.after.reopened, true);
+    const createLog = logs.items.find(
+      (log) =>
+        log.weekId === oldId &&
+        log.action === "ORDER_CREATE" &&
+        log.orderId === oldOrder.id,
+    );
+    assert.ok(createLog);
+    assert.equal(createLog.actorName, "Alice");
+    assert.equal(createLog.memberName, "Alice");
+    assert.equal(createLog.before, null);
+    assert.equal(createLog.after.items[0].quantity, 1);
+    const amendLog = logs.items.find(
+      (log) =>
+        log.weekId === oldId &&
+        log.action === "ORDER_AMEND" &&
+        log.orderId === oldOrder.id,
+    );
+    assert.ok(amendLog);
+    assert.equal(amendLog.actorName, "Alice");
+    assert.equal(amendLog.before.items[0].quantity, 1);
+    assert.equal(amendLog.after.items[0].quantity, 2);
+    const statusLog = logs.items.find(
+      (log) =>
+        log.weekId === oldId &&
+        log.action === "ORDER_STATUS" &&
+        log.orderId === oldOrder.id,
+    );
+    assert.ok(statusLog);
+    assert.equal(statusLog.actorName, "Admin");
+    assert.equal(statusLog.after.status, "APPROVED");
+    const filteredLogs = await ok(
+      `/order-weeks/logs?weekId=${oldId}&limit=200`,
+      "GET",
+      undefined,
+      admin,
+    );
+    assert.ok(filteredLogs.items.length >= 4);
+    assert.ok(filteredLogs.items.every((log) => log.weekId === oldId));
+    const relocked = await ok(
+      `/order-weeks/${oldId}/lock`,
+      "POST",
+      {
+        locked: true,
+        version: reopened.revision,
+        reason: "Khóa lại sau khi bổ sung",
+      },
+      admin,
+    );
+    assert.equal(relocked.locked, true);
+    assert.equal(relocked.reopened, false);
+    const blockedAgain = await request(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: oldProduct.id, quantity: 1 }],
+        orderWeekId: oldId,
+      },
+      member,
+    );
+    assert.equal(blockedAgain.status, 409);
+    assert.equal(blockedAgain.data.code, "ORDER_WEEK_LOCKED");
+    const finalLogs = await ok(
+      `/order-weeks/logs?weekId=${oldId}&limit=200`,
+      "GET",
+      undefined,
+      admin,
+    );
+    const lockLog = finalLogs.items.find(
+      (log) =>
+        log.action === "LOCK" &&
+        log.actorName === "Admin" &&
+        log.reason === "Khóa lại sau khi bổ sung",
+    );
+    assert.ok(lockLog);
   });
 
   await t.test("gift catalog, order gifts and weekly gift summary respect the feature toggle", async () => {

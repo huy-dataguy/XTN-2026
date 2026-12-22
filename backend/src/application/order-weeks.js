@@ -3,9 +3,13 @@ const { objectId } = require("../infrastructure/db");
 const { fail, parse, week, todayKey } = require("../domain/policy");
 
 function effectiveWeek(week, today = todayKey()) {
-  const autoLocked = week.endDate < today;
-  return { ...week, locked: week.locked || autoLocked, autoLocked };
+  const ended = week.endDate < today;
+  const autoLocked = ended && !week.reopened && !week.locked;
+  const locked = !!week.locked || (ended && !week.reopened);
+  const reopened = ended && !!week.reopened && !week.locked;
+  return { ...week, locked, autoLocked, reopened };
 }
+const actorName = (actor) => actor?.name || actor?.username || "";
 
 function addDays(iso, days) {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86400000)
@@ -101,22 +105,46 @@ async function setLock(actor, input, tx) {
   if (current.revision !== input.version)
     fail(409, "VERSION_CONFLICT", "Cấu hình tuần đã thay đổi; tải lại trước khi khóa");
   const today = todayKey();
-  if (!input.locked && current.endDate < today)
-    fail(
-      409,
-      "ORDER_WEEK_ENDED",
-      "Tuần đã kết thúc nên tự động khóa; không thể mở khóa để đặt hàng",
-    );
-  if (current.locked === input.locked) return effectiveWeek(current, today);
-  return effectiveWeek(
-    await repo.setOrderWeekLock(tx, current.id, {
-      locked: input.locked,
-      actorId: actor.id,
-      reason: input.reason || (input.locked ? "Khóa đặt hàng tuần" : "Mở khóa tuần"),
-      revision: current.revision + 1,
-    }),
-    today,
-  );
+  const before = effectiveWeek(current, today);
+  if (before.locked === input.locked) return before;
+  const ended = current.endDate < today;
+  const reopening = !input.locked && ended;
+  const reason =
+    input.reason ||
+    (input.locked
+      ? "Khóa đặt hàng tuần"
+      : reopening
+        ? "Mở lại tuần đã kết thúc"
+        : "Mở khóa tuần");
+  const saved = await repo.setOrderWeekLock(tx, current.id, {
+    locked: input.locked,
+    actorId: actor.id,
+    reason,
+    reopened: reopening,
+    revision: current.revision + 1,
+  });
+  const after = effectiveWeek(saved, today);
+  await repo.createOrderWeekLog(tx, {
+    weekId: saved.id,
+    weekNumber: saved.weekNumber,
+    weekStart: saved.startDate,
+    weekEnd: saved.endDate,
+    action: input.locked ? "LOCK" : "UNLOCK",
+    actorId: actor.id,
+    actorName: actorName(actor),
+    reason,
+    before: {
+      locked: before.locked,
+      autoLocked: before.autoLocked,
+      reopened: before.reopened,
+    },
+    after: {
+      locked: after.locked,
+      autoLocked: after.autoLocked,
+      reopened: after.reopened,
+    },
+  });
+  return after;
 }
 
 async function remove(input, tx) {

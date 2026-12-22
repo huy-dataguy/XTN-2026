@@ -291,6 +291,10 @@ CREATE TABLE IF NOT EXISTS xtn.order_weeks (
   locked_at timestamptz,
   locked_by text,
   lock_reason text,
+  reopened boolean NOT NULL DEFAULT false,
+  reopened_at timestamptz,
+  reopened_by text,
+  reopen_reason text,
   created_by text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
@@ -300,6 +304,33 @@ ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS locked boolean NOT NULL DEF
 ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS locked_at timestamptz;
 ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS locked_by text;
 ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS lock_reason text;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS reopened boolean NOT NULL DEFAULT false;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS reopened_at timestamptz;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS reopened_by text;
+ALTER TABLE xtn.order_weeks ADD COLUMN IF NOT EXISTS reopen_reason text;
+
+CREATE TABLE IF NOT EXISTS xtn.order_week_logs (
+  id text PRIMARY KEY,
+  week_id text NOT NULL,
+  week_number integer NOT NULL,
+  week_start date NOT NULL,
+  week_end date NOT NULL,
+  action text NOT NULL CHECK (action IN (
+    'LOCK', 'UNLOCK',
+    'ORDER_CREATE', 'ORDER_AMEND', 'ORDER_STATUS', 'ORDER_PACK',
+    'ORDER_RECEIVE', 'ORDER_RECEIPT_ADJUST', 'ORDER_SHORT_CLOSE',
+    'ORDER_RECEIPT_VOID', 'ORDER_ARCHIVE', 'ORDER_RESTORE'
+  )),
+  actor_id text,
+  actor_name text NOT NULL DEFAULT '',
+  reason text,
+  order_id text,
+  member_id text,
+  member_name text NOT NULL DEFAULT '',
+  before jsonb,
+  after jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
 
 -- Initial numbered order weeks requested for the 2026-2027 campaign. The
 -- marker keeps later admin edits/deletions from being overwritten on redeploy.
@@ -490,6 +521,9 @@ CREATE INDEX IF NOT EXISTS receipts_product_idx ON xtn.receipts (product_id);
 CREATE INDEX IF NOT EXISTS receipt_voids_order_idx ON xtn.receipt_voids (order_id);
 CREATE INDEX IF NOT EXISTS order_receipt_logs_created_idx ON xtn.order_receipt_logs (created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS order_receipt_logs_order_idx ON xtn.order_receipt_logs (order_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS order_week_logs_created_idx ON xtn.order_week_logs (created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS order_week_logs_week_idx ON xtn.order_week_logs (week_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS order_week_logs_order_idx ON xtn.order_week_logs (order_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS reports_member_period_idx ON xtn.reports (member_id, period_id);
 CREATE INDEX IF NOT EXISTS reports_status_idx ON xtn.reports (period_id, status);
 CREATE INDEX IF NOT EXISTS reports_created_idx ON xtn.reports (created_at DESC, id DESC);

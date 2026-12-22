@@ -2370,7 +2370,9 @@ function OrderDialog({
   });
   const orderWeeks = weeksQuery.data?.items || [];
   const openWeeks = orderWeeks.filter((week) => !week.locked);
+  const reopenedWeeks = openWeeks.filter((week) => week.reopened);
   const [search, setSearch] = useState("");
+  const [weekChoice, setWeekChoice] = useState("");
   const editingWeek = editing
     ? orderWeeks.find((week) => week.id === editing.orderWeekId) ||
       orderWeeks.find(
@@ -2381,8 +2383,23 @@ function OrderDialog({
       null
     : null;
   const fallbackWeek = findPreferredOpenWeek(openWeeks);
-  const selectedWeek =
+  const defaultSelectedWeek =
     editingWeek && !editingWeek.locked ? editingWeek : fallbackWeek || null;
+  const selectableWeeks: OrderWeek[] = [];
+  if (reopenedWeeks.length) {
+    for (const week of [
+      defaultSelectedWeek,
+      ...reopenedWeeks,
+      ...(editingWeek && !editingWeek.locked ? [editingWeek] : []),
+    ]) {
+      if (week && !selectableWeeks.some((item) => item.id === week.id))
+        selectableWeeks.push(week);
+    }
+    selectableWeeks.sort((a, b) => a.weekNumber - b.weekNumber);
+  }
+  const chosenWeek =
+    weekChoice && openWeeks.find((week) => week.id === weekChoice);
+  const selectedWeek = chosenWeek || defaultSelectedWeek;
   const weekId = selectedWeek?.id ?? "";
   const [cart, setCart] = useState<Record<string, number>>(
     Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
@@ -2529,21 +2546,38 @@ function OrderDialog({
     >
       <form id="order-form" onSubmit={submit}>
         <Field label="Tuần đặt">
-          <input
-            readOnly
-            value={
-              selectedWeek
-                ? configuredWeekOption(selectedWeek)
-                : "Không có tuần đang mở"
-            }
-            aria-label="Tuần đặt hàng"
-          />
+          {reopenedWeeks.length > 0 ? (
+            <select
+              aria-label="Tuần đặt hàng"
+              value={selectedWeek?.id || ""}
+              onChange={(event) => setWeekChoice(event.target.value)}
+            >
+              {selectableWeeks.map((week) => (
+                <option key={week.id} value={week.id}>
+                  {configuredWeekOption(week)}
+                  {week.reopened ? " · Mở lại" : ""}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <input
+              readOnly
+              value={
+                selectedWeek
+                  ? configuredWeekOption(selectedWeek)
+                  : "Không có tuần đang mở"
+              }
+              aria-label="Tuần đặt hàng"
+            />
+          )}
         </Field>
         {selectedWeek && (
           <p className="fine-print">
-            Hệ thống tự chọn tuần đang mở gần nhất. Đơn được tính vào{" "}
-            {configuredWeekLabel(selectedWeek)} trên danh sách, thống kê, KPI
-            và thi đua.
+            {selectedWeek.reopened
+              ? `Tuần ${configuredWeekLabel(selectedWeek)} đang được quản trị mở lại. Đơn sẽ được ghi vào tuần này.`
+              : reopenedWeeks.length > 0
+                ? `Hệ thống mặc định chọn tuần đang mở gần nhất; bạn có thể chọn tuần đang mở lại nếu cần đặt hoặc sửa đơn tuần cũ. Đơn được tính vào ${configuredWeekLabel(selectedWeek)} trên danh sách, thống kê, KPI và thi đua.`
+                : `Hệ thống tự chọn tuần đang mở gần nhất. Đơn được tính vào ${configuredWeekLabel(selectedWeek)} trên danh sách, thống kê, KPI và thi đua.`}
           </p>
         )}
         {editingWeek?.locked && selectedWeek && (
