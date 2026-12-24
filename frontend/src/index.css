@@ -3828,8 +3828,11 @@ td small {
 .aa-table td {
   vertical-align: middle;
 }
+.aa-table th:last-child,
 .aa-table td:last-child {
   text-align: right;
+  white-space: nowrap;
+  width: 1%;
 }
 .aa-member-cell {
   display: flex;
@@ -3911,10 +3914,15 @@ td small {
 }
 .aa-row-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 6px;
   justify-content: flex-end;
-  min-width: 140px;
+  white-space: nowrap;
+}
+.aa-row-actions .btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 .aa-quota-reset-row {
   display: flex;
