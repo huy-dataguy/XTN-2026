@@ -1,6 +1,7 @@
 import { session } from "../shared/api";
 import type {
   AssistantEvent,
+  PresenceInfo,
   Proposal,
   ServerMessage,
   SessionSummary,
@@ -282,6 +283,8 @@ export const assistantClient = {
     assistantApi<{ usage: UsageInfo; sessions: SessionSummary[] }>(
       "/api/v1/assistant/bootstrap",
     ),
+  presence: () =>
+    assistantApi<PresenceInfo>("/api/v1/assistant/presence", "POST", {}),
   createSession: () =>
     assistantApi<SessionSummary>("/api/v1/assistant/sessions", "POST", {}),
   listSessions: () =>

@@ -239,6 +239,12 @@ async def bootstrap(user: AuthUser = Depends(current_user)):
     return {"usage": _usage_payload(usage_data), "sessions": sessions}
 
 
+@app.post("/api/v1/assistant/presence")
+async def presence(user: AuthUser = Depends(current_user)):
+    """Panel heartbeat: how many distinct users are using the assistant now."""
+    return await db.touch_presence(user.id)
+
+
 # ---------------- chat SSE ----------------
 
 

@@ -95,6 +95,7 @@ export type AssistantState = {
   activeSessionId: string | null;
   messages: ChatMessage[];
   usage: UsageInfo | null;
+  onlineUsers: number | null;
   sending: boolean;
   historyLoading: boolean;
   serviceError: string | null;
@@ -167,6 +168,7 @@ export function AssistantProvider({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [usage, setUsage] = useState<UsageInfo | null>(null);
+  const [onlineUsers, setOnlineUsers] = useState<number | null>(null);
   const [sending, setSending] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [serviceError, setServiceError] = useState<string | null>(null);
@@ -224,12 +226,26 @@ export function AssistantProvider({
     }
   }, []);
 
+  const refreshPresence = useCallback(async () => {
+    try {
+      const data = await assistantClient.presence();
+      setOnlineUsers(data.onlineUsers);
+    } catch {
+      /* Presence is best-effort and must never block chat. */
+    }
+  }, []);
+
   useEffect(() => {
     // Lazy-connect only when the user opens the assistant so an offline laptop
     // running the assistant never causes network traffic or errors on app load.
     if (!open) return;
     void refreshShell();
-  }, [open, refreshShell]);
+    void refreshPresence();
+    const timer = window.setInterval(() => {
+      void refreshPresence();
+    }, 10000);
+    return () => window.clearInterval(timer);
+  }, [open, refreshShell, refreshPresence]);
 
   useEffect(() => {
     pageRef.current = {
@@ -847,12 +863,14 @@ export function AssistantProvider({
       retryText,
       path: location.pathname,
       user,
+      onlineUsers,
     }),
     [
       activeSessionId,
       historyLoading,
       location.pathname,
       messages,
+      onlineUsers,
       open,
       retryText,
       sending,

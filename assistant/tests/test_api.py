@@ -59,6 +59,19 @@ async def test_auth_required_and_invalid_token(client):
 
 
 @pytest.mark.asyncio
+async def test_presence_counts_distinct_users_and_requires_auth(client):
+    unauth = await client.post("/api/v1/assistant/presence")
+    assert unauth.status_code == 401
+    first = await client.post("/api/v1/assistant/presence", headers=auth("tok-member"))
+    assert first.status_code == 200
+    assert first.json()["onlineUsers"] == 1
+    again = await client.post("/api/v1/assistant/presence", headers=auth("tok-member"))
+    assert again.json()["onlineUsers"] == 1
+    second = await client.post("/api/v1/assistant/presence", headers=auth("tok-admin"))
+    assert second.json()["onlineUsers"] == 2
+
+
+@pytest.mark.asyncio
 async def test_bootstrap_returns_usage_and_sessions_in_one_call(client):
     session_id = await create_session(client, "tok-member")
     response = await client.get("/api/v1/assistant/bootstrap", headers=auth("tok-member"))

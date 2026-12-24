@@ -93,6 +93,8 @@ Mọi route dưới `/api/v1/assistant` yêu cầu `Authorization: Bearer <XTN J
 | DELETE | `/sessions/{id}` | Xóa mềm phiên + checkpoint/messages/proposals |
 | GET | `/sessions/{id}/messages` | Lịch sử tin nhắn + proposal đính kèm |
 | POST | `/chat/stream` | SSE: `meta`, `token`, `step`, `proposal`, `ui`, `done`, `error` |
+| GET | `/bootstrap` | Gộp usage + sessions cho panel (1 round-trip) |
+| POST | `/presence` | Heartbeat panel, trả số người đang chat (cửa sổ 30 giây) |
 | GET | `/usage` | Hạn mức/đã dùng hôm nay (requests, tokens, bị chặn) |
 | GET | `/proposals/{id}` | Xem proposal của chính user |
 | POST | `/proposals/{id}/confirm` | Người dùng xác nhận → gọi XTN API (idempotency) |

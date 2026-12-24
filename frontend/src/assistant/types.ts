@@ -116,6 +116,11 @@ export type UsageInfo = {
   proposalTtlMinutes: number;
 };
 
+export type PresenceInfo = {
+  onlineUsers: number;
+  windowSeconds: number;
+};
+
 export type ServerMessage = {
   id: string;
   role: "user" | "assistant";

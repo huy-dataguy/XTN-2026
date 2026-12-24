@@ -123,6 +123,13 @@ CREATE TABLE IF NOT EXISTS assistant_action_log (
 );
 CREATE INDEX IF NOT EXISTS assistant_action_log_user_idx
   ON assistant_action_log(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS assistant_presence (
+  user_id text PRIMARY KEY,
+  last_seen timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS assistant_presence_last_seen_idx
+  ON assistant_presence(last_seen DESC);
 """
 
 
@@ -477,6 +484,39 @@ async def set_proposal_status(proposal_id: str, owner_user_id: str, status: str)
             (status, proposal_id, owner_user_id),
         )
     return cur.rowcount > 0
+
+
+# ---------------- presence (who is using the assistant now) ----------------
+
+PRESENCE_WINDOW_SECONDS = 30
+
+
+async def touch_presence(user_id: str) -> dict[str, Any]:
+    """Record this user's heartbeat and return distinct active users in the window."""
+    pool = await get_pool()
+    async with pool.connection() as conn:
+        await conn.execute(
+            """INSERT INTO assistant_presence(user_id, last_seen)
+               VALUES (%s, now())
+               ON CONFLICT (user_id) DO UPDATE SET last_seen = now()""",
+            (user_id,),
+        )
+        row = await (
+            await conn.execute(
+                """SELECT count(*)::int AS count
+                   FROM assistant_presence
+                   WHERE last_seen > now() - (%s * interval '1 second')""",
+                (PRESENCE_WINDOW_SECONDS,),
+            )
+        ).fetchone()
+        # Best-effort cleanup of abandoned rows older than a day.
+        await conn.execute(
+            "DELETE FROM assistant_presence WHERE last_seen < now() - interval '1 day'"
+        )
+    return {
+        "onlineUsers": int(row["count"]) if row else 0,
+        "windowSeconds": PRESENCE_WINDOW_SECONDS,
+    }
 
 
 # ---------------- usage / quotas ----------------

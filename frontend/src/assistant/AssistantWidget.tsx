@@ -759,8 +759,11 @@ export default function AssistantWidget() {
           </span>
           <div>
             <strong>Trợ lý XTN</strong>
-            <small>
-              {isAdmin ? "Chủ cửa hàng" : "Thành viên"} · chỉ hỗ trợ nghiệp vụ XTN
+            <small title="Số người đang mở trợ lý trong 30 giây gần nhất">
+              {isAdmin ? "Chủ cửa hàng" : "Thành viên"} ·{" "}
+              {state.onlineUsers != null
+                ? `${state.onlineUsers} người đang chat`
+                : "chỉ hỗ trợ nghiệp vụ XTN"}
             </small>
           </div>
         </div>
