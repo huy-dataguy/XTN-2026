@@ -20,6 +20,7 @@ import type {
   ChatError,
   ChatMessage,
   ChatStep,
+  OrderDraftGift,
   OrderDraftPayload,
   OrderDraftSeed,
   PageBridgeControls,
@@ -118,6 +119,25 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+function seedGiftsFromPayload(
+  payload: Partial<OrderDraftPayload>,
+): OrderDraftGift[] {
+  if (!Array.isArray(payload.gifts)) return [];
+  return payload.gifts
+    .filter(
+      (gift) =>
+        !!gift &&
+        Number.isFinite(Number(gift.quantity)) &&
+        Number(gift.quantity) > 0 &&
+        (!!gift.giftItemId || !!gift.giftName?.trim()),
+    )
+    .map((gift) => ({
+      giftItemId: gift.giftItemId || null,
+      giftName: gift.giftName,
+      quantity: Number(gift.quantity),
+    }));
+}
+
 function draftSeedFromProposal(proposal: Proposal): OrderDraftSeed | null {
   const payload = proposal.payload as Partial<OrderDraftPayload>;
   if (!payload.orderWeekId || !Array.isArray(payload.items)) return null;
@@ -128,6 +148,7 @@ function draftSeedFromProposal(proposal: Proposal): OrderDraftSeed | null {
       productId: item.productId,
       quantity: item.quantity,
     })),
+    gifts: seedGiftsFromPayload(payload),
   };
 }
 
@@ -277,6 +298,7 @@ export function AssistantProvider({
             : undefined,
           orderWeekId,
           items: items as { productId: string; quantity: number }[],
+          gifts: seedGiftsFromPayload(payload as Partial<OrderDraftPayload>),
         });
         return true;
       }

@@ -145,6 +145,7 @@ export type OrderDraftSeed = {
   proposalId?: string;
   orderWeekId: string;
   items: { productId: string; quantity: number }[];
+  gifts?: OrderDraftGift[];
 };
 
 export type PageBridgeControls = {

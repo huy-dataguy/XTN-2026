@@ -550,6 +550,11 @@ export default function Orders({ user }: { user: User }) {
             (draftSeed
               ? `assistant-${draftSeed.proposalId || "new"}-${draftSeed.orderWeekId}-${draftSeed.items
                   .map((item) => `${item.productId}:${item.quantity}`)
+                  .join(",")}-${(draftSeed.gifts || [])
+                  .map(
+                    (gift) =>
+                      `${gift.giftItemId || gift.giftName || ""}:${gift.quantity}`,
+                  )
                   .join(",")}`
               : "new")
           }
@@ -2456,21 +2461,29 @@ function OrderDialog({
     queryFn: () => api<{ items: GiftItem[] }>("/gift-items"),
     enabled: giftsEnabled,
   });
+  const draftGifts = !editing && Array.isArray(initialDraft?.gifts)
+    ? initialDraft.gifts.filter((gift) => Number(gift.quantity) > 0)
+    : [];
+  const sourceGifts = editing ? editing.gifts || [] : draftGifts;
   const [giftQuantities, setGiftQuantities] = useState<
     Record<string, number>
   >(() =>
-    Object.fromEntries(
-      (editing?.gifts || [])
-        .filter((gift) => gift.giftItemId)
-        .map((gift) => [gift.giftItemId as string, gift.quantity]),
-    ),
+    sourceGifts.reduce<Record<string, number>>((result, gift) => {
+      if (!gift.giftItemId) return result;
+      result[gift.giftItemId] =
+        (result[gift.giftItemId] || 0) + Number(gift.quantity);
+      return result;
+    }, {}),
   );
   const [legacyCustomGifts, setLegacyCustomGifts] = useState<
     { name: string; quantity: number }[]
   >(() =>
-    (editing?.gifts || [])
-      .filter((gift) => !gift.giftItemId)
-      .map((gift) => ({ name: gift.giftName, quantity: gift.quantity })),
+    sourceGifts
+      .filter((gift) => !gift.giftItemId && gift.giftName?.trim())
+      .map((gift) => ({
+        name: (gift.giftName as string).trim(),
+        quantity: Number(gift.quantity),
+      })),
   );
   const write = useWrite();
   const visible = useMemo(() => {
@@ -2490,7 +2503,7 @@ function OrderDialog({
   );
   const activeGiftItems = giftCatalog.data?.items || [];
   const activeGiftIds = new Set(activeGiftItems.map((item) => item.id));
-  const existingGiftRows = (editing?.gifts || [])
+  const existingGiftRows = sourceGifts
     .filter((gift) => gift.giftItemId && !activeGiftIds.has(gift.giftItemId))
     .filter(
       (gift, index, list) =>
@@ -2499,7 +2512,7 @@ function OrderDialog({
     )
     .map((gift) => ({
       id: gift.giftItemId as string,
-      name: gift.giftName,
+      name: gift.giftName || "Quà tặng kèm",
       inactive: true,
     }));
   const allGiftRows = [

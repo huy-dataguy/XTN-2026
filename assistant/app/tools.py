@@ -322,7 +322,9 @@ async def propose_xtn_action(
     - Giao diện sẽ hiện thẻ xác nhận cho người dùng; CHỈ khi người dùng bấm xác nhận
       thì hệ thống mới gọi API XTN. Không bao giờ nói đã thực hiện xong.
     - Với orders.create (tạo đơn): dùng productId từ products.list, orderWeekId từ weeks.list
-      (có thể bỏ trống để tự chọn tuần mở gần nhất); tool tính preview và mở form điền sẵn.
+      (có thể bỏ trống để tự chọn tuần mở gần nhất); nếu có quà tặng kèm, lấy giftItemId từ
+      gifts.list rồi truyền body.gifts=[{giftItemId, quantity}] (hoặc giftName); đơn chỉ gồm
+      quà thì truyền items=[]. Tool tính preview và mở form điền sẵn cả sản phẩm lẫn quà.
     """
     try:
         ctx = current_context()

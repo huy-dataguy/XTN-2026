@@ -424,8 +424,8 @@ OPS: list[dict[str, Any]] = [
                 "orderWeekId": {**ID, "description": "ID tuần đặt hàng đang mở (bỏ trống để tự chọn tuần mở gần nhất)"},
                 "items": {
                     "type": "array",
-                    "minItems": 1,
                     "maxItems": 100,
+                    "description": "Sản phẩm trong đơn; có thể là [] nếu đơn chỉ gồm quà tặng kèm",
                     "items": item_line(),
                 },
                 "gifts": {
@@ -443,9 +443,11 @@ OPS: list[dict[str, Any]] = [
             },
             ["items"],
         ),
-        terms=["đặt hàng", "tạo đơn", "yêu cầu cấp hàng", "đặt sản phẩm", "mua hàng"],
+        terms=["đặt hàng", "tạo đơn", "yêu cầu cấp hàng", "đặt sản phẩm", "mua hàng", "quà tặng kèm"],
         notes="Chỉ thành viên (DISTRIBUTOR) được tạo. productId phải lấy từ products.list; "
-        "orderWeekId lấy từ weeks.list. Không tự bịa ID/giá.",
+        "orderWeekId lấy từ weeks.list. Quà tặng kèm: lấy giftItemId thật từ gifts.list rồi truyền "
+        "gifts=[{giftItemId, quantity}] (hoặc giftName cho quà tự tạo); đơn có thể chỉ gồm quà "
+        "(items=[]). Không tự bịa ID/giá.",
     ),
     op(
         "orders.update", "PUT", "/api/v1/orders/:id", "Sửa yêu cầu cấp hàng", ORDERS, "authenticated",

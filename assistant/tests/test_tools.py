@@ -312,6 +312,46 @@ async def test_propose_order_draft_gifts_feature_flag_and_catalog(member_ctx, mo
 
 
 @pytest.mark.asyncio
+async def test_propose_gift_only_order_draft_allows_empty_items(member_ctx, monkeypatch):
+    week, products = _build_week_and_products()
+
+    async def fake_get(token, path, params=None):
+        if path == "/api/v1/order-weeks":
+            return {"items": [week]}
+        if path == "/api/v1/products":
+            return products
+        if path == "/api/v1/public/config":
+            return {"features": {"gifts": True}}
+        if path == "/api/v1/gift-items":
+            return {"items": [{"id": "f" * 24, "name": "Thạch dừa", "active": True}]}
+        raise AssertionError(path)
+
+    monkeypatch.setattr(xtn, "get", fake_get)
+    result = parse(
+        await propose_xtn_action.ainvoke(
+            {
+                "operation_id": "orders.create",
+                "body": {
+                    "items": [],
+                    "gifts": [{"giftItemId": "f" * 24, "quantity": 10}],
+                },
+            }
+        )
+    )
+    assert result["kind"] == "order_draft"
+    assert result["payload"]["items"] == []
+    assert result["payload"]["totalAmount"] == 0
+    assert result["payload"]["gifts"] == [
+        {"giftItemId": "f" * 24, "giftName": "Thạch dừa", "quantity": 10}
+    ]
+    assert result["payload"]["submitBody"] == {
+        "orderWeekId": "b" * 24,
+        "items": [],
+        "gifts": [{"giftItemId": "f" * 24, "giftName": "Thạch dừa", "quantity": 10}],
+    }
+
+
+@pytest.mark.asyncio
 async def test_ui_control_role_and_ownership_checks(ctx):
     denied = parse(await ui_control.ainvoke({"action": "navigate", "payload": {"path": "/settings"}}))
     assert denied["ok"] is True  # admin ctx allowed

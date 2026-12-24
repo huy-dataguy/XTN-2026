@@ -1355,8 +1355,8 @@
           },
           "items": {
             "type": "array",
-            "minItems": 1,
             "maxItems": 100,
+            "description": "Sản phẩm trong đơn; có thể là [] nếu đơn chỉ gồm quà tặng kèm",
             "items": {
               "type": "object",
               "properties": {
@@ -1418,9 +1418,10 @@
         "tạo đơn",
         "yêu cầu cấp hàng",
         "đặt sản phẩm",
-        "mua hàng"
+        "mua hàng",
+        "quà tặng kèm"
       ],
-      "notes": "Chỉ thành viên (DISTRIBUTOR) được tạo. productId phải lấy từ products.list; orderWeekId lấy từ weeks.list. Không tự bịa ID/giá.",
+      "notes": "Chỉ thành viên (DISTRIBUTOR) được tạo. productId phải lấy từ products.list; orderWeekId lấy từ weeks.list. Quà tặng kèm: lấy giftItemId thật từ gifts.list rồi truyền gifts=[{giftItemId, quantity}] (hoặc giftName cho quà tự tạo); đơn có thể chỉ gồm quà (items=[]). Không tự bịa ID/giá.",
       "returns": "",
       "destructive": false,
       "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
