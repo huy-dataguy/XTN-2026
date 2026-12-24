@@ -16,27 +16,33 @@ frontend typecheck/lint/build pass; Playwright local với API thật xác nhậ
 tắt ngay khi bấm **Tắt hiệu ứng**, bật lại hiển thị lại, public config đổi theo,
 mobile 390px không tràn ngang.
 
-Cập nhật 2026-12-24 (trang quản trị Trợ lý AI): thêm trang `/assistant` (menu
-**Trợ lý AI**, chỉ ADMIN) gồm tab **Sử dụng & hạn mức** (tổng quan yêu cầu/token
-hôm nay và theo 1/7/30 ngày, bảng từng thành viên với tiến độ hạn mức, số
-phiên/tin nhắn, hoạt động cuối; sửa hạn mức yêu cầu/token mỗi ngày riêng từng
-người hoặc về mặc định; đặt lại bộ đếm hôm nay) và tab **Lịch sử chat** (mọi
-phiên của tất cả thành viên, lọc theo thành viên, 7/30/90/365 ngày, tìm theo
-tiêu đề/nội dung, phân trang; mở chi tiết tin nhắn kèm cảnh báo chặn phạm vi và
-đề xuất thao tác). Assistant service thêm bảng `assistant_user_quota` (ghi đè
-hạn mức theo user, áp dụng ngay trong `admit_chat`/`reserve_tokens` và `/usage`)
-và các API ADMIN: `GET /admin/overview`, `GET /admin/sessions`,
-`GET /admin/sessions/{id}/messages`, `PUT /admin/members/{userId}/quota`,
+Cập nhật 2026-12-24 (trang quản trị Trợ lý AI — chỉ Sử dụng & hạn mức): trang
+`/assistant` (menu **Trợ lý AI**, chỉ ADMIN) chỉ còn phần **Sử dụng & hạn mức**:
+tổng quan yêu cầu/token hôm nay và theo 1/7/30 ngày, bảng từng thành viên với
+tiến độ hạn mức yêu cầu/token, số phiên/tin nhắn, hoạt động cuối; sửa hạn mức
+riêng từng người hoặc về mặc định; đặt lại bộ đếm hôm nay. Đã bỏ tab/filter
+**Lịch sử chat** theo yêu cầu (không còn UI lẫn API ADMIN
+`/admin/sessions*`; dữ liệu chat của thành viên vẫn ở panel trợ lý của họ).
+Assistant service thêm bảng `assistant_user_quota` (ghi đè hạn mức theo user, áp
+dụng ngay trong `admit_chat`/`reserve_tokens` và `/usage`) và API ADMIN:
+`GET /admin/overview`, `PUT /admin/members/{userId}/quota`,
 `POST /admin/members/{userId}/reset-usage` (kiểm tra role ADMIN phía server, CORS
-thêm PUT). Frontend dùng URL state cho tab/bộ lọc/phiên; route ẩn với
-non-admin. Kiểm chứng: assistant pytest 65/65 pass (thêm test quyền admin, log
-chat, hạn mức riêng, reset), frontend typecheck/lint/build pass; Playwright local
-với tài khoản `preview`: xem tổng quan, mở lịch sử chat/chi tiết hội thoại, lưu
-rồi trả hạn mức về mặc định, mobile 390px không tràn ngang, không lỗi console.
-Lưu ý local: instance trợ lý local chạy riêng cổng 8301 trỏ API local
+thêm PUT). URL state chỉ còn `days`; route ẩn với non-admin. Kiểm chứng:
+assistant pytest 65/65 pass (quyền admin, hạn mức riêng, reset), frontend
+typecheck/lint/build pass; Playwright local với tài khoản `preview`: xem tổng
+quan, sửa rồi trả hạn mức về mặc định, mobile 390px không tràn ngang, không lỗi
+console. Lưu ý local: instance trợ lý local chạy riêng cổng 8301 trỏ API local
 (`XTN_API_BASE=http://127.0.0.1:5000`, DB `assistant_local`) và
 `frontend/.env.local` trỏ `VITE_ASSISTANT_URL=http://127.0.0.1:8301`; không đổi
 assistant production trên 8300.
+
+Cập nhật 2026-12-24 (sửa lỗi bật/tắt Noel local): backend local chưa chạy
+migration `app_settings` và còn tiến trình cũ nên `/public/config` không trả
+`features.noel`, khiến hiệu ứng bị ẩn và mục Cấu hình báo lỗi. Đã chạy
+`npm run migrate` trên `xtn_local` (tạo `app_settings`, seed
+`features.noel.enabled=true`) và khởi động lại API local `:5000`; xác nhận
+`/public/config` trả `{gifts:true,noel:true}`, tuyết/garland hiển thị lại và
+toggle trong Cấu hình hoạt động.
 
 Cập nhật 2026-12-24 (hiệu ứng Giáng sinh theo mùa): thêm lớp trang trí mùa
 `frontend/src/shared/winter.tsx` (CSS trong `index.css`) gồm tuyết rơi trên một

@@ -516,34 +516,6 @@ async def admin_overview(days: int = 7, user: AuthUser = Depends(current_user)):
     return await db.admin_overview(days)
 
 
-@app.get("/api/v1/assistant/admin/sessions")
-async def admin_sessions(
-    days: int = 30,
-    userId: str = "",
-    search: str = "",
-    limit: int = 20,
-    offset: int = 0,
-    user: AuthUser = Depends(current_user),
-):
-    _require_admin(user)
-    return await db.admin_list_sessions(
-        days=days,
-        user_id=userId.strip()[:100] or None,
-        search=search.strip()[:200] or None,
-        limit=limit,
-        offset=offset,
-    )
-
-
-@app.get("/api/v1/assistant/admin/sessions/{session_id}/messages")
-async def admin_session_messages(session_id: str, user: AuthUser = Depends(current_user)):
-    _require_admin(user)
-    data = await db.admin_session_messages(session_id)
-    if not data:
-        raise ApiError(404, "NOT_FOUND", "Không tìm thấy phiên chat")
-    return data
-
-
 @app.put("/api/v1/assistant/admin/members/{target_user_id}/quota")
 async def admin_set_quota(
     target_user_id: str,

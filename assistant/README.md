@@ -102,17 +102,14 @@ Mọi route dưới `/api/v1/assistant` yêu cầu `Authorization: Bearer <XTN J
 | POST | `/proposals/{id}/consume` | Đánh dấu đã xử lý (form đơn đã gửi) |
 | GET | `/admin/usage?days=7` | Governance: usage theo user + sự kiện bị chặn (ADMIN) |
 | GET | `/admin/overview?days=7` | Tổng quan số lượng chat, token, phiên/tin nhắn và hạn mức từng thành viên (ADMIN) |
-| GET | `/admin/sessions?days=30&userId=&search=&limit=&offset=` | Danh sách hội thoại của tất cả thành viên, lọc theo người/nội dung/thời gian (ADMIN) |
-| GET | `/admin/sessions/{id}/messages` | Toàn bộ tin nhắn, cảnh báo chặn phạm vi và đề xuất trong một phiên (ADMIN) |
 | PUT | `/admin/members/{userId}/quota` | Đặt hạn mức yêu cầu/token mỗi ngày riêng cho thành viên; `null` = về mặc định (ADMIN) |
 | POST | `/admin/members/{userId}/reset-usage` | Đặt lại bộ đếm sử dụng hôm nay của thành viên (ADMIN) |
 
 Giao diện quản trị: menu **Trợ lý AI** (`/assistant`) trong web XTN (chỉ ADMIN),
-gồm tab **Sử dụng & hạn mức** (xem/cập nhật hạn mức riêng từng thành viên, đặt lại
-lượt chat hôm nay) và **Lịch sử chat** (xem hội thoại của mọi thành viên, lọc theo
-người/khoảng thời gian/từ khóa). Hạn mức riêng lưu ở bảng
-`assistant_user_quota`, được áp dụng ngay trong `admit_chat`/`reserve_tokens` và
-phản ánh vào `/usage` của thành viên.
+hiển thị **Sử dụng & hạn mức** (tổng quan yêu cầu/token theo 1/7/30 ngày, bảng
+mức sử dụng từng thành viên, cập nhật hạn mức riêng, đặt lại lượt chat hôm nay).
+Hạn mức riêng lưu ở bảng `assistant_user_quota`, được áp dụng ngay trong
+`admit_chat`/`reserve_tokens` và phản ánh vào `/usage` của thành viên.
 
 Health: `/health`, `/health/live`, `/health/ready`.
 

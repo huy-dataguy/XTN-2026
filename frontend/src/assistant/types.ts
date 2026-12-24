@@ -222,47 +222,6 @@ export type AdminAssistantOverview = {
   }[];
 };
 
-export type AdminAssistantSession = {
-  id: string;
-  ownerUserId: string;
-  title: string;
-  createdAt: string;
-  updatedAt: string;
-  messageCount: number;
-  userMessages: number;
-  lastMessage: string;
-};
-
-export type AdminAssistantSessionPage = {
-  items: AdminAssistantSession[];
-  total: number;
-  offset: number;
-  limit: number;
-  hasMore: boolean;
-};
-
-export type AdminAssistantMessage = {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  createdAt: string;
-  refused: boolean;
-  layer: string | null;
-  proposals: Proposal[];
-};
-
-export type AdminAssistantSessionDetail = {
-  session: {
-    id: string;
-    ownerUserId: string;
-    title: string;
-    createdAt: string;
-    updatedAt: string;
-    deleted: boolean;
-  };
-  messages: AdminAssistantMessage[];
-};
-
 export type AdminAssistantQuota = {
   userId: string;
   dailyRequestLimit: number | null;

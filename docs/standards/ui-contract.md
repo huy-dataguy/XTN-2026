@@ -26,7 +26,7 @@ Cập nhật: 2026-12-24. Chuẩn: `software-build-standard` + `frontend-enginee
 | `/members` Đội ngũ | filter/tìm kiếm đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
 | `/finance` Thu chi | tab/filter đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
 | `/tasks` Công việc | filter đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
-| `/assistant` Trợ lý AI | `tab=usage\|logs`, `days` (1/7/30), `logDays`, `userId`, `q`, `session` | `navigate` | ADMIN | ẩn khỏi menu/route với non-admin; API admin kiểm tra role server-side | Playwright local + pytest `test_api.py` |
+| `/assistant` Trợ lý AI | `days` (1/7/30); chỉ **Sử dụng & hạn mức** (không hiển thị lịch sử chat) | `navigate` | ADMIN | ẩn khỏi menu/route với non-admin; API admin kiểm tra role server-side | Playwright local + pytest `test_api.py` |
 | `/logs` Nhật ký | filter/tab/ngày/tìm đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
 | `/settings` Cấu hình | section đang local — nợ chuẩn hóa | `navigate` | ADMIN | cờ hiệu ứng Noel lưu DB (`GET/PUT /settings/*`), public qua `/public/config` | API test + Playwright local |
 | `/live` công khai | `from`, `to` (khoảng ngày) | không có assistant | public | | |

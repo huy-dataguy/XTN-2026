@@ -375,8 +375,6 @@ async def test_admin_overview_chat_logs_and_quota_management(client):
     # Members cannot access any admin governance endpoint.
     for method, path, body in [
         ("GET", "/api/v1/assistant/admin/overview", None),
-        ("GET", "/api/v1/assistant/admin/sessions", None),
-        ("GET", f"/api/v1/assistant/admin/sessions/{session_id}/messages", None),
         (
             "PUT",
             "/api/v1/assistant/admin/members/member1/quota",
@@ -399,30 +397,6 @@ async def test_admin_overview_chat_logs_and_quota_management(client):
     assert member["todayRequests"] == 1
     assert member["messages"] == 2
     assert member["sessions"] == 1
-
-    sessions = await client.get(
-        "/api/v1/assistant/admin/sessions?search=chờ duyệt", headers=auth("tok-admin")
-    )
-    assert sessions.status_code == 200
-    listing = sessions.json()
-    assert listing["total"] == 1
-    assert listing["items"][0]["id"] == session_id
-    assert listing["items"][0]["ownerUserId"] == "member1"
-    assert listing["items"][0]["messageCount"] == 2
-
-    filtered = await client.get(
-        "/api/v1/assistant/admin/sessions?userId=someone-else", headers=auth("tok-admin")
-    )
-    assert filtered.json()["total"] == 0
-
-    detail = await client.get(
-        f"/api/v1/assistant/admin/sessions/{session_id}/messages", headers=auth("tok-admin")
-    )
-    assert detail.status_code == 200
-    detail_data = detail.json()
-    assert detail_data["session"]["ownerUserId"] == "member1"
-    assert [item["role"] for item in detail_data["messages"]] == ["user", "assistant"]
-    assert detail_data["messages"][0]["content"].startswith("Đơn hàng")
 
     updated = await client.put(
         "/api/v1/assistant/admin/members/member1/quota",
