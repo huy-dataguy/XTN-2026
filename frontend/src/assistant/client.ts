@@ -20,6 +20,30 @@ export function isAssistantConfigured(): boolean {
   return resolveAssistantBase().length > 0;
 }
 
+let preconnectedOrigin: string | null = null;
+
+/** Warm DNS/TLS before opening the panel without touching the laptop on page load. */
+export function preconnectAssistant(): void {
+  const base = resolveAssistantBase();
+  if (!base || typeof document === "undefined") return;
+  try {
+    const origin = new URL(base).origin;
+    if (preconnectedOrigin === origin) return;
+    preconnectedOrigin = origin;
+    const preconnect = document.createElement("link");
+    preconnect.rel = "preconnect";
+    preconnect.href = origin;
+    preconnect.crossOrigin = "anonymous";
+    document.head.appendChild(preconnect);
+    const dns = document.createElement("link");
+    dns.rel = "dns-prefetch";
+    dns.href = origin;
+    document.head.appendChild(dns);
+  } catch {
+    /* invalid URL is already handled on request */
+  }
+}
+
 const NETWORK_ERROR_MESSAGE =
   "Không kết nối được trợ lý (máy chạy trợ lý có thể đang tắt hoặc kết nối chậm).";
 
@@ -114,7 +138,7 @@ export async function assistantApi<T>(
 
 export async function streamChat(
   request: {
-    sessionId: string;
+    sessionId?: string;
     message: string;
     context?: Record<string, unknown>;
   },
@@ -148,7 +172,10 @@ export async function streamChat(
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(request),
+      body: JSON.stringify({
+        ...request,
+        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+      }),
       signal: controller.signal,
     });
     clearTimeout(connectTimer);
@@ -209,6 +236,10 @@ export async function streamChat(
 }
 
 export const assistantClient = {
+  bootstrap: () =>
+    assistantApi<{ usage: UsageInfo; sessions: SessionSummary[] }>(
+      "/api/v1/assistant/bootstrap",
+    ),
   createSession: () =>
     assistantApi<SessionSummary>("/api/v1/assistant/sessions", "POST", {}),
   listSessions: () =>

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 const INLINE_RE =
   /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
@@ -53,7 +53,7 @@ function splitTableRow(line: string): string[] {
 }
 
 /** Small, safe markdown renderer (React children only, no raw HTML). */
-export default function Markdown({ text }: { text: string }) {
+function Markdown({ text }: { text: string }) {
   const lines = (text || "").replace(/\r\n/g, "\n").split("\n");
   const blocks: ReactNode[] = [];
   let index = 0;
@@ -202,3 +202,5 @@ export default function Markdown({ text }: { text: string }) {
   }
   return <div className="ai-md">{blocks}</div>;
 }
+
+export default memo(Markdown);

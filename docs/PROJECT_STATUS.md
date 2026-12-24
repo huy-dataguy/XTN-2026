@@ -1,5 +1,16 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (tối ưu hiệu suất assistant cho web mượt hơn): thêm
+`GET /api/v1/assistant/bootstrap` trả gộp usage + sessions (1 round-trip thay vì
+2 khi mở panel); `POST /chat/stream` tự tạo session khi `sessionId` trống nên tin
+nhắn đầu tiên không còn phải gọi tạo session trước (bớt 1 round-trip qua
+Tailscale); frontend gom token stream theo nhịp ~50ms, memo hóa `MessageBubble`
+và `Markdown`, preconnect DNS/TLS tới assistant khi hover/focus/bấm nút launcher,
+thêm `Cache-Control: no-transform` cho SSE; vẫn giữ lazy-connect (không gọi
+assistant khi load web). Kiểm chứng: 53/53 pytest assistant, frontend
+typecheck/lint/build pass; service local restart và `/bootstrap` trả 401 khi
+chưa đăng nhập, CORS production origin đúng.
+
 Cập nhật 2026-12-24 (giảm báo network error oan cho assistant): frontend tăng
 timeout request thường lên 12s và timeout mở kết nối SSE lên 30s (do lần đầu
 mở phiên có thể phải chờ classifier + auth + qua Tailscale Funnel), đổi thông báo

@@ -76,6 +76,7 @@ export type AssistantActions = {
   stopStreaming: () => void;
   newChat: () => void;
   loadSessions: () => Promise<void>;
+  refreshShell: () => Promise<void>;
   selectSession: (id: string) => Promise<void>;
   deleteSession: (id: string) => Promise<void>;
   refreshUsage: () => Promise<void>;
@@ -188,13 +189,26 @@ export function AssistantProvider({
     }
   }, []);
 
+  const refreshShell = useCallback(async () => {
+    try {
+      const data = await assistantClient.bootstrap();
+      setUsage(data.usage);
+      setSessions(data.sessions);
+      setServiceError(null);
+    } catch (error) {
+      if (error instanceof AssistantError && error.status === 401) return;
+      if (error instanceof AssistantError && error.status === 0) {
+        setServiceError(error.message);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     // Lazy-connect only when the user opens the assistant so an offline laptop
     // running the assistant never causes network traffic or errors on app load.
     if (!open) return;
-    void refreshUsage();
-    void loadSessions();
-  }, [open, refreshUsage, loadSessions]);
+    void refreshShell();
+  }, [open, refreshShell]);
 
   useEffect(() => {
     pageRef.current = {
@@ -426,21 +440,6 @@ export function AssistantProvider({
       lastUserTextRef.current = text;
 
       let sessionId = activeSessionRef.current;
-      if (!sessionId) {
-        try {
-          const created = await assistantClient.createSession();
-          sessionId = created.id;
-          setActive(sessionId);
-          setSessions((prev) => [
-            created,
-            ...prev.filter((item) => item.id !== created.id),
-          ]);
-        } catch (error) {
-          setServiceError(errorMessage(error, "Không tạo được phiên chat"));
-          return;
-        }
-      }
-
       const userId = uid("user");
       const assistantId = uid("assistant");
       setMessages((prev) => [
@@ -469,19 +468,56 @@ export function AssistantProvider({
           : {}),
       };
 
+      // Batch streamed tokens (~20 fps) so the panel and Markdown renderer do not
+      // re-render on every provider chunk while keeping the typewriter smooth.
+      let tokenBuffer = "";
+      let tokenTimer: number | null = null;
+      const flushTokens = () => {
+        if (tokenTimer !== null) {
+          window.clearTimeout(tokenTimer);
+          tokenTimer = null;
+        }
+        if (!tokenBuffer) return;
+        const chunk = tokenBuffer;
+        tokenBuffer = "";
+        setMessages((prev) =>
+          prev.map((message) =>
+            message.id === assistantId
+              ? { ...message, content: message.content + chunk }
+              : message,
+          ),
+        );
+      };
+      const queueToken = (chunk: string) => {
+        tokenBuffer += chunk;
+        if (tokenTimer === null) {
+          tokenTimer = window.setTimeout(flushTokens, 50);
+        }
+      };
       try {
         await streamChat(
-          { sessionId, message: text, context },
+          { sessionId: sessionId || undefined, message: text, context },
           (event) => {
-            if (event.type === "token") {
-              setMessages((prev) =>
-                prev.map((message) =>
-                  message.id === assistantId
-                    ? { ...message, content: message.content + event.text }
-                    : message,
-                ),
-              );
+            if (event.type === "meta") {
+              if (!sessionId && event.sessionId) {
+                sessionId = event.sessionId;
+                setActive(sessionId);
+                const now = new Date().toISOString();
+                const created: SessionSummary = {
+                  id: sessionId,
+                  title: text.slice(0, 60),
+                  createdAt: now,
+                  updatedAt: now,
+                };
+                setSessions((prev) => [
+                  created,
+                  ...prev.filter((item) => item.id !== created.id),
+                ]);
+              }
+            } else if (event.type === "token") {
+              queueToken(event.text);
             } else if (event.type === "step") {
+              flushTokens();
               setMessages((prev) =>
                 prev.map((message) => {
                   if (message.id !== assistantId) return message;
@@ -512,6 +548,7 @@ export function AssistantProvider({
                 }),
               );
             } else if (event.type === "proposal") {
+              flushTokens();
               setMessages((prev) =>
                 prev.map((message) => {
                   if (message.id !== assistantId) return message;
@@ -529,8 +566,10 @@ export function AssistantProvider({
                 }),
               );
             } else if (event.type === "ui") {
+              flushTokens();
               dispatchUi(event.action, event.payload);
             } else if (event.type === "error") {
+              flushTokens();
               const chatError: ChatError = {
                 code: event.code,
                 message: event.message,
@@ -545,6 +584,7 @@ export function AssistantProvider({
               );
               if (event.retryable) setRetryText(lastUserTextRef.current);
             } else if (event.type === "done") {
+              flushTokens();
               setMessages((prev) =>
                 prev.map((message) =>
                   message.id === assistantId
@@ -561,6 +601,7 @@ export function AssistantProvider({
           controller.signal,
         );
       } catch (error) {
+        flushTokens();
         if ((error as Error).name === "AbortError") {
           setMessages((prev) =>
             prev.map((message) =>
@@ -607,6 +648,7 @@ export function AssistantProvider({
           if (assistantError.status === 0) setServiceError(assistantError.message);
         }
       } finally {
+        flushTokens();
         setMessages((prev) =>
           prev.map((message) =>
             message.id === assistantId && message.pending
@@ -741,6 +783,7 @@ export function AssistantProvider({
       stopStreaming,
       newChat,
       loadSessions,
+      refreshShell,
       selectSession,
       deleteSession,
       refreshUsage,
@@ -758,6 +801,7 @@ export function AssistantProvider({
       loadSessions,
       newChat,
       openOrderDraft,
+      refreshShell,
       refreshUsage,
       registerPage,
       rejectProposal,

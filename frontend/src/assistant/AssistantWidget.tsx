@@ -1,4 +1,5 @@
 import {
+  memo,
   useEffect,
   useRef,
   useState,
@@ -8,6 +9,7 @@ import {
 import { Dialog } from "../shared/ui";
 import "./assistant.css";
 import Markdown from "./Markdown";
+import { preconnectAssistant } from "./client";
 import {
   AlertIcon,
   BotIcon,
@@ -447,7 +449,7 @@ function ProposalCard({
   );
 }
 
-function MessageBubble({
+const MessageBubble = memo(function MessageBubble({
   message,
   onOpenOrder,
 }: {
@@ -531,7 +533,7 @@ function MessageBubble({
       </div>
     </div>
   );
-}
+});
 
 function suggestionsFor(path: string, role: string): string[] {
   const admin = role === "ADMIN";
@@ -700,7 +702,11 @@ export default function AssistantWidget() {
       <button
         type="button"
         className="ai-launcher"
+        onPointerEnter={preconnectAssistant}
+        onFocus={preconnectAssistant}
+        onTouchStart={preconnectAssistant}
         onClick={() => {
+          preconnectAssistant();
           setShowHistory(false);
           actions.openAssistant();
         }}
@@ -804,8 +810,7 @@ export default function AssistantWidget() {
                 type="button"
                 className="ai-link-btn"
                 onClick={() => {
-                  void actions.refreshUsage();
-                  void actions.loadSessions();
+                  void actions.refreshShell();
                 }}
               >
                 Thử lại

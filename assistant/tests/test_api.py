@@ -59,6 +59,41 @@ async def test_auth_required_and_invalid_token(client):
 
 
 @pytest.mark.asyncio
+async def test_bootstrap_returns_usage_and_sessions_in_one_call(client):
+    session_id = await create_session(client, "tok-member")
+    response = await client.get("/api/v1/assistant/bootstrap", headers=auth("tok-member"))
+    assert response.status_code == 200
+    data = response.json()
+    assert data["usage"]["remainingRequests"] >= 0
+    assert [item["id"] for item in data["sessions"]] == [session_id]
+
+
+@pytest.mark.asyncio
+async def test_chat_without_session_id_creates_session(client, monkeypatch):
+    settings.scope_guard_mode = "rules"
+
+    async def fake_response(**kwargs):
+        session_id = kwargs["session_id"]
+        assert session_id
+        yield {"type": "meta", "messageId": "m-new", "sessionId": session_id}
+        yield {"type": "token", "text": "OK"}
+        yield {"type": "done", "messageId": "m-new", "finishReason": "stop"}
+
+    monkeypatch.setattr(main_module.agent, "get_response_text", fake_response)
+    response = await client.post(
+        "/api/v1/assistant/chat/stream",
+        headers=auth("tok-member"),
+        json={"message": "Chào bạn, kiểm tra đơn hàng giúp tôi"},
+    )
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    session_id = events[0]["sessionId"]
+    assert session_id
+    listing = await client.get("/api/v1/assistant/sessions", headers=auth("tok-member"))
+    assert [item["id"] for item in listing.json()["items"]] == [session_id]
+
+
+@pytest.mark.asyncio
 async def test_sessions_crud_and_cross_user_isolation(client):
     session_id = await create_session(client, "tok-member")
     listing = await client.get("/api/v1/assistant/sessions", headers=auth("tok-member"))

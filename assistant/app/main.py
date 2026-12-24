@@ -6,6 +6,7 @@ HTTP surface (all under /api/v1/assistant, user's XTN JWT required):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -210,9 +211,7 @@ async def get_messages(session_id: str, user: AuthUser = Depends(current_user)):
 # ---------------- usage / config ----------------
 
 
-@app.get("/api/v1/assistant/usage")
-async def usage(user: AuthUser = Depends(current_user)):
-    data = await db.get_usage(user.id)
+def _usage_payload(data: dict[str, Any]) -> dict[str, Any]:
     data.update(
         {
             "dailyRequestLimit": settings.daily_request_limit,
@@ -225,11 +224,28 @@ async def usage(user: AuthUser = Depends(current_user)):
     return data
 
 
+@app.get("/api/v1/assistant/usage")
+async def usage(user: AuthUser = Depends(current_user)):
+    return _usage_payload(await db.get_usage(user.id))
+
+
+@app.get("/api/v1/assistant/bootstrap")
+async def bootstrap(user: AuthUser = Depends(current_user)):
+    """One round-trip for the assistant panel: usage limits + owned sessions."""
+    usage_data, sessions = await asyncio.gather(
+        db.get_usage(user.id),
+        db.list_sessions(user.id),
+    )
+    return {"usage": _usage_payload(usage_data), "sessions": sessions}
+
+
 # ---------------- chat SSE ----------------
 
 
 class ChatRequest(BaseModel):
-    sessionId: str = Field(min_length=1, max_length=100)
+    # Empty/omitted sessionId lets the first message create a session in the same
+    # request, saving one Tailscale/API round-trip on new chats.
+    sessionId: str = Field(default="", max_length=100)
     message: str = Field(min_length=1, max_length=20000)
     context: dict[str, Any] | None = None
 
@@ -260,26 +276,31 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
             "MESSAGE_TOO_LONG",
             f"Tin nhắn tối đa {settings.max_message_chars} ký tự",
         )
-    session = await db.get_owned_session(body.sessionId, user.id)
-    if not session:
-        raise ApiError(404, "NOT_FOUND", "Không tìm thấy phiên chat")
-    ctx = _ctx(user, body.sessionId)
+    session_id = body.sessionId.strip()
+    if session_id:
+        session = await db.get_owned_session(session_id, user.id)
+        if not session:
+            raise ApiError(404, "NOT_FOUND", "Không tìm thấy phiên chat")
+    else:
+        created = await db.create_session(user.id, title=message[:60])
+        session_id = str(created["id"])
+    ctx = _ctx(user, session_id)
     started = time.monotonic()
     try:
         event_id = await db.admit_chat(
             user_id=user.id,
-            session_id=body.sessionId,
+            session_id=session_id,
             request_id=user.request_id,
             model=settings.openai_model,
         )
     except db.QuotaError as exc:
         raise ApiError(429, exc.code, exc.message, retryAfterSeconds=exc.retry_after) from exc
 
-    existing = await db.list_messages(body.sessionId, user.id)
+    existing = await db.list_messages(session_id, user.id)
     has_history = len(existing) > 0
-    await db.touch_session(body.sessionId, title=message[:60])
+    await db.touch_session(session_id, title=message[:60])
     await db.add_message(
-        session_id=body.sessionId,
+        session_id=session_id,
         owner_user_id=user.id,
         role="user",
         content=message,
@@ -299,7 +320,7 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
 
     if not decision.allowed:
         await db.add_message(
-            session_id=body.sessionId,
+            session_id=session_id,
             owner_user_id=user.id,
             role="assistant",
             content=REFUSAL_MESSAGE,
@@ -317,14 +338,17 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
 
         async def refusal_stream():
             message_id = str(uuid.uuid4())
-            yield _sse({"type": "meta", "messageId": message_id, "sessionId": body.sessionId})
+            yield _sse({"type": "meta", "messageId": message_id, "sessionId": session_id})
             yield _sse({"type": "token", "text": REFUSAL_MESSAGE})
             yield _sse({"type": "done", "messageId": message_id, "finishReason": "refused"})
 
         return StreamingResponse(
             refusal_stream(),
             media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+            headers={
+                "Cache-Control": "no-cache, no-transform",
+                "X-Accel-Buffering": "no",
+            },
         )
 
     ui_context = _clean_ui_context(body.context)
@@ -336,7 +360,7 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
         guard_result = decision.layer
         try:
             async for event in agent.get_response_text(
-                session_id=body.sessionId,
+                session_id=session_id,
                 message=message,
                 ctx=ctx,
                 ui_context=ui_context,
@@ -368,7 +392,7 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
             if text:
                 try:
                     await db.add_message(
-                        session_id=body.sessionId,
+                        session_id=session_id,
                         owner_user_id=user.id,
                         role="assistant",
                         content=text,
@@ -392,7 +416,7 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
         event_generator(),
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache",
+            "Cache-Control": "no-cache, no-transform",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },
