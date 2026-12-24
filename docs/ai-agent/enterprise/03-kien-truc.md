@@ -255,7 +255,7 @@ assistant/
   contracts/xtn-capabilities.json
   knowledge/xtn-2027.json
   scripts/build_catalog.py
-  tests/ (8 file, 61 test)
+  tests/ (8 file, 62 test)
   Dockerfile compose.yaml .env.example README.md
 frontend/src/assistant/
   types.ts client.ts AssistantProvider.tsx AssistantWidget.tsx

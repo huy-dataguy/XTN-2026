@@ -111,7 +111,7 @@ TEST_DATABASE_URL=postgresql://xtn:xtnlocal@127.0.0.1:55443/assistant_test \
   uv run pytest -q
 ```
 
-Bộ test hiện có 61 test: contract drift (mọi route Express backend đều có trong
+Bộ test hiện có 62 test: contract drift (mọi route Express backend đều có trong
 catalog hoặc danh sách loại trừ), RBAC/validation/path traversal, scope guard,
 quota reserve/reconcile, tool read/propose, knowledge base chiến dịch XTN 2027
 (retrieval không dấu, nguồn/ưu tiên/mâu thuẫn, tool index/entry/search, scope rules),

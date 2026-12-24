@@ -1,5 +1,29 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (sửa lỗi đặt đơn kèm quà tặng kèm từ trợ lý): tái hiện lỗi
+hỏi đặt 10 bánh tráng sate tỏi + 10 thạch dừa thì form chỉ có sản phẩm, không có
+quà. Nguyên nhân: backend assistant tạo proposal đúng (`payload.gifts` có
+`giftItemId`/`giftName`/`quantity`) nhưng frontend `draftSeedFromProposal` bỏ
+`gifts` khỏi `OrderDraftSeed`, và `OrderDialog` chỉ khởi tạo quà từ `editing`.
+Đã sửa (commit `af128e6`): `OrderDraftSeed` thêm `gifts`; `draftSeedFromProposal`
++ fallback `runPageUi` giữ quà; `OrderDialog` khởi tạo `giftQuantities`/quà tự
+tạo từ `initialDraft.gifts`, gom trùng số lượng, gồm quà không còn trong danh
+mục, và key remount có cả quà; catalog `orders.create` bỏ `minItems:1` của `items`
++ ghi chú `gifts.list`/`giftItemId` (đơn chỉ gồm quà `items:[]`); prompt +
+docstring `propose_xtn_action` yêu cầu đọc `gifts.list`, truyền `gifts`, không
+bỏ quà. Kiểm chứng: pytest assistant 62/62; frontend typecheck/lint/build pass;
+Playwright thật (Vite 5173 + XTN API local 5000 + assistant 8301 + LLM thật,
+member `lab_member`): hỏi đặt 10 bánh tráng sate tỏi + 10 thạch dừa → form điền
+sẵn 10/10, POST `/api/v1/orders` gửi `gifts:[{giftItemId thạch dừa, quantity:10}]`,
+đơn tạo trên clone local có đủ `[('Bánh tráng sate tỏi', 10)]` + `[('thạch dừa', 10)]`,
+không lỗi console; đơn chỉ gồm 10 mì trẻ em → proposal `items:[]`, `gifts` mì trẻ
+em ×10. Deploy web production: Vercel `dpl_9kKbUTsgkNUxGSXhFCEf51kjhPMX`, alias
+https://volunteer-vovinam-hcmute.vercel.app (bundle production chứa
+`datalab.tailcba9a1.ts.net:10000`, `/` và `/orders` 200); restart local
+`xtn-assistant.service` active, `/health/ready` local + Tailscale ready, thiếu/sai
+Origin bị 403, E2E handbook qua Funnel ổn. Web/API Vercel: web đã deploy lại,
+API không đổi.
+
 Cập nhật 2026-12-24 (ẩn bước tra cứu + tự retry mạng cho assistant): panel Trợ lý
 không hiển thị các bước tra cứu mặc định; mỗi tin nhắn có mục gập **Chi tiết tra
 cứu (N bước)**, chỉ bấm mới mở. Frontend tự retry các request GET của assistant

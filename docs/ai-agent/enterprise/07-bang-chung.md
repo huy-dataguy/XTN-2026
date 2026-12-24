@@ -12,7 +12,8 @@ thật).
 cd assistant
 TEST_DATABASE_URL=postgresql://xtn:xtnlocal@127.0.0.1:55443/assistant_test \
   .venv/bin/python -m pytest -q
-# 61 passed (2026-12-24, bổ sung test_knowledge.py cho chiến dịch XTN 2027)
+# 62 passed (2026-12-24, bổ sung test_knowledge.py cho chiến dịch XTN 2027
+# và test đơn chỉ gồm quà tặng kèm)
 ```
 
 Bao gồm:
@@ -45,6 +46,17 @@ Bao gồm:
   phạm vi trả rỗng; corpus lỗi bị từ chối; tool trả index/entry/search kèm nguồn
   và hint “không được bịa”; rules scope cho phép câu hỏi chiến dịch; tool surface
   đúng 6 tool cố định.
+- sửa lỗi mất quà tặng kèm khi mở form đơn từ đề xuất assistant (2026-12-24):
+  `OrderDraftSeed`/`draftSeedFromProposal` giữ `gifts`; `OrderDialog` khởi tạo
+  `giftQuantities` + quà tự tạo từ `initialDraft.gifts`, key remount gồm cả quà;
+  catalog `orders.create` cho phép `items=[]` (đơn chỉ gồm quà) + notes hướng dẫn
+  `gifts.list`/`giftItemId`; prompt yêu cầu lấy `giftItemId` thật và không bỏ quà.
+  Kiểm chứng: pytest 62/62; frontend typecheck/lint/build pass; Playwright thật
+  trên Vite 5173 + XTN API local 5000 + assistant 8301 + LLM thật, member login:
+  hỏi đặt 10 bánh tráng sate tỏi + 10 thạch dừa → form điền sẵn đúng 10/10, bấm
+  Gửi yêu cầu → POST `/api/v1/orders` có `gifts:[{giftItemId thạch dừa, quantity:10}]`,
+  đơn tạo trên clone local có đủ sản phẩm + quà, không lỗi console; câu hỏi đơn
+  chỉ gồm 10 mì trẻ em → đề xuất `items:[]` + `gifts:[mì trẻ em ×10]`.
 
 ## 2. LLM thật (OpenCode Go / DeepSeek qua cấu hình lab)
 
