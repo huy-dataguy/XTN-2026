@@ -25,6 +25,7 @@ import type {
   OrderDraftSeed,
   PageBridgeControls,
   Proposal,
+  ServerMessage,
   SessionSummary,
   UsageInfo,
 } from "./types";
@@ -120,6 +121,22 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+const RECOVERY_WINDOW_MS = 90_000;
+
+function recoveredAnswer(
+  items: ServerMessage[],
+  knownIds: Set<string>,
+): ServerMessage | null {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index];
+    if (item.role === "assistant" && !knownIds.has(item.id)) return item;
+  }
+  return null;
+}
+
 function seedGiftsFromPayload(
   payload: Partial<OrderDraftPayload>,
 ): OrderDraftGift[] {
@@ -182,6 +199,11 @@ export function AssistantProvider({
   });
   const pendingUiRef = useRef<PendingUi[]>([]);
   const lastUserTextRef = useRef("");
+  const knownMessageIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    knownMessageIdsRef.current = new Set(messages.map((item) => item.id));
+  }, [messages]);
 
   const setActive = useCallback((id: string | null) => {
     activeSessionRef.current = id;
@@ -478,6 +500,7 @@ export function AssistantProvider({
       lastUserTextRef.current = text;
 
       let sessionId = activeSessionRef.current;
+      const knownIds = new Set(knownMessageIdsRef.current);
       const userId = uid("user");
       const assistantId = uid("assistant");
       setMessages((prev) => [
@@ -640,7 +663,7 @@ export function AssistantProvider({
         );
       } catch (error) {
         flushTokens();
-        if ((error as Error).name === "AbortError") {
+        const markStopped = () => {
           setMessages((prev) =>
             prev.map((message) =>
               message.id === assistantId
@@ -658,6 +681,9 @@ export function AssistantProvider({
                 : message,
             ),
           );
+        };
+        if ((error as Error).name === "AbortError" || controller.signal.aborted) {
+          markStopped();
         } else {
           const assistantError =
             error instanceof AssistantError
@@ -667,23 +693,80 @@ export function AssistantProvider({
                   "ERROR",
                   errorMessage(error, "Không xử lý được phản hồi"),
                 );
-          setMessages((prev) =>
-            prev.map((message) =>
-              message.id === assistantId
-                ? {
-                    ...message,
-                    pending: false,
-                    error: {
-                      code: assistantError.code,
-                      message: assistantError.message,
-                      retryable: true,
-                    },
-                  }
-                : message,
-            ),
-          );
-          setRetryText(text);
-          if (assistantError.status === 0) setServiceError(assistantError.message);
+          const canRecover =
+            !!sessionId &&
+            (assistantError.code === "STREAM_INTERRUPTED" ||
+              assistantError.status === 0);
+          let recovered: ServerMessage | null = null;
+          if (canRecover && sessionId) {
+            // The server keeps generating and saves the answer even if the
+            // Tailscale stream drops. Keep the bubble pending and recover it
+            // silently for up to 90s instead of showing a network error early.
+            setMessages((prev) =>
+              prev.map((message) =>
+                message.id === assistantId
+                  ? { ...message, pending: true, error: null }
+                  : message,
+              ),
+            );
+            const deadline = Date.now() + RECOVERY_WINDOW_MS;
+            while (Date.now() < deadline && !controller.signal.aborted) {
+              try {
+                const data = await assistantClient.getMessages(sessionId);
+                const found = recoveredAnswer(data.items, knownIds);
+                if (found) {
+                  recovered = found;
+                  break;
+                }
+              } catch {
+                /* keep waiting for the saved answer */
+              }
+              if (Date.now() < deadline && !controller.signal.aborted) {
+                await sleep(1500);
+              }
+            }
+          }
+          if (controller.signal.aborted) {
+            markStopped();
+          } else if (recovered) {
+            setMessages((prev) =>
+              prev.map((message) =>
+                message.id === assistantId
+                  ? {
+                      ...message,
+                      content: recovered.content,
+                      proposals: recovered.proposals || [],
+                      pending: false,
+                      error: null,
+                    }
+                  : message,
+              ),
+            );
+            setRetryText(null);
+            setServiceError(null);
+          } else {
+            setMessages((prev) =>
+              prev.map((message) =>
+                message.id === assistantId
+                  ? {
+                      ...message,
+                      pending: false,
+                      error: {
+                        code: assistantError.code,
+                        message: canRecover
+                          ? "Không kết nối được trợ lý sau nhiều lần thử. Vui lòng bấm Thử lại."
+                          : assistantError.message,
+                        retryable: true,
+                      },
+                    }
+                  : message,
+              ),
+            );
+            setRetryText(text);
+            if (assistantError.status === 0) {
+              setServiceError(assistantError.message);
+            }
+          }
         }
       } finally {
         flushTokens();

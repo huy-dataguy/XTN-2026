@@ -31,6 +31,7 @@ from app.xtn import XtnError, xtn
 logger = logging.getLogger("xtn.assistant.api")
 
 MAX_BODY_BYTES = 100_000
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
 
 
 class ApiError(Exception):
@@ -366,8 +367,10 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
         status = "ok"
         guard_result = decision.layer
         events: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        client_gone = False
 
         async def produce():
+            nonlocal status, guard_result
             try:
                 async for event in agent.get_response_text(
                     session_id=session_id,
@@ -375,84 +378,77 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
                     ctx=ctx,
                     ui_context=ui_context,
                 ):
-                    await events.put(event)
+                    kind = event.get("type")
+                    if kind == "token":
+                        parts.append(str(event.get("text") or ""))
+                    elif kind == "proposal":
+                        proposal = event.get("proposal") or {}
+                        if proposal.get("proposalId"):
+                            proposal_ids.append(str(proposal["proposalId"]))
+                    elif kind == "error":
+                        status = "error"
+                        guard_result = event.get("code") or guard_result
+                    if not client_gone:
+                        await events.put(event)
             except Exception as exc:  # noqa: BLE001
                 logger.error("stream_error:%s", exc.__class__.__name__)
-                await events.put(
-                    {
-                        "type": "error",
-                        "code": "STREAM_ERROR",
-                        "message": "Kết nối bị gián đoạn, vui lòng thử lại.",
-                        "retryable": True,
-                    }
-                )
+                status = "error"
+                guard_result = "STREAM_ERROR"
+                if not client_gone:
+                    await events.put(
+                        {
+                            "type": "error",
+                            "code": "STREAM_ERROR",
+                            "message": "Kết nối bị gián đoạn, vui lòng thử lại.",
+                            "retryable": True,
+                        }
+                    )
             finally:
-                await events.put(None)
+                # Finish and persist even if the browser/Tailscale connection
+                # dropped mid-stream; the client can recover the saved answer.
+                text = "".join(parts).strip()
+                if text:
+                    try:
+                        await db.add_message(
+                            session_id=session_id,
+                            owner_user_id=user.id,
+                            role="assistant",
+                            content=text,
+                            meta={"proposalIds": proposal_ids},
+                        )
+                    except Exception:
+                        logger.error("save_message_failed")
+                try:
+                    await db.finish_usage_event(
+                        event_id,
+                        status=status,
+                        guard_result=guard_result,
+                        input_tokens=ctx.collector.input_tokens,
+                        output_tokens=ctx.collector.output_tokens,
+                        duration_ms=int((time.monotonic() - started) * 1000),
+                    )
+                except Exception:
+                    logger.error("finish_usage_failed")
+                if not client_gone:
+                    await events.put(None)
 
         producer = asyncio.create_task(produce())
+        _BACKGROUND_TASKS.add(producer)
+        producer.add_done_callback(_BACKGROUND_TASKS.discard)
         try:
             while True:
                 try:
-                    event = await asyncio.wait_for(events.get(), timeout=5.0)
+                    event = await asyncio.wait_for(events.get(), timeout=2.0)
                 except asyncio.TimeoutError:
                     # SSE comment keeps long model/tool waits alive through
-                    # proxies; the client parser ignores frames without data.
+                    # Tailscale/WARP/proxies; the client ignores non-data frames.
                     yield ": keepalive\n\n"
                     continue
                 if event is None:
                     break
-                kind = event.get("type")
-                if kind == "token":
-                    parts.append(str(event.get("text") or ""))
-                elif kind == "proposal":
-                    proposal = event.get("proposal") or {}
-                    if proposal.get("proposalId"):
-                        proposal_ids.append(str(proposal["proposalId"]))
-                elif kind == "error":
-                    status = "error"
-                    guard_result = event.get("code") or guard_result
                 yield _sse(event)
-        except Exception as exc:  # noqa: BLE001
-            logger.error("stream_error:%s", exc.__class__.__name__)
-            status = "error"
-            yield _sse(
-                {
-                    "type": "error",
-                    "code": "STREAM_ERROR",
-                    "message": "Kết nối bị gián đoạn, vui lòng thử lại.",
-                    "retryable": True,
-                }
-            )
         finally:
-            if not producer.done():
-                producer.cancel()
-            try:
-                await producer
-            except BaseException:
-                pass
-            text = "".join(parts).strip()
-            if text:
-                try:
-                    await db.add_message(
-                        session_id=session_id,
-                        owner_user_id=user.id,
-                        role="assistant",
-                        content=text,
-                        meta={"proposalIds": proposal_ids},
-                    )
-                except Exception:
-                    logger.error("save_message_failed")
-            try:
-                await db.finish_usage_event(
-                    event_id,
-                    status=status,
-                    guard_result=guard_result,
-                    input_tokens=ctx.collector.input_tokens,
-                    output_tokens=ctx.collector.output_tokens,
-                    duration_ms=int((time.monotonic() - started) * 1000),
-                )
-            except Exception:
-                logger.error("finish_usage_failed")
+            client_gone = True
 
     return StreamingResponse(
         event_generator(),
