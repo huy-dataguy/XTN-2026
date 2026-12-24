@@ -98,7 +98,8 @@ type IconName =
   | "trophy"
   | "link"
   | "log"
-  | "settings";
+  | "settings"
+  | "chat";
 
 const iconPaths: Record<IconName, ReactNode> = {
   home: (
@@ -211,6 +212,12 @@ const iconPaths: Record<IconName, ReactNode> = {
   ),
   "wallet-in": <path d="M12 19V5m-6 6 6-6 6 6" />,
   "wallet-out": <path d="M12 5v14m6-6-6 6-6-6" />,
+  chat: (
+    <>
+      <path d="M20 15a3 3 0 0 1-3 3H9l-4 3v-3.5A3 3 0 0 1 4 15V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3z" />
+      <path d="M8.5 9.5h7M8.5 13h4.5" />
+    </>
+  ),
   trophy: (
     <>
       <path d="M8 4h8v5a4 4 0 0 1-8 0z" />

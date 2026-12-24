@@ -126,6 +126,7 @@ const orderWeekLock = z
   .object({ locked: z.boolean(), version, reason: text.optional() })
   .strict();
 const orderPacking = z.object({ packed: z.boolean(), version }).strict();
+const featureNoel = z.object({ enabled: z.boolean(), version }).strict();
 const receipt = z
   .object({ items: orderItems, version, effectiveAt: timestamp })
   .strict();
@@ -254,6 +255,7 @@ module.exports = {
   orderWeekDelete,
   orderWeekLock,
   orderPacking,
+  featureNoel,
   orderDelete,
   orderRestore,
   receipt,

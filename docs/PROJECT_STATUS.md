@@ -1,5 +1,57 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (bật/tắt hiệu ứng Noel trong Cấu hình): thêm mục **Hiệu ứng
+Giáng sinh (Noel)** ở đầu trang **Cấu hình** (`/settings`, chỉ ADMIN) với trạng
+thái **Đang bật / Đang tắt** và nút **Tắt hiệu ứng / Bật hiệu ứng**. Cờ được lưu
+bền trong bảng mới `app_settings` (`features.noel.enabled`, mặc định bật, có
+`revision`/`updated_by`/`updated_at`), trả qua `GET /api/v1/public/config`
+(`features.noel`) và quản trị qua `GET /api/v1/settings/features`,
+`PUT /api/v1/settings/noel` (`{enabled, version}`, kiểm tra `VERSION_CONFLICT`,
+chỉ ADMIN, ghi audit); frontend ẩn hoàn toàn hiệu ứng khi tắt và vẫn tự ẩn ngoài
+mùa (tháng 12–5/1) hoặc khi `prefers-reduced-motion`. Đã cập nhật capability
+catalog trợ lý (`settings.features`, `settings.noel.update`) và
+`contracts/requests.v1.json`. Kiểm chứng: 41/41 test tích hợp PostgreSQL (thêm
+test bật/tắt, phân quyền, version conflict, public config), backend unit test,
+frontend typecheck/lint/build pass; Playwright local với API thật xác nhận tuyết
+tắt ngay khi bấm **Tắt hiệu ứng**, bật lại hiển thị lại, public config đổi theo,
+mobile 390px không tràn ngang.
+
+Cập nhật 2026-12-24 (trang quản trị Trợ lý AI): thêm trang `/assistant` (menu
+**Trợ lý AI**, chỉ ADMIN) gồm tab **Sử dụng & hạn mức** (tổng quan yêu cầu/token
+hôm nay và theo 1/7/30 ngày, bảng từng thành viên với tiến độ hạn mức, số
+phiên/tin nhắn, hoạt động cuối; sửa hạn mức yêu cầu/token mỗi ngày riêng từng
+người hoặc về mặc định; đặt lại bộ đếm hôm nay) và tab **Lịch sử chat** (mọi
+phiên của tất cả thành viên, lọc theo thành viên, 7/30/90/365 ngày, tìm theo
+tiêu đề/nội dung, phân trang; mở chi tiết tin nhắn kèm cảnh báo chặn phạm vi và
+đề xuất thao tác). Assistant service thêm bảng `assistant_user_quota` (ghi đè
+hạn mức theo user, áp dụng ngay trong `admit_chat`/`reserve_tokens` và `/usage`)
+và các API ADMIN: `GET /admin/overview`, `GET /admin/sessions`,
+`GET /admin/sessions/{id}/messages`, `PUT /admin/members/{userId}/quota`,
+`POST /admin/members/{userId}/reset-usage` (kiểm tra role ADMIN phía server, CORS
+thêm PUT). Frontend dùng URL state cho tab/bộ lọc/phiên; route ẩn với
+non-admin. Kiểm chứng: assistant pytest 65/65 pass (thêm test quyền admin, log
+chat, hạn mức riêng, reset), frontend typecheck/lint/build pass; Playwright local
+với tài khoản `preview`: xem tổng quan, mở lịch sử chat/chi tiết hội thoại, lưu
+rồi trả hạn mức về mặc định, mobile 390px không tràn ngang, không lỗi console.
+Lưu ý local: instance trợ lý local chạy riêng cổng 8301 trỏ API local
+(`XTN_API_BASE=http://127.0.0.1:5000`, DB `assistant_local`) và
+`frontend/.env.local` trỏ `VITE_ASSISTANT_URL=http://127.0.0.1:8301`; không đổi
+assistant production trên 8300.
+
+Cập nhật 2026-12-24 (hiệu ứng Giáng sinh theo mùa): thêm lớp trang trí mùa
+`frontend/src/shared/winter.tsx` (CSS trong `index.css`) gồm tuyết rơi trên một
+canvas duy nhất (~100 bông desktop, tối đa 120, tối thiểu 28 bông trên mobile;
+khoảng 60% là bông tuyết ngôi sao 6 cánh / tinh thể có nhánh với kích thước và
+góc quay khác nhau, xen bông tròn; dừng khi ẩn tab), dây đèn garland uốn cong
+võng xuống thành 4 nhịp (2 nhịp trên mobile) thay vì đường thẳng. Đã bỏ nhãn
+**Mùa Giáng sinh** và nút bật/tắt để giao diện chỉ còn hiệu ứng nền. Chỉ tự bật
+trong mùa (tháng 12 và 1–5/1), toàn bộ lớp phủ `pointer-events: none` và nằm dưới
+trợ lý/hộp thoại nên không chặn thao tác; tự tắt hoàn toàn khi
+`prefers-reduced-motion: reduce`; không dùng âm thanh hay ảnh tải thêm. Đã kiểm
+chứng typecheck/lint/build, Playwright local 1440/390px (không tràn ngang,
+reduced-motion ẩn hiệu ứng, không lỗi console) và chạy local Vite 5173 + API
+5000 + PostgreSQL `xtn-pg-local`/`xtn_local`.
+
 Cập nhật 2026-12-24 (sửa lỗi đặt đơn kèm quà tặng kèm từ trợ lý): tái hiện lỗi
 hỏi đặt 10 bánh tráng sate tỏi + 10 thạch dừa thì form chỉ có sản phẩm, không có
 quà. Nguyên nhân: backend assistant tạo proposal đúng (`payload.gifts` có

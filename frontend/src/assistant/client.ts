@@ -1,5 +1,9 @@
 import { session } from "../shared/api";
 import type {
+  AdminAssistantOverview,
+  AdminAssistantQuota,
+  AdminAssistantSessionDetail,
+  AdminAssistantSessionPage,
   AssistantEvent,
   PresenceInfo,
   Proposal,
@@ -322,6 +326,46 @@ export const assistantClient = {
   consumeProposal: (id: string) =>
     assistantApi<{ ok: boolean; status: string }>(
       `/api/v1/assistant/proposals/${encodeURIComponent(id)}/consume`,
+      "POST",
+      {},
+    ),
+  adminOverview: (days: number) =>
+    assistantApi<AdminAssistantOverview>(
+      `/api/v1/assistant/admin/overview?days=${encodeURIComponent(String(days))}`,
+    ),
+  adminSessions: (params: {
+    days: number;
+    userId?: string;
+    search?: string;
+    limit?: number;
+    offset?: number;
+  }) => {
+    const query = new URLSearchParams();
+    query.set("days", String(params.days));
+    if (params.userId) query.set("userId", params.userId);
+    if (params.search) query.set("search", params.search);
+    if (params.limit != null) query.set("limit", String(params.limit));
+    if (params.offset != null) query.set("offset", String(params.offset));
+    return assistantApi<AdminAssistantSessionPage>(
+      `/api/v1/assistant/admin/sessions?${query.toString()}`,
+    );
+  },
+  adminSessionMessages: (id: string) =>
+    assistantApi<AdminAssistantSessionDetail>(
+      `/api/v1/assistant/admin/sessions/${encodeURIComponent(id)}/messages`,
+    ),
+  adminSetQuota: (
+    userId: string,
+    quota: { dailyRequestLimit: number | null; dailyTokenLimit: number | null },
+  ) =>
+    assistantApi<AdminAssistantQuota>(
+      `/api/v1/assistant/admin/members/${encodeURIComponent(userId)}/quota`,
+      "PUT",
+      quota,
+    ),
+  adminResetUsage: (userId: string) =>
+    assistantApi<{ ok: boolean; userId: string; day: string }>(
+      `/api/v1/assistant/admin/members/${encodeURIComponent(userId)}/reset-usage`,
       "POST",
       {},
     ),

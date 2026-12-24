@@ -1,5 +1,5 @@
 {
-  "version": "2026-12-24.1",
+  "version": "2026-12-24.2",
   "source": "backend routes (Express /api/v1)",
   "baseUrlEnv": "XTN_API_BASE",
   "auth": "Forward the signed-in user's XTN Bearer JWT on every call; XTN API is the final RBAC authority.",
@@ -958,7 +958,7 @@
       "method": "GET",
       "path": "/api/v1/public/config",
       "title": "Cấu hình công khai",
-      "summary": "Xem cờ tính năng công khai của hệ thống (ví dụ quà tặng kèm bật/tắt).",
+      "summary": "Xem cờ tính năng công khai của hệ thống (ví dụ quà tặng kèm, hiệu ứng Noel bật/tắt).",
       "domain": "system",
       "kind": "read",
       "access": "authenticated",
@@ -973,6 +973,31 @@
         "cấu hình",
         "feature flag",
         "bật tắt tính năng"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "settings.features",
+      "method": "GET",
+      "path": "/api/v1/settings/features",
+      "title": "Cấu hình tính năng giao diện",
+      "summary": "Xem trạng thái bật/tắt các tính năng giao diện dùng chung (ví dụ hiệu ứng Giáng sinh Noel) và phiên bản cấu hình.",
+      "domain": "system",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "cấu hình tính năng",
+        "hiệu ứng noel",
+        "giáng sinh",
+        "bật tắt noel"
       ],
       "notes": "",
       "returns": ""
@@ -2668,6 +2693,45 @@
       },
       "terms": [
         "khôi phục quà"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "settings.noel.update",
+      "method": "PUT",
+      "path": "/api/v1/settings/noel",
+      "title": "Bật/tắt hiệu ứng Noel",
+      "summary": "Bật hoặc tắt hiệu ứng Giáng sinh (tuyết rơi, dây đèn) cho toàn bộ giao diện. Cần version hiện tại.",
+      "domain": "system",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "enabled",
+          "version"
+        ]
+      },
+      "terms": [
+        "bật noel",
+        "tắt noel",
+        "hiệu ứng giáng sinh",
+        "tuyết rơi"
       ],
       "notes": "",
       "returns": "",

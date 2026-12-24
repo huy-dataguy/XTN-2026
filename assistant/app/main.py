@@ -108,7 +108,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.allowed_origins),
     allow_credentials=False,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type"],
 )
 
@@ -214,8 +214,9 @@ async def get_messages(session_id: str, user: AuthUser = Depends(current_user)):
 def _usage_payload(data: dict[str, Any]) -> dict[str, Any]:
     data.update(
         {
-            "dailyRequestLimit": settings.daily_request_limit,
-            "dailyTokenLimit": settings.daily_token_limit,
+            # Effective limits include any per-member override set by admin.
+            "dailyRequestLimit": data.get("requestLimit", settings.daily_request_limit),
+            "dailyTokenLimit": data.get("tokenLimit", settings.daily_token_limit),
             "rateLimitPerMinute": settings.rate_limit_per_minute,
             "maxMessageChars": settings.max_message_chars,
             "proposalTtlMinutes": settings.proposal_ttl_minutes,
@@ -458,8 +459,78 @@ async def consume_proposal(proposal_id: str, user: AuthUser = Depends(current_us
 # ---------------- admin governance ----------------
 
 
+def _require_admin(user: AuthUser) -> None:
+    if user.role != "ADMIN":
+        raise ApiError(403, "FORBIDDEN", "Chỉ quản trị được quản lý trợ lý AI")
+
+
+class QuotaUpdate(BaseModel):
+    dailyRequestLimit: int | None = Field(default=None, ge=0, le=100000)
+    dailyTokenLimit: int | None = Field(default=None, ge=0, le=1_000_000_000)
+
+
 @app.get("/api/v1/assistant/admin/usage")
 async def admin_usage(days: int = 7, user: AuthUser = Depends(current_user)):
-    if user.role != "ADMIN":
-        raise ApiError(403, "FORBIDDEN", "Chỉ quản trị được xem thống kê sử dụng trợ lý")
+    _require_admin(user)
     return await db.admin_usage(days)
+
+
+@app.get("/api/v1/assistant/admin/overview")
+async def admin_overview(days: int = 7, user: AuthUser = Depends(current_user)):
+    _require_admin(user)
+    return await db.admin_overview(days)
+
+
+@app.get("/api/v1/assistant/admin/sessions")
+async def admin_sessions(
+    days: int = 30,
+    userId: str = "",
+    search: str = "",
+    limit: int = 20,
+    offset: int = 0,
+    user: AuthUser = Depends(current_user),
+):
+    _require_admin(user)
+    return await db.admin_list_sessions(
+        days=days,
+        user_id=userId.strip()[:100] or None,
+        search=search.strip()[:200] or None,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.get("/api/v1/assistant/admin/sessions/{session_id}/messages")
+async def admin_session_messages(session_id: str, user: AuthUser = Depends(current_user)):
+    _require_admin(user)
+    data = await db.admin_session_messages(session_id)
+    if not data:
+        raise ApiError(404, "NOT_FOUND", "Không tìm thấy phiên chat")
+    return data
+
+
+@app.put("/api/v1/assistant/admin/members/{target_user_id}/quota")
+async def admin_set_quota(
+    target_user_id: str,
+    body: QuotaUpdate,
+    user: AuthUser = Depends(current_user),
+):
+    _require_admin(user)
+    target = target_user_id.strip()
+    if not target or len(target) > 100:
+        raise ApiError(400, "VALIDATION", "Mã thành viên không hợp lệ")
+    return await db.admin_set_quota(
+        actor_user_id=user.id,
+        target_user_id=target,
+        daily_request_limit=body.dailyRequestLimit,
+        daily_token_limit=body.dailyTokenLimit,
+    )
+
+
+@app.post("/api/v1/assistant/admin/members/{target_user_id}/reset-usage")
+async def admin_reset_usage(target_user_id: str, user: AuthUser = Depends(current_user)):
+    _require_admin(user)
+    target = target_user_id.strip()
+    if not target or len(target) > 100:
+        raise ApiError(400, "VALIDATION", "Mã thành viên không hợp lệ")
+    return await db.admin_reset_usage(target)

@@ -2,11 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
 import type {
+  FeatureSettings,
   KpiOverview,
   KpiPhase,
   OrderWeek,
   Weekly,
 } from "../shared/types";
+import { isWinterSeason } from "../shared/winter";
 import {
   Badge,
   ConfirmDialog,
@@ -342,6 +344,80 @@ function OrderWeekSettings() {
   );
 }
 
+function FeatureToggleSettings() {
+  const write = useWrite();
+  const query = useQuery({
+    queryKey: ["settings-features"],
+    queryFn: () => api<FeatureSettings>("/settings/features"),
+  });
+  const noel = query.data?.noel;
+  const inSeason = isWinterSeason();
+  const toggleNoel = () => {
+    if (!noel || write.isPending) return;
+    write.mutate({
+      path: "/settings/noel",
+      method: "PUT",
+      body: { enabled: !noel.enabled, version: noel.revision },
+    });
+  };
+
+  return (
+    <section className="panel">
+      <div className="section-head">
+        <div>
+          <h2>Hiệu ứng Giáng sinh (Noel)</h2>
+          <small>
+            Bật/tắt tuyết rơi và dây đèn trang trí nền dùng chung cho toàn bộ
+            giao diện.
+          </small>
+        </div>
+        {noel && (
+          <Badge tone={noel.enabled ? "green" : "gray"}>
+            {noel.enabled ? "Đang bật" : "Đang tắt"}
+          </Badge>
+        )}
+      </div>
+      {query.isPending && (
+        <p className="loading">Đang tải cấu hình tính năng…</p>
+      )}
+      {query.error && (
+        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
+      )}
+      {noel && (
+        <>
+          <div className="kpi-row">
+            <div>
+              <strong>Bật hiệu ứng Noel</strong>
+              <small>
+                {noel.enabled ? "Đang hiển thị hiệu ứng." : "Đã tắt hiệu ứng."}
+                {inSeason
+                  ? ""
+                  : " Ngoài mùa Giáng sinh (tháng 12 – 5/1), hiệu ứng tự ẩn."}
+                {noel.updatedBy ? ` Cập nhật bởi ${noel.updatedBy}.` : ""}
+              </small>
+            </div>
+            <button
+              type="button"
+              className={`btn sm ${noel.enabled ? "ghost" : "primary"}`}
+              aria-pressed={noel.enabled}
+              disabled={write.isPending}
+              onClick={toggleNoel}
+            >
+              {noel.enabled ? "Tắt hiệu ứng" : "Bật hiệu ứng"}
+            </button>
+          </div>
+          <p className="fine-print">
+            Khi bật, hiệu ứng chỉ hiển thị trong mùa Giáng sinh (tháng 12 đến
+            5/1) và tự tắt với tài khoản bật giảm chuyển động. Tắt để ẩn hoàn
+            toàn với mọi tài khoản.
+          </p>
+          <MutationStatus pending={write.isPending} error={write.error} />
+        </>
+      )}
+    </section>
+  );
+}
+
 function KpiSettings({ week, weeks }: { week: string; weeks: OrderWeek[] }) {
   const write = useWrite();
   const query = useQuery({
@@ -588,7 +664,7 @@ export default function Settings() {
     <>
       <PageHeader
         title="Cấu hình"
-        description="Quản lý thứ tự tuần đặt hàng, kỳ tuần và KPI doanh thu dùng chung cho toàn đội."
+        description="Quản lý thứ tự tuần đặt hàng, kỳ tuần, KPI doanh thu và hiệu ứng giao diện dùng chung cho toàn đội."
         actions={
           <div className="week-picker">
             <button
@@ -645,6 +721,8 @@ export default function Settings() {
           </div>
         }
       />
+
+      <FeatureToggleSettings />
 
       <OrderWeekSettings />
 

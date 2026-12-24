@@ -3805,6 +3805,350 @@ td small {
   }
 }
 
+/* Assistant admin */
+.aa-toolbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+.aa-toolbar .segmented {
+  margin-bottom: 12px;
+}
+.aa-toolbar .toolbar-filters {
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.aa-table {
+  min-width: 980px;
+}
+.aa-table td {
+  vertical-align: middle;
+}
+.aa-table td:last-child {
+  text-align: right;
+}
+.aa-member-cell {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 180px;
+}
+.aa-member-cell > div {
+  min-width: 0;
+}
+.aa-member-cell strong {
+  display: block;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.aa-member-cell small {
+  display: block;
+  color: var(--muted);
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+.aa-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  background: var(--brand-soft);
+  color: var(--brand);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+.aa-limit-cell {
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.aa-limit-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.aa-limit-cell small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.aa-meter {
+  height: 5px;
+  width: 100%;
+  max-width: 150px;
+  border-radius: 999px;
+  background: #ecefe9;
+  overflow: hidden;
+}
+.aa-meter.thin {
+  height: 3px;
+}
+.aa-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4b9a6e;
+}
+.aa-meter i.over {
+  background: var(--red);
+}
+.aa-subline {
+  display: block;
+  color: var(--muted);
+  font-size: 10.5px;
+  margin-top: 3px;
+}
+.aa-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  min-width: 170px;
+}
+.aa-quota-reset-row {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 8px;
+}
+.aa-log-filter-grid {
+  grid-template-columns: minmax(220px, 1fr) minmax(180px, 240px) minmax(240px, 1.3fr);
+}
+.aa-filter-note small {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.aa-session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.aa-session-card {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.aa-session-main {
+  min-width: 0;
+  flex: 1;
+}
+.aa-session-card h3 {
+  margin: 10px 0 4px;
+  font-size: 13.5px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.aa-session-preview {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.aa-session-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.aa-chat-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 12px;
+}
+.aa-chat-head strong {
+  display: block;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.aa-chat-head small {
+  display: block;
+  color: var(--muted);
+  font-size: 11.5px;
+  margin-top: 3px;
+}
+.aa-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.aa-chat-msg {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #fbfcfa;
+  min-width: 0;
+}
+.aa-chat-msg.user {
+  background: var(--brand-soft);
+  border-color: #d4e4d8;
+}
+.aa-chat-msg.assistant {
+  background: #fff;
+}
+.aa-chat-msg.refused {
+  border-color: #f1cfc6;
+  background: var(--red-soft);
+}
+.aa-chat-msg header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+.aa-chat-msg.user header strong {
+  color: var(--brand);
+}
+.aa-chat-msg.assistant header strong {
+  color: var(--ink);
+}
+.aa-chat-msg p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.aa-chat-tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  .aa-session-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .aa-session-card > .btn {
+    align-self: flex-start;
+    min-height: 44px;
+  }
+  .aa-log-filter-grid {
+    grid-template-columns: 1fr;
+  }
+  .aa-toolbar .toolbar-filters {
+    width: 100%;
+  }
+  .aa-filters .log-filter-top {
+    flex-wrap: wrap;
+  }
+  .aa-row-actions .btn.sm {
+    min-height: 36px;
+  }
+}
+
+/* Seasonal winter layer (active only in December / early January) */
+.winter-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 55;
+  pointer-events: none;
+}
+.winter-garland {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  z-index: 58;
+  display: flex;
+  pointer-events: none;
+}
+.winter-swag {
+  position: relative;
+  flex: 1 1 0;
+  height: 100%;
+}
+.winter-swag svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.winter-swag i {
+  position: absolute;
+  width: 6px;
+  height: 10px;
+  border-radius: 50% 50% 55% 55%;
+  background: var(--bulb);
+  box-shadow:
+    0 0 8px var(--bulb),
+    0 0 2px var(--bulb);
+  opacity: 0.65;
+  transform: translate(-50%, -15%);
+  animation: winter-twinkle 2.8s ease-in-out var(--delay) infinite alternate;
+}
+.winter-swag i::before {
+  content: "";
+  position: absolute;
+  top: -2px;
+  left: 50%;
+  width: 1px;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.45);
+  transform: translateX(-50%);
+}
+@keyframes winter-twinkle {
+  from {
+    opacity: 0.32;
+    filter: brightness(0.85);
+  }
+  to {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+}
+@media (max-width: 700px) {
+  .winter-garland {
+    height: 36px;
+  }
+  .winter-swag:nth-child(n + 3) {
+    display: none;
+  }
+  .winter-swag i {
+    width: 5px;
+    height: 8px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

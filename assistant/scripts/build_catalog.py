@@ -327,8 +327,13 @@ OPS: list[dict[str, Any]] = [
     ),
     op(
         "config.get", "GET", "/api/v1/public/config", "Cấu hình công khai", "system", "authenticated",
-        "Xem cờ tính năng công khai của hệ thống (ví dụ quà tặng kèm bật/tắt).",
+        "Xem cờ tính năng công khai của hệ thống (ví dụ quà tặng kèm, hiệu ứng Noel bật/tắt).",
         query=obj({}), terms=["cấu hình", "feature flag", "bật tắt tính năng"],
+    ),
+    op(
+        "settings.features", "GET", "/api/v1/settings/features", "Cấu hình tính năng giao diện", "system", "admin",
+        "Xem trạng thái bật/tắt các tính năng giao diện dùng chung (ví dụ hiệu ứng Giáng sinh Noel) và phiên bản cấu hình.",
+        query=obj({}), terms=["cấu hình tính năng", "hiệu ứng noel", "giáng sinh", "bật tắt noel"],
     ),
     # ---------------- Writes: products / inventory ----------------
     op(
@@ -698,6 +703,13 @@ OPS: list[dict[str, Any]] = [
         body=obj({"version": VERSION, "reason": TEXT}, ["version"]),
         terms=["khôi phục quà"],
     ),
+    # ---------------- Writes: system feature settings ----------------
+    op(
+        "settings.noel.update", "PUT", "/api/v1/settings/noel", "Bật/tắt hiệu ứng Noel", "system", "admin",
+        "Bật hoặc tắt hiệu ứng Giáng sinh (tuyết rơi, dây đèn) cho toàn bộ giao diện. Cần version hiện tại.",
+        body=obj({"enabled": {"type": "boolean"}, "version": VERSION}, ["enabled", "version"]),
+        terms=["bật noel", "tắt noel", "hiệu ứng giáng sinh", "tuyết rơi"],
+    ),
     # ---------------- Writes: team / tasks / tags / groups ----------------
     op(
         "users.update", "PUT", "/api/v1/users/:id", "Sửa tài khoản/đội ngũ", "team", "admin",
@@ -838,7 +850,7 @@ EXCLUDED = [
 
 def main() -> None:
     contract = {
-        "version": "2026-12-24.1",
+        "version": "2026-12-24.2",
         "source": "backend routes (Express /api/v1)",
         "baseUrlEnv": "XTN_API_BASE",
         "auth": "Forward the signed-in user's XTN Bearer JWT on every call; XTN API is the final RBAC authority.",

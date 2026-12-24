@@ -87,6 +87,42 @@ function giftItemRow(r) {
     updatedAt: r.updated_at,
   };
 }
+function appSettingRow(r) {
+  if (!r) return null;
+  return {
+    key: r.key,
+    value: r.value,
+    revision: r.revision ?? 0,
+    updatedBy: r.updated_by || null,
+    updatedAt: r.updated_at || null,
+  };
+}
+async function getAppSetting(executor, key) {
+  return appSettingRow(
+    await one(executor, "SELECT * FROM app_settings WHERE key = $1", [key]),
+  );
+}
+async function saveAppSetting(executor, data) {
+  return appSettingRow(
+    await one(
+      executor,
+      `INSERT INTO app_settings (key, value, revision, updated_by, updated_at)
+       VALUES ($1, $2::jsonb, $3, $4, now())
+       ON CONFLICT (key) DO UPDATE
+         SET value = EXCLUDED.value,
+             revision = EXCLUDED.revision,
+             updated_by = EXCLUDED.updated_by,
+             updated_at = now()
+       RETURNING *`,
+      [
+        data.key,
+        JSON.stringify(data.value),
+        data.revision,
+        data.updatedBy || null,
+      ],
+    ),
+  );
+}
 function orderRow(r) {
   if (!r) return null;
   return {
@@ -2422,6 +2458,8 @@ module.exports = {
   saveGiftItem,
   deleteGiftItem,
   restoreGiftItem,
+  getAppSetting,
+  saveAppSetting,
   listOrderWeeks,
   getOrderWeek,
   getOrderWeekForUpdate,

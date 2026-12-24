@@ -68,3 +68,43 @@ async def test_usage_isolated_between_users():
     await db.admit_chat(user_id="u1", session_id="s1", request_id="r1", model="m")
     assert (await db.get_usage("u1"))["requests"] == 1
     assert (await db.get_usage("u2"))["requests"] == 0
+
+
+@pytest.mark.asyncio
+async def test_admin_quota_override_and_reset_usage():
+    settings.rate_limit_per_minute = 100
+    settings.daily_request_limit = 5
+    settings.daily_token_limit = 5000
+    await db.admin_set_quota(
+        actor_user_id="admin1",
+        target_user_id="u1",
+        daily_request_limit=2,
+        daily_token_limit=500,
+    )
+    usage = await db.get_usage("u1")
+    assert usage["requestLimit"] == 2
+    assert usage["tokenLimit"] == 500
+    # Other members keep the global defaults.
+    assert (await db.get_usage("u2"))["requestLimit"] == 5
+    await db.admit_chat(user_id="u1", session_id="s1", request_id="r1", model="m")
+    await db.admit_chat(user_id="u1", session_id="s1", request_id="r2", model="m")
+    with pytest.raises(db.QuotaError) as exc:
+        await db.admit_chat(user_id="u1", session_id="s1", request_id="r3", model="m")
+    assert exc.value.code == "QUOTA_EXCEEDED"
+    # Token override is enforced in reservation too.
+    with pytest.raises(db.QuotaError):
+        await db.reserve_tokens("u1", 300, 300)
+    # Resetting today's counters unblocks the member without touching history.
+    await db.admin_reset_usage("u1")
+    assert (await db.get_usage("u1"))["requests"] == 0
+    await db.admit_chat(user_id="u1", session_id="s1", request_id="r4", model="m")
+    # Clearing overrides restores defaults.
+    await db.admin_set_quota(
+        actor_user_id="admin1",
+        target_user_id="u1",
+        daily_request_limit=None,
+        daily_token_limit=None,
+    )
+    usage = await db.get_usage("u1")
+    assert usage["requestLimit"] == 5
+    assert usage["tokenLimit"] == 5000

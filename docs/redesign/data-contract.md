@@ -116,6 +116,11 @@ configuration weeks may be edited, but a week referenced by any order cannot be
 deleted. Orders are created with an orderWeekId chosen by the member; pending
 amendments may change it.
 
+AppSetting: key/revision/value jsonb/updatedBy/updatedAt. The seeded
+`features.noel.enabled` boolean controls the seasonal Noel effect (default
+true); admins update it with an expected revision and the change is audited.
+Public config exposes the effective boolean as `features.noel`.
+
 GiftItem: id/name/active/revision/deletedAt/deletedBy/deleteReason/createdBy;
 created by an authenticated admin or employee when the gift feature flag is on,
 soft-deleted and restorable. OrderGift snapshot: giftItemId nullable (null for

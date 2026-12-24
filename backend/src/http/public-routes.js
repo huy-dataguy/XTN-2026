@@ -4,15 +4,16 @@ const { weeks } = require("../domain/policy");
 const { snapshot } = require("../infrastructure/transaction");
 const repo = require("../infrastructure/repository");
 const fundraising = require("../application/fundraising");
+const settings = require("../application/settings");
 
 const MAX_PUBLIC_WEEKS = 52;
 
 function publicRoutes(config = {}) {
   const router = Router();
 
-  router.get("/config", (req, res) => {
+  router.get("/config", async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.json({ features: { gifts: config.features?.gifts === true } });
+    res.json(await snapshot((tx) => settings.publicConfig(config, tx)));
   });
 
   router.get("/order-weeks", async (req, res) => {

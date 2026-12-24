@@ -13,3 +13,7 @@ export function useAppConfig() {
 export function useGiftsEnabled() {
   return useAppConfig().data?.features?.gifts === true;
 }
+
+export function useNoelEnabled() {
+  return useAppConfig().data?.features?.noel === true;
+}

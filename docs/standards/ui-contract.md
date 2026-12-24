@@ -9,7 +9,10 @@ Cập nhật: 2026-12-24. Chuẩn: `software-build-standard` + `frontend-enginee
   (`useSearchParams`) và validate/fallback; query React Query lấy key từ URL.
 - **Single source of truth:** tab/filter derive từ URL; không lưu thêm state trùng.
 - **Local UI state:** modal (OrderDialog, xác nhận xóa...), panel Trợ lý, dropdown,
-  tab panel đóng/mở, sidebar mobile.
+  tab panel đóng/mở, sidebar mobile; hiệu ứng mùa là lớp trang trí nền, bật/tắt
+  toàn hệ thống ở trang Cấu hình (ADMIN, lưu DB), chỉ hiển thị trong mùa
+  (tháng 12–5/1) và tự tắt khi reduced motion; không có nút/chữ trên giao diện
+  người dùng.
 - **Form state:** draft OrderDialog, input form thêm/sửa, mật khẩu — local, không URL.
 - **History:** đổi tab/filter dùng `replace`; mở trang/chi tiết dùng `push`.
 
@@ -23,8 +26,9 @@ Cập nhật: 2026-12-24. Chuẩn: `software-build-standard` + `frontend-enginee
 | `/members` Đội ngũ | filter/tìm kiếm đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
 | `/finance` Thu chi | tab/filter đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
 | `/tasks` Công việc | filter đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
+| `/assistant` Trợ lý AI | `tab=usage\|logs`, `days` (1/7/30), `logDays`, `userId`, `q`, `session` | `navigate` | ADMIN | ẩn khỏi menu/route với non-admin; API admin kiểm tra role server-side | Playwright local + pytest `test_api.py` |
 | `/logs` Nhật ký | filter/tab/ngày/tìm đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
-| `/settings` Cấu hình | section đang local — nợ chuẩn hóa | `navigate` | ADMIN | | |
+| `/settings` Cấu hình | section đang local — nợ chuẩn hóa | `navigate` | ADMIN | cờ hiệu ứng Noel lưu DB (`GET/PUT /settings/*`), public qua `/public/config` | API test + Playwright local |
 | `/live` công khai | `from`, `to` (khoảng ngày) | không có assistant | public | | |
 | Điều hướng | — | `navigate`: `/`, `/orders` (mọi user); `/inventory`, `/members`, `/finance`, `/tasks`, `/logs`, `/settings` (ADMIN) | server allowlist | sai/không đủ quyền → `FORBIDDEN` | test_tools |
 

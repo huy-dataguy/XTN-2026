@@ -1,6 +1,15 @@
 export type Role = "ADMIN" | "DISTRIBUTOR";
 export interface AppConfig {
-  features: { gifts: boolean };
+  features: { gifts: boolean; noel: boolean };
+}
+export interface NoelFeatureSetting {
+  enabled: boolean;
+  revision: number;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+export interface FeatureSettings {
+  noel: NoelFeatureSetting;
 }
 export interface User {
   id: string;

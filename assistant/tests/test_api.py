@@ -356,6 +356,104 @@ async def test_admin_usage_is_admin_only(client):
 
 
 @pytest.mark.asyncio
+async def test_admin_overview_chat_logs_and_quota_management(client):
+    session_id = await create_session(client, "tok-member")
+    await db.add_message(
+        session_id=session_id,
+        owner_user_id="member1",
+        role="user",
+        content="Đơn hàng tuần này của tôi thế nào?",
+    )
+    await db.add_message(
+        session_id=session_id,
+        owner_user_id="member1",
+        role="assistant",
+        content="Bạn có 2 đơn đang chờ duyệt.",
+    )
+    await db.admit_chat(user_id="member1", session_id=session_id, request_id="req-1", model="m")
+
+    # Members cannot access any admin governance endpoint.
+    for method, path, body in [
+        ("GET", "/api/v1/assistant/admin/overview", None),
+        ("GET", "/api/v1/assistant/admin/sessions", None),
+        ("GET", f"/api/v1/assistant/admin/sessions/{session_id}/messages", None),
+        (
+            "PUT",
+            "/api/v1/assistant/admin/members/member1/quota",
+            {"dailyRequestLimit": 2, "dailyTokenLimit": 1000},
+        ),
+        ("POST", "/api/v1/assistant/admin/members/member1/reset-usage", None),
+    ]:
+        response = await client.request(method, path, headers=auth("tok-member"), json=body)
+        assert response.status_code == 403, path
+        assert response.json()["code"] == "FORBIDDEN"
+
+    overview = await client.get(
+        "/api/v1/assistant/admin/overview?days=7", headers=auth("tok-admin")
+    )
+    assert overview.status_code == 200
+    data = overview.json()
+    assert data["totals"]["sessions"] == 1
+    assert data["totals"]["messages"] == 2
+    member = next(row for row in data["members"] if row["userId"] == "member1")
+    assert member["todayRequests"] == 1
+    assert member["messages"] == 2
+    assert member["sessions"] == 1
+
+    sessions = await client.get(
+        "/api/v1/assistant/admin/sessions?search=chờ duyệt", headers=auth("tok-admin")
+    )
+    assert sessions.status_code == 200
+    listing = sessions.json()
+    assert listing["total"] == 1
+    assert listing["items"][0]["id"] == session_id
+    assert listing["items"][0]["ownerUserId"] == "member1"
+    assert listing["items"][0]["messageCount"] == 2
+
+    filtered = await client.get(
+        "/api/v1/assistant/admin/sessions?userId=someone-else", headers=auth("tok-admin")
+    )
+    assert filtered.json()["total"] == 0
+
+    detail = await client.get(
+        f"/api/v1/assistant/admin/sessions/{session_id}/messages", headers=auth("tok-admin")
+    )
+    assert detail.status_code == 200
+    detail_data = detail.json()
+    assert detail_data["session"]["ownerUserId"] == "member1"
+    assert [item["role"] for item in detail_data["messages"]] == ["user", "assistant"]
+    assert detail_data["messages"][0]["content"].startswith("Đơn hàng")
+
+    updated = await client.put(
+        "/api/v1/assistant/admin/members/member1/quota",
+        headers=auth("tok-admin"),
+        json={"dailyRequestLimit": 2, "dailyTokenLimit": 1200},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["requestLimit"] == 2
+    assert updated.json()["tokenLimit"] == 1200
+    usage = await client.get("/api/v1/assistant/usage", headers=auth("tok-member"))
+    assert usage.json()["requestLimit"] == 2
+    assert usage.json()["dailyRequestLimit"] == 2
+    assert usage.json()["tokenLimit"] == 1200
+
+    reset = await client.post(
+        "/api/v1/assistant/admin/members/member1/reset-usage", headers=auth("tok-admin")
+    )
+    assert reset.status_code == 200 and reset.json()["ok"] is True
+    usage_after = await client.get("/api/v1/assistant/usage", headers=auth("tok-member"))
+    assert usage_after.json()["requests"] == 0
+
+    cleared = await client.put(
+        "/api/v1/assistant/admin/members/member1/quota",
+        headers=auth("tok-admin"),
+        json={"dailyRequestLimit": None, "dailyTokenLimit": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["requestLimit"] == settings.daily_request_limit
+
+
+@pytest.mark.asyncio
 async def test_origin_checks(client):
     response = await client.get("/api/v1/assistant/usage", headers={**auth("tok-member"), "Origin": "https://evil.example"})
     assert response.status_code == 403

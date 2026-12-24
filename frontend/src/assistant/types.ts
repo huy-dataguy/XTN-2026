@@ -171,3 +171,102 @@ export type OrdersView =
   | "summary"
   | "gifts"
   | "logs";
+
+export type AdminAssistantMember = {
+  userId: string;
+  todayRequests: number;
+  todayTokens: number;
+  todayBlocked: number;
+  rangeRequests: number;
+  rangeInputTokens: number;
+  rangeOutputTokens: number;
+  rangeTokens: number;
+  rangeBlocked: number;
+  sessions: number;
+  messages: number;
+  lastActiveAt: string | null;
+  customRequestLimit: number | null;
+  customTokenLimit: number | null;
+  requestLimit: number;
+  tokenLimit: number;
+  quotaUpdatedAt: string | null;
+  quotaUpdatedBy: string | null;
+};
+
+export type AdminAssistantOverview = {
+  days: number;
+  fromDay: string;
+  toDay: string;
+  defaults: {
+    dailyRequestLimit: number;
+    dailyTokenLimit: number;
+    rateLimitPerMinute: number;
+  };
+  totals: {
+    sessions: number;
+    messages: number;
+    activeUsers: number;
+    rangeRequests: number;
+    rangeTokens: number;
+    rangeBlocked: number;
+    todayRequests: number;
+    todayTokens: number;
+    todayBlocked: number;
+  };
+  members: AdminAssistantMember[];
+  events: {
+    status: string;
+    guardResult: string | null;
+    count: number;
+    tokens: number;
+  }[];
+};
+
+export type AdminAssistantSession = {
+  id: string;
+  ownerUserId: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messageCount: number;
+  userMessages: number;
+  lastMessage: string;
+};
+
+export type AdminAssistantSessionPage = {
+  items: AdminAssistantSession[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+};
+
+export type AdminAssistantMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  refused: boolean;
+  layer: string | null;
+  proposals: Proposal[];
+};
+
+export type AdminAssistantSessionDetail = {
+  session: {
+    id: string;
+    ownerUserId: string;
+    title: string;
+    createdAt: string;
+    updatedAt: string;
+    deleted: boolean;
+  };
+  messages: AdminAssistantMessage[];
+};
+
+export type AdminAssistantQuota = {
+  userId: string;
+  dailyRequestLimit: number | null;
+  dailyTokenLimit: number | null;
+  requestLimit: number;
+  tokenLimit: number;
+};

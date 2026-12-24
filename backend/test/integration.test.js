@@ -53,7 +53,7 @@ before(async () => {
   if (!enabled) return;
   await query(`TRUNCATE users, products, product_revisions, orders, receipts, receipt_voids, order_receipt_logs, order_week_logs, reports, movements,
     periods, member_periods, commands, audit_events, statements, tags, tasks,
-    system_guards, kpi_phases, kpi_snapshots, order_weeks, gift_items`);
+    system_guards, kpi_phases, kpi_snapshots, order_weeks, gift_items, app_settings`);
   const password = await bcrypt.hash("fixture-password-2026", 4);
   const users = await Promise.all([
     repo.createUser(undefined, {
@@ -3387,6 +3387,54 @@ await t.test(
         log.reason === "Khóa lại sau khi bổ sung",
     );
     assert.ok(lockLog);
+  });
+
+  await t.test("admin can toggle the Noel seasonal effect used by public config", async () => {
+    const initial = await ok("/settings/features", "GET", undefined, admin);
+    assert.equal(initial.noel.enabled, true);
+    assert.equal(initial.noel.revision, 0);
+    const forbidden = await request("/settings/features", "GET", undefined, member);
+    assert.equal(forbidden.status, 403);
+    const forbiddenWrite = await request(
+      "/settings/noel",
+      "PUT",
+      { enabled: false, version: 0 },
+      member,
+    );
+    assert.equal(forbiddenWrite.status, 403);
+
+    const disabled = await ok(
+      "/settings/noel",
+      "PUT",
+      { enabled: false, version: 0 },
+      admin,
+    );
+    assert.equal(disabled.noel.enabled, false);
+    assert.equal(disabled.noel.revision, 1);
+    assert.equal(disabled.noel.updatedBy, "Admin");
+    let publicConfig = await ok("/public/config", "GET", undefined, null);
+    assert.equal(publicConfig.features.noel, false);
+    assert.equal(publicConfig.features.gifts, true);
+
+    const stale = await request(
+      "/settings/noel",
+      "PUT",
+      { enabled: true, version: 0 },
+      admin,
+    );
+    assert.equal(stale.status, 409);
+    assert.equal(stale.data.code, "VERSION_CONFLICT");
+
+    const enabled = await ok(
+      "/settings/noel",
+      "PUT",
+      { enabled: true, version: 1 },
+      admin,
+    );
+    assert.equal(enabled.noel.enabled, true);
+    assert.equal(enabled.noel.revision, 2);
+    publicConfig = await ok("/public/config", "GET", undefined, null);
+    assert.equal(publicConfig.features.noel, true);
   });
 
   await t.test("gift catalog, order gifts and weekly gift summary respect the feature toggle", async () => {

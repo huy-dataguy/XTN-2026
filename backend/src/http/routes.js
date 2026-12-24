@@ -5,6 +5,7 @@ const { staffRoutes } = require("./staff-routes");
 const { kpiRoutes } = require("./kpi-routes");
 const { weekRoutes } = require("./week-routes");
 const { giftRoutes } = require("./gift-routes");
+const { settingsRoutes } = require("./settings-routes");
 function routes(config = {}) {
   const router = Router();
   router.use(
@@ -14,6 +15,7 @@ function routes(config = {}) {
     kpiRoutes(),
     weekRoutes(),
     giftRoutes(config),
+    settingsRoutes(),
   );
   return router;
 }

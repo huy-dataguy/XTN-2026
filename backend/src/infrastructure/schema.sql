@@ -353,6 +353,19 @@ ON CONFLICT DO NOTHING;
 INSERT INTO xtn.system_guards (id, revision) VALUES ('order-weeks-seed-v1', 1)
 ON CONFLICT (id) DO NOTHING;
 
+CREATE TABLE IF NOT EXISTS xtn.app_settings (
+  key text PRIMARY KEY,
+  value jsonb NOT NULL,
+  revision integer NOT NULL DEFAULT 0,
+  updated_by text,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+-- The seasonal Noel layer is enabled by default so existing seasonal behavior
+-- is preserved until an admin turns it off in Cấu hình.
+INSERT INTO xtn.app_settings (key, value, revision)
+VALUES ('features.noel.enabled', 'true'::jsonb, 0)
+ON CONFLICT (key) DO NOTHING;
+
 -- Additive migrations for databases created before these columns existed.
 ALTER TABLE xtn.users ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
 ALTER TABLE xtn.products ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 0;

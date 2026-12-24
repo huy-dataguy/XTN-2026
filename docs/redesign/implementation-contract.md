@@ -1,5 +1,15 @@
 # Refactor contract — 2026-10-09
 
+Update 2026-12-24 (admin-toggleable Noel effect): the seasonal winter layer is
+controlled globally by the `features.noel` flag stored in `app_settings`
+(`features.noel.enabled`, default true) with revision/updatedBy metadata. Admin
+reads/updates it via `GET /api/v1/settings/features` and
+`PUT /api/v1/settings/noel` (`{enabled, version}` with `VERSION_CONFLICT` on
+stale revision, admin-only, audited); `GET /api/v1/public/config` exposes
+`features.noel` alongside `features.gifts` (no-store). The web Settings page
+shows the toggle; effects still render only in the seasonal window (December to
+January 5) and stay off for reduced motion or when disabled.
+
 Update 2026-12-22 (hide profit from public and members): the public fundraising
 endpoint and the authenticated fundraising endpoint for non-admin accounts omit
 `contribution` from totals, weekly totals, group and member objects; admins

@@ -130,6 +130,14 @@ CREATE TABLE IF NOT EXISTS assistant_presence (
 );
 CREATE INDEX IF NOT EXISTS assistant_presence_last_seen_idx
   ON assistant_presence(last_seen DESC);
+
+CREATE TABLE IF NOT EXISTS assistant_user_quota (
+  user_id text PRIMARY KEY,
+  daily_request_limit integer CHECK (daily_request_limit IS NULL OR daily_request_limit >= 0),
+  daily_token_limit integer CHECK (daily_token_limit IS NULL OR daily_token_limit >= 0),
+  updated_by text NOT NULL DEFAULT '',
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
 """
 
 
@@ -530,6 +538,25 @@ class QuotaError(Exception):
         self.retry_after = retry_after
 
 
+async def _effective_limits(conn, user_id: str) -> tuple[int, int]:
+    """Per-user overrides from admin, falling back to environment defaults."""
+    row = await (
+        await conn.execute(
+            """SELECT daily_request_limit, daily_token_limit
+               FROM assistant_user_quota WHERE user_id = %s""",
+            (user_id,),
+        )
+    ).fetchone()
+    request_limit = settings.daily_request_limit
+    token_limit = settings.daily_token_limit
+    if row:
+        if row["daily_request_limit"] is not None:
+            request_limit = int(row["daily_request_limit"])
+        if row["daily_token_limit"] is not None:
+            token_limit = int(row["daily_token_limit"])
+    return max(0, int(request_limit)), max(0, int(token_limit))
+
+
 async def admit_chat(
     *,
     user_id: str,
@@ -547,6 +574,7 @@ async def admit_chat(
                 "SELECT pg_advisory_xact_lock(hashtext(%s))",
                 (f"assistant-quota:{user_id}",),
             )
+            request_limit, token_limit = await _effective_limits(conn, user_id)
             rate_row = await (
                 await conn.execute(
                     """SELECT count(*) AS count, min(created_at) AS oldest
@@ -575,12 +603,12 @@ async def admit_chat(
                     (user_id, day),
                 )
             ).fetchone()
-            if int(usage["requests"]) + 1 > settings.daily_request_limit:
+            if int(usage["requests"]) + 1 > request_limit:
                 raise QuotaError(
                     "QUOTA_EXCEEDED",
                     "Bạn đã dùng hết hạn mức trò chuyện hôm nay. Vui lòng thử lại ngày mai.",
                 )
-            if int(usage["input_tokens"]) + int(usage["output_tokens"]) >= settings.daily_token_limit:
+            if int(usage["input_tokens"]) + int(usage["output_tokens"]) >= token_limit:
                 raise QuotaError(
                     "QUOTA_EXCEEDED",
                     "Bạn đã dùng hết hạn mức token hôm nay. Vui lòng thử lại ngày mai.",
@@ -611,6 +639,7 @@ async def reserve_tokens(user_id: str, input_estimate: int, max_output: int) -> 
                 "SELECT pg_advisory_xact_lock(hashtext(%s))",
                 (f"assistant-quota:{user_id}",),
             )
+            _, token_limit = await _effective_limits(conn, user_id)
             await conn.execute(
                 """INSERT INTO assistant_usage_daily(user_id, day)
                    VALUES (%s, %s) ON CONFLICT (user_id, day) DO NOTHING""",
@@ -624,7 +653,7 @@ async def reserve_tokens(user_id: str, input_estimate: int, max_output: int) -> 
                 )
             ).fetchone()
             total = int(usage["input_tokens"]) + int(usage["output_tokens"])
-            if total + reserve_in + reserve_out > settings.daily_token_limit:
+            if total + reserve_in + reserve_out > token_limit:
                 raise QuotaError(
                     "QUOTA_EXCEEDED",
                     "Bạn đã dùng hết hạn mức token hôm nay. Vui lòng thử lại ngày mai.",
@@ -700,18 +729,19 @@ async def get_usage(user_id: str) -> dict[str, Any]:
                 (user_id, day),
             )
         ).fetchone()
+        request_limit, token_limit = await _effective_limits(conn, user_id)
     row = row or {"requests": 0, "input_tokens": 0, "output_tokens": 0, "blocked": 0}
     used_tokens = int(row["input_tokens"]) + int(row["output_tokens"])
     return {
         "day": day.isoformat(),
         "requests": int(row["requests"]),
-        "requestLimit": settings.daily_request_limit,
+        "requestLimit": request_limit,
         "tokens": used_tokens,
-        "tokenLimit": settings.daily_token_limit,
+        "tokenLimit": token_limit,
         "blocked": int(row["blocked"]),
         "rateLimitPerMinute": settings.rate_limit_per_minute,
-        "remainingRequests": max(0, settings.daily_request_limit - int(row["requests"])),
-        "remainingTokens": max(0, settings.daily_token_limit - used_tokens),
+        "remainingRequests": max(0, request_limit - int(row["requests"])),
+        "remainingTokens": max(0, token_limit - used_tokens),
     }
 
 
@@ -762,6 +792,389 @@ async def admin_usage(days: int = 7) -> dict[str, Any]:
             for row in events
         ],
     }
+
+
+# ---------------- admin governance: members, chat logs, per-user limits ----------------
+
+
+async def admin_overview(days: int = 7) -> dict[str, Any]:
+    """Aggregate usage and quota state for every member seen by the assistant."""
+    pool = await get_pool()
+    days = max(1, min(days, 31))
+    today = today_vn()
+    start = today - timedelta(days=days - 1)
+    request_default = max(0, int(settings.daily_request_limit))
+    token_default = max(0, int(settings.daily_token_limit))
+    async with pool.connection() as conn:
+        members = await (
+            await conn.execute(
+                """WITH ids AS (
+                     SELECT user_id FROM assistant_usage_daily
+                     UNION SELECT user_id FROM assistant_user_quota
+                     UNION SELECT owner_user_id FROM assistant_session WHERE deleted_at IS NULL
+                     UNION SELECT owner_user_id FROM assistant_message
+                     UNION SELECT user_id FROM assistant_usage_event
+                   ),
+                   usage_range AS (
+                     SELECT user_id,
+                            coalesce(sum(requests), 0)::int AS requests,
+                            coalesce(sum(input_tokens), 0)::int AS input_tokens,
+                            coalesce(sum(output_tokens), 0)::int AS output_tokens,
+                            coalesce(sum(blocked), 0)::int AS blocked
+                     FROM assistant_usage_daily
+                     WHERE day >= %s AND day <= %s
+                     GROUP BY user_id
+                   ),
+                   usage_today AS (
+                     SELECT user_id, requests,
+                            (input_tokens + output_tokens)::int AS tokens,
+                            blocked
+                     FROM assistant_usage_daily
+                     WHERE day = %s
+                   ),
+                   sessions AS (
+                     SELECT owner_user_id AS user_id,
+                            count(*)::int AS sessions,
+                            max(updated_at) AS last_session_at
+                     FROM assistant_session
+                     WHERE deleted_at IS NULL
+                     GROUP BY owner_user_id
+                   ),
+                   messages AS (
+                     SELECT owner_user_id AS user_id,
+                            count(*)::int AS messages,
+                            max(created_at) AS last_message_at
+                     FROM assistant_message
+                     GROUP BY owner_user_id
+                   ),
+                   events AS (
+                     SELECT user_id, max(created_at) AS last_event_at
+                     FROM assistant_usage_event
+                     GROUP BY user_id
+                   )
+                   SELECT i.user_id,
+                          coalesce(ur.requests, 0) AS range_requests,
+                          coalesce(ur.input_tokens, 0) AS range_input_tokens,
+                          coalesce(ur.output_tokens, 0) AS range_output_tokens,
+                          coalesce(ur.blocked, 0) AS range_blocked,
+                          coalesce(ut.requests, 0) AS today_requests,
+                          coalesce(ut.tokens, 0) AS today_tokens,
+                          coalesce(ut.blocked, 0) AS today_blocked,
+                          coalesce(s.sessions, 0) AS sessions,
+                          coalesce(m.messages, 0) AS messages,
+                          GREATEST(e.last_event_at, s.last_session_at, m.last_message_at) AS last_active_at,
+                          q.daily_request_limit,
+                          q.daily_token_limit,
+                          coalesce(q.daily_request_limit, %s) AS effective_request_limit,
+                          coalesce(q.daily_token_limit, %s) AS effective_token_limit,
+                          q.updated_at AS quota_updated_at,
+                          q.updated_by AS quota_updated_by
+                   FROM ids i
+                   LEFT JOIN usage_range ur ON ur.user_id = i.user_id
+                   LEFT JOIN usage_today ut ON ut.user_id = i.user_id
+                   LEFT JOIN sessions s ON s.user_id = i.user_id
+                   LEFT JOIN messages m ON m.user_id = i.user_id
+                   LEFT JOIN events e ON e.user_id = i.user_id
+                   LEFT JOIN assistant_user_quota q ON q.user_id = i.user_id
+                   ORDER BY today_requests DESC, range_requests DESC, i.user_id""",
+                (start, today, today, request_default, token_default),
+            )
+        ).fetchall()
+        totals = await (
+            await conn.execute(
+                """SELECT
+                     (SELECT count(*) FROM assistant_session WHERE deleted_at IS NULL)::int AS sessions,
+                     (SELECT count(*) FROM assistant_message)::int AS messages,
+                     (SELECT count(DISTINCT user_id) FROM assistant_usage_event
+                        WHERE created_at >= %s)::int AS active_users,
+                     coalesce((SELECT sum(requests) FROM assistant_usage_daily
+                        WHERE day >= %s AND day <= %s), 0)::int AS range_requests,
+                     coalesce((SELECT sum(input_tokens + output_tokens) FROM assistant_usage_daily
+                        WHERE day >= %s AND day <= %s), 0)::int AS range_tokens,
+                     coalesce((SELECT sum(blocked) FROM assistant_usage_daily
+                        WHERE day >= %s AND day <= %s), 0)::int AS range_blocked,
+                     coalesce((SELECT sum(requests) FROM assistant_usage_daily
+                        WHERE day = %s), 0)::int AS today_requests,
+                     coalesce((SELECT sum(input_tokens + output_tokens) FROM assistant_usage_daily
+                        WHERE day = %s), 0)::int AS today_tokens,
+                     coalesce((SELECT sum(blocked) FROM assistant_usage_daily
+                        WHERE day = %s), 0)::int AS today_blocked""",
+                (start, start, today, start, today, start, today, today, today, today),
+            )
+        ).fetchone()
+        events = await (
+            await conn.execute(
+                """SELECT status, guard_result, count(*)::int AS count,
+                          coalesce(sum(input_tokens + output_tokens), 0)::int AS tokens
+                   FROM assistant_usage_event
+                   WHERE created_at >= %s
+                   GROUP BY status, guard_result
+                   ORDER BY count DESC""",
+                (start,),
+            )
+        ).fetchall()
+    return {
+        "days": days,
+        "fromDay": start.isoformat(),
+        "toDay": today.isoformat(),
+        "defaults": {
+            "dailyRequestLimit": request_default,
+            "dailyTokenLimit": token_default,
+            "rateLimitPerMinute": settings.rate_limit_per_minute,
+        },
+        "totals": {
+            "sessions": int(totals["sessions"]),
+            "messages": int(totals["messages"]),
+            "activeUsers": int(totals["active_users"]),
+            "rangeRequests": int(totals["range_requests"]),
+            "rangeTokens": int(totals["range_tokens"]),
+            "rangeBlocked": int(totals["range_blocked"]),
+            "todayRequests": int(totals["today_requests"]),
+            "todayTokens": int(totals["today_tokens"]),
+            "todayBlocked": int(totals["today_blocked"]),
+        },
+        "members": [
+            {
+                "userId": row["user_id"],
+                "todayRequests": int(row["today_requests"]),
+                "todayTokens": int(row["today_tokens"]),
+                "todayBlocked": int(row["today_blocked"]),
+                "rangeRequests": int(row["range_requests"]),
+                "rangeInputTokens": int(row["range_input_tokens"]),
+                "rangeOutputTokens": int(row["range_output_tokens"]),
+                "rangeTokens": int(row["range_input_tokens"]) + int(row["range_output_tokens"]),
+                "rangeBlocked": int(row["range_blocked"]),
+                "sessions": int(row["sessions"]),
+                "messages": int(row["messages"]),
+                "lastActiveAt": _iso(row["last_active_at"]),
+                "customRequestLimit": row["daily_request_limit"],
+                "customTokenLimit": row["daily_token_limit"],
+                "requestLimit": int(row["effective_request_limit"]),
+                "tokenLimit": int(row["effective_token_limit"]),
+                "quotaUpdatedAt": _iso(row["quota_updated_at"]),
+                "quotaUpdatedBy": row["quota_updated_by"],
+            }
+            for row in members
+        ],
+        "events": [
+            {
+                "status": row["status"],
+                "guardResult": row["guard_result"],
+                "count": int(row["count"]),
+                "tokens": int(row["tokens"]),
+            }
+            for row in events
+        ],
+    }
+
+
+async def admin_list_sessions(
+    *,
+    days: int = 30,
+    user_id: str | None = None,
+    search: str | None = None,
+    limit: int = 20,
+    offset: int = 0,
+) -> dict[str, Any]:
+    """All members' assistant sessions with message counts, filterable by member/text."""
+    pool = await get_pool()
+    days = max(1, min(days, 365))
+    limit = max(1, min(limit, 100))
+    offset = max(0, offset)
+    clean_user = (user_id or "").strip() or None
+    clean_search = (search or "").strip()
+    like = f"%{clean_search}%" if clean_search else None
+    async with pool.connection() as conn:
+        rows = await (
+            await conn.execute(
+                """SELECT s.id, s.owner_user_id, s.title, s.created_at, s.updated_at,
+                          (SELECT count(*) FROM assistant_message m
+                             WHERE m.session_id = s.id)::int AS message_count,
+                          (SELECT count(*) FROM assistant_message m
+                             WHERE m.session_id = s.id AND m.role = 'user')::int AS user_messages,
+                          (SELECT m.content FROM assistant_message m
+                             WHERE m.session_id = s.id
+                             ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS last_message,
+                          count(*) OVER()::int AS total_count
+                   FROM assistant_session s
+                   WHERE s.deleted_at IS NULL
+                     AND s.updated_at >= now() - (%s::int * interval '1 day')
+                     AND (%s::text IS NULL OR s.owner_user_id = %s)
+                     AND (
+                       %s::text IS NULL
+                       OR s.title ILIKE %s
+                       OR EXISTS (
+                         SELECT 1 FROM assistant_message m
+                         WHERE m.session_id = s.id AND m.content ILIKE %s
+                       )
+                     )
+                   ORDER BY s.updated_at DESC, s.id DESC
+                   LIMIT %s OFFSET %s""",
+                (days, clean_user, clean_user, like, like, like, limit, offset),
+            )
+        ).fetchall()
+    total = int(rows[0]["total_count"]) if rows else 0
+    if total == 0 and (offset > 0 or clean_user or like):
+        # Window count is absent on an empty page; compute the full count.
+        async with pool.connection() as conn:
+            count_row = await (
+                await conn.execute(
+                    """SELECT count(*)::int AS total
+                       FROM assistant_session s
+                       WHERE s.deleted_at IS NULL
+                         AND s.updated_at >= now() - (%s::int * interval '1 day')
+                         AND (%s::text IS NULL OR s.owner_user_id = %s)
+                         AND (
+                           %s::text IS NULL
+                           OR s.title ILIKE %s
+                           OR EXISTS (
+                             SELECT 1 FROM assistant_message m
+                             WHERE m.session_id = s.id AND m.content ILIKE %s
+                           )
+                         )""",
+                    (days, clean_user, clean_user, like, like, like),
+                )
+            ).fetchone()
+            total = int(count_row["total"]) if count_row else 0
+    items = [
+        {
+            "id": row["id"],
+            "ownerUserId": row["owner_user_id"],
+            "title": row["title"],
+            "createdAt": _iso(row["created_at"]),
+            "updatedAt": _iso(row["updated_at"]),
+            "messageCount": int(row["message_count"]),
+            "userMessages": int(row["user_messages"]),
+            "lastMessage": (row["last_message"] or "")[:240],
+        }
+        for row in rows
+    ]
+    return {
+        "items": items,
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+        "hasMore": offset + len(items) < total,
+    }
+
+
+async def admin_session_messages(session_id: str) -> dict[str, Any] | None:
+    """Read one member session + all messages for admin governance view."""
+    pool = await get_pool()
+    async with pool.connection() as conn:
+        session = await (
+            await conn.execute(
+                """SELECT id, owner_user_id, title, created_at, updated_at, deleted_at
+                   FROM assistant_session WHERE id = %s""",
+                (session_id,),
+            )
+        ).fetchone()
+        if not session:
+            return None
+        rows = await (
+            await conn.execute(
+                """SELECT id, role, content, meta, created_at
+                   FROM assistant_message
+                   WHERE session_id = %s
+                   ORDER BY created_at ASC, id ASC""",
+                (session_id,),
+            )
+        ).fetchall()
+        proposal_ids = [
+            pid
+            for row in rows
+            for pid in (row.get("meta") or {}).get("proposalIds", [])
+        ]
+        proposals: dict[str, dict[str, Any]] = {}
+        if proposal_ids:
+            found = await (
+                await conn.execute(
+                    """SELECT id, session_id, operation_id, kind, title, payload, status,
+                              expires_at, result, error, created_at
+                       FROM assistant_proposal
+                       WHERE id = ANY(%s)""",
+                    (proposal_ids,),
+                )
+            ).fetchall()
+            for prop in found:
+                proposals[prop["id"]] = proposal_out(prop)
+    return {
+        "session": {
+            "id": session["id"],
+            "ownerUserId": session["owner_user_id"],
+            "title": session["title"],
+            "createdAt": _iso(session["created_at"]),
+            "updatedAt": _iso(session["updated_at"]),
+            "deleted": session["deleted_at"] is not None,
+        },
+        "messages": [
+            {
+                "id": row["id"],
+                "role": row["role"],
+                "content": row["content"],
+                "createdAt": _iso(row["created_at"]),
+                "refused": bool((row.get("meta") or {}).get("refused")),
+                "layer": (row.get("meta") or {}).get("layer"),
+                "proposals": [
+                    proposals[pid]
+                    for pid in (row.get("meta") or {}).get("proposalIds", [])
+                    if pid in proposals
+                ],
+            }
+            for row in rows
+        ],
+    }
+
+
+async def admin_set_quota(
+    *,
+    actor_user_id: str,
+    target_user_id: str,
+    daily_request_limit: int | None,
+    daily_token_limit: int | None,
+) -> dict[str, Any]:
+    """Set or clear (both null) a member's daily chat quota override."""
+    pool = await get_pool()
+    async with pool.connection() as conn:
+        if daily_request_limit is None and daily_token_limit is None:
+            await conn.execute(
+                "DELETE FROM assistant_user_quota WHERE user_id = %s",
+                (target_user_id,),
+            )
+        else:
+            await conn.execute(
+                """INSERT INTO assistant_user_quota
+                     (user_id, daily_request_limit, daily_token_limit, updated_by, updated_at)
+                   VALUES (%s, %s, %s, %s, now())
+                   ON CONFLICT (user_id) DO UPDATE
+                   SET daily_request_limit = EXCLUDED.daily_request_limit,
+                       daily_token_limit = EXCLUDED.daily_token_limit,
+                       updated_by = EXCLUDED.updated_by,
+                       updated_at = now()""",
+                (target_user_id, daily_request_limit, daily_token_limit, actor_user_id),
+            )
+        request_limit, token_limit = await _effective_limits(conn, target_user_id)
+    return {
+        "userId": target_user_id,
+        "dailyRequestLimit": daily_request_limit,
+        "dailyTokenLimit": daily_token_limit,
+        "requestLimit": request_limit,
+        "tokenLimit": token_limit,
+    }
+
+
+async def admin_reset_usage(target_user_id: str) -> dict[str, Any]:
+    """Reset today's counters for one member (does not touch chat history)."""
+    pool = await get_pool()
+    day = today_vn()
+    async with pool.connection() as conn:
+        await conn.execute(
+            """UPDATE assistant_usage_daily
+               SET requests = 0, input_tokens = 0, output_tokens = 0, blocked = 0
+               WHERE user_id = %s AND day = %s""",
+            (target_user_id, day),
+        )
+    return {"ok": True, "userId": target_user_id, "day": day.isoformat()}
 
 
 # ---------------- tool / action audit ----------------

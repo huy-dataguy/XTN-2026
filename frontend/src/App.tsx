@@ -22,6 +22,7 @@ import { Dialog, ErrorNotice, Icon, initials } from "./shared/ui";
 import { AssistantProvider } from "./assistant/AssistantProvider";
 import AssistantWidget from "./assistant/AssistantWidget";
 import { isAssistantConfigured } from "./assistant/client";
+import WinterEffects from "./shared/winter";
 import Login from "./features/auth";
 
 const Orders = lazy(() => import("./features/orders"));
@@ -41,6 +42,7 @@ const Tasks = lazy(() =>
 );
 const Settings = lazy(() => import("./features/settings"));
 const Logs = lazy(() => import("./features/logs"));
+const AssistantAdmin = lazy(() => import("./features/assistant-admin"));
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -80,6 +82,7 @@ const adminLinks: LinkItem[] = [
   { path: "/members", label: "Team", icon: "team" },
   { path: "/finance", label: "Finance", icon: "finance" },
   { path: "/tasks", label: "Tasks", icon: "tasks" },
+  { path: "/assistant", label: "Trợ lý AI", icon: "chat" },
   { path: "/logs", label: "Nhật ký", icon: "log" },
   { path: "/settings", label: "Cấu hình", icon: "settings" },
 ];
@@ -272,6 +275,7 @@ function Application() {
                     <Route path="/members" element={<Members />} />
                     <Route path="/finance" element={<Finance />} />
                     <Route path="/tasks" element={<Tasks />} />
+                    <Route path="/assistant" element={<AssistantAdmin />} />
                     <Route path="/logs" element={<Logs />} />
                     <Route path="/settings" element={<Settings />} />
                   </>
@@ -336,6 +340,7 @@ function Application() {
 export default function App() {
   return (
     <BrowserRouter>
+      <WinterEffects />
       <Application />
     </BrowserRouter>
   );

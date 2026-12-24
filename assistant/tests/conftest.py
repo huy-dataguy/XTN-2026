@@ -39,7 +39,8 @@ async def _clean_state():
         await conn.execute(
             """TRUNCATE assistant_message, assistant_proposal, assistant_session,
                         assistant_usage_daily, assistant_usage_event, assistant_tool_log,
-                        assistant_action_log, assistant_presence RESTART IDENTITY"""
+                        assistant_action_log, assistant_presence, assistant_user_quota
+                        RESTART IDENTITY"""
         )
     xtn._me_cache.clear()
     gateway.reset()
