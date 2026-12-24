@@ -21,9 +21,9 @@ export function isAssistantConfigured(): boolean {
 }
 
 const NETWORK_ERROR_MESSAGE =
-  "Trợ lý tạm thời không khả dụng (máy chạy trợ lý có thể đang tắt).";
+  "Không kết nối được trợ lý (máy chạy trợ lý có thể đang tắt hoặc kết nối chậm).";
 
-function requestSignal(signal?: AbortSignal, timeoutMs = 8000): AbortSignal | undefined {
+function requestSignal(signal?: AbortSignal, timeoutMs = 12000): AbortSignal | undefined {
   if (typeof AbortSignal === "undefined" || !("timeout" in AbortSignal)) return signal;
   const timeout = AbortSignal.timeout(timeoutMs);
   if (
@@ -140,7 +140,7 @@ export async function streamChat(
   const connectTimer = setTimeout(() => {
     timedOut = true;
     controller.abort();
-  }, 10000);
+  }, 30000);
   try {
     response = await fetch(`${base}/api/v1/assistant/chat/stream`, {
       method: "POST",

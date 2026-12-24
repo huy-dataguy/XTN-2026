@@ -1,5 +1,13 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (giảm báo network error oan cho assistant): frontend tăng
+timeout request thường lên 12s và timeout mở kết nối SSE lên 30s (do lần đầu
+mở phiên có thể phải chờ classifier + auth + qua Tailscale Funnel), đổi thông báo
+lỗi thành “máy chạy trợ lý có thể đang tắt hoặc kết nối chậm”. Assistant local
+vẫn chạy systemd, DB container `xtn-assistant-pg`, Tailscale Funnel `:10000`;
+khi laptop tắt hẳn thì vẫn báo lỗi này là đúng, còn web/API XTN không bị ảnh
+hưởng.
+
 Cập nhật 2026-12-24 (deploy production Nhật ký + AI assistant local qua Tailscale):
 đã commit `647a34f` trên nhánh `feat/copilot-xtn`, push và merge fast-forward vào
 `main`, push `origin/main`. Deploy API production:
