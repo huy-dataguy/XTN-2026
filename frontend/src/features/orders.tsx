@@ -1,12 +1,22 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
+import {
+  useAssistantActions,
+  useAssistantPageBridge,
+} from "../assistant/AssistantProvider";
+import type { OrderDraftSeed } from "../assistant/types";
 import { useGiftsEnabled } from "../shared/features";
 import type {
   GiftItem,
   Group,
   Order,
-  OrderReceiptLog,
   OrderStatKpiCheck,
   OrderStatistics,
   OrderWeek,
@@ -123,7 +133,7 @@ type OrderStatsView =
   | "summary"
   | "unreceived"
   | "gifts";
-type OrdersView = OrderStageView | Exclude<OrderStatsView, "unreceived"> | "logs";
+type OrdersView = OrderStageView | Exclude<OrderStatsView, "unreceived">;
 const isStageView = (value: OrdersView): value is OrderStageView =>
   value === "pending" || value === "preparing" || value === "delivering";
 const stageLabels: Record<OrderStageView, string> = {
@@ -152,6 +162,7 @@ export default function Orders({ user }: { user: User }) {
   const stage = isAdmin && isStageView(view) ? view : undefined;
   const [orderSearch, setOrderSearch] = useState("");
   const [orderSearchTerm, setOrderSearchTerm] = useState("");
+  const [draftSeed, setDraftSeed] = useState<OrderDraftSeed | null>(null);
   useEffect(() => {
     const timer = setTimeout(() => {
       setOrderSearchTerm(orderSearch.trim());
@@ -163,15 +174,6 @@ export default function Orders({ user }: { user: User }) {
     queryKey: ["order-weeks"],
     queryFn: fetchOrderWeeks,
   });
-  const receiptLogsExistQuery = useQuery({
-    queryKey: ["order-receipt-logs-exists"],
-    queryFn: () =>
-      api<{ items: OrderReceiptLog[]; total: number }>(
-        "/orders/receipt-logs?limit=1&offset=0",
-      ),
-    enabled: isAdmin,
-  });
-  const hasReceiptLogs = (receiptLogsExistQuery.data?.total || 0) > 0;
   const orderWeeks = weeksQuery.data?.items || [];
   const currentWeek = findCurrentWeek(orderWeeks) || orderWeeks[0] || null;
   const effectiveWeekSelection =
@@ -249,10 +251,35 @@ export default function Orders({ user }: { user: User }) {
     setOffset(0);
     setWeekSelection({ fromId: current.id, toId: current.id });
   };
-  const changeView = (next: OrdersView) => {
-    setView(next);
-    setOffset(0);
-  };
+  const changeView = useCallback(
+    (next: OrdersView) => {
+      setView(next);
+      setOffset(0);
+    },
+    [setOffset],
+  );
+
+  const openAssistantDraft = useCallback((draft: OrderDraftSeed) => {
+    setEditing(null);
+    setDraftSeed(draft);
+    setCreating(true);
+  }, []);
+  const assistantActions = useAssistantActions();
+  const assistantControls = useMemo(
+    () => ({
+      setTab: (next: string) => changeView(next as OrdersView),
+      setSearch: (value: string) => setOrderSearch(value),
+      openDraft: openAssistantDraft,
+    }),
+    [changeView, openAssistantDraft],
+  );
+  useAssistantPageBridge({
+    page: "Đơn cấp hàng",
+    tab: view,
+    search: orderSearch,
+    visibleCount: query.data?.items.length ?? 0,
+    controls: assistantControls,
+  });
 
   return (
     <>
@@ -292,20 +319,12 @@ export default function Orders({ user }: { user: User }) {
               ...(giftsEnabled
                 ? [{ value: "gifts" as const, label: "Quà tặng kèm" }]
                 : []),
-              ...(hasReceiptLogs
-                ? [
-                    {
-                      value: "logs" as const,
-                      label: "Lịch sử sửa xác nhận",
-                    },
-                  ]
-                : []),
             ]}
           />
         </div>
       )}
 
-      {isAdmin && view !== "logs" && hasWeekFilter && fromWeek && toWeek && (
+      {isAdmin && hasWeekFilter && fromWeek && toWeek && (
         <div className="toolbar">
           <small className="muted">
             {selectedWeeksLabel(fromWeek, toWeek)}
@@ -347,7 +366,6 @@ export default function Orders({ user }: { user: User }) {
       )}
 
       {isAdmin &&
-        view !== "logs" &&
         !isStageView(view) &&
         fromWeek &&
         toWeek && (
@@ -360,8 +378,6 @@ export default function Orders({ user }: { user: User }) {
             onCorrectReceipt={setCorrectingId}
           />
         )}
-
-      {isAdmin && view === "logs" && <OrderReceiptLogsPanel />}
 
       {(!isAdmin || isStageView(view)) && (
         <>
@@ -529,12 +545,25 @@ export default function Orders({ user }: { user: User }) {
 
       {(creating || editing) && (
         <OrderDialog
-          key={editing?.id || "new"}
+          key={
+            editing?.id ||
+            (draftSeed
+              ? `assistant-${draftSeed.proposalId || "new"}-${draftSeed.orderWeekId}-${draftSeed.items
+                  .map((item) => `${item.productId}:${item.quantity}`)
+                  .join(",")}`
+              : "new")
+          }
           editing={editing}
           giftsEnabled={giftsEnabled}
+          initialDraft={editing ? undefined : draftSeed}
+          onSubmitted={() => {
+            if (draftSeed?.proposalId)
+              void assistantActions.consumeProposal(draftSeed.proposalId);
+          }}
           onClose={() => {
             setCreating(false);
             setEditing(null);
+            setDraftSeed(null);
           }}
         />
       )}
@@ -2354,11 +2383,15 @@ function OrderStatisticsPanel({
 function OrderDialog({
   editing,
   onClose,
+  onSubmitted,
   giftsEnabled,
+  initialDraft,
 }: {
   editing: Order | null;
   onClose: () => void;
+  onSubmitted?: () => void;
   giftsEnabled: boolean;
+  initialDraft?: OrderDraftSeed | null;
 }) {
   const products = useQuery({
     queryKey: ["products", "picker"],
@@ -2372,7 +2405,9 @@ function OrderDialog({
   const openWeeks = orderWeeks.filter((week) => !week.locked);
   const reopenedWeeks = openWeeks.filter((week) => week.reopened);
   const [search, setSearch] = useState("");
-  const [weekChoice, setWeekChoice] = useState("");
+  const [weekChoice, setWeekChoice] = useState(
+    initialDraft?.orderWeekId || "",
+  );
   const editingWeek = editing
     ? orderWeeks.find((week) => week.id === editing.orderWeekId) ||
       orderWeeks.find(
@@ -2382,9 +2417,17 @@ function OrderDialog({
       ) ||
       null
     : null;
+  const draftWeek =
+    initialDraft && !editing
+      ? orderWeeks.find((week) => week.id === initialDraft.orderWeekId) || null
+      : null;
   const fallbackWeek = findPreferredOpenWeek(openWeeks);
   const defaultSelectedWeek =
-    editingWeek && !editingWeek.locked ? editingWeek : fallbackWeek || null;
+    editingWeek && !editingWeek.locked
+      ? editingWeek
+      : draftWeek && !draftWeek.locked
+        ? draftWeek
+        : fallbackWeek || null;
   const selectableWeeks: OrderWeek[] = [];
   if (reopenedWeeks.length) {
     for (const week of [
@@ -2402,7 +2445,11 @@ function OrderDialog({
   const selectedWeek = chosenWeek || defaultSelectedWeek;
   const weekId = selectedWeek?.id ?? "";
   const [cart, setCart] = useState<Record<string, number>>(
-    Object.fromEntries(editing?.items.map((item) => [item.productId, item.quantity]) || []),
+    Object.fromEntries(
+      editing?.items.map((item) => [item.productId, item.quantity]) ||
+        initialDraft?.items.map((item) => [item.productId, item.quantity]) ||
+        [],
+    ),
   );
   const giftCatalog = useQuery({
     queryKey: ["gift-items", "picker"],
@@ -2506,7 +2553,7 @@ function OrderDialog({
           ...(editing ? { version: editing.version } : {}),
         },
       },
-      { onSuccess: onClose },
+      { onSuccess: () => { onSubmitted?.(); onClose(); } },
     );
   };
 
@@ -3327,8 +3374,8 @@ function ReceiptCorrectionForm({
           />
         </Field>
         <p className="fine-print">
-          Thao tác trả lại kho phần chênh lệch và ghi log hiển thị ở tab “Lịch
-          sử sửa xác nhận” cho tất cả chủ cửa hàng.
+          Thao tác trả lại kho phần chênh lệch và ghi log hiển thị ở trang “Nhật
+          ký” cho tất cả chủ cửa hàng.
         </p>
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
@@ -3451,143 +3498,5 @@ function ShortCloseForm({
         <MutationStatus pending={write.isPending} error={write.error} />
       </form>
     </Dialog>
-  );
-}
-
-const receiptLogActionLabels: Record<OrderReceiptLog["action"], string> = {
-  ADJUST_RECEIPT: "Sửa xác nhận",
-  SHORT_CLOSE: "Chốt nhận thiếu",
-  VOID_RECEIPT: "Hoàn tác đợt nhận",
-};
-
-function OrderReceiptLogsPanel() {
-  const [offset, setOffset] = useOffset();
-  const query = useQuery({
-    queryKey: ["order-receipt-logs", offset],
-    queryFn: () =>
-      api<{
-        items: OrderReceiptLog[];
-        total: number;
-        hasMore: boolean;
-        offset: number;
-        limit: number;
-      }>(`/orders/receipt-logs?limit=50&offset=${offset}`),
-  });
-  const data = query.data;
-  return (
-    <>
-      <section className="panel">
-        <div className="section-head">
-          <div>
-            <h2>Lịch sử sửa xác nhận đơn hàng</h2>
-            <small>
-              Lưu mọi thay đổi xác nhận nhận hàng, chốt nhận thiếu và hoàn tác
-              đợt nhận; tất cả chủ cửa hàng đều xem được.
-            </small>
-          </div>
-          {data && (
-            <Badge tone="amber">{data.total} lần sửa</Badge>
-          )}
-        </div>
-        {query.error && <ErrorNotice error={query.error} />}
-        {query.isPending && <p className="loading">Đang tải lịch sử…</p>}
-        {data && !data.items.length && (
-          <p className="muted">Chưa có lần sửa xác nhận nào.</p>
-        )}
-      </section>
-      <div className="card-list">
-        {data?.items.map((log) => {
-          const beforeStatus = orderStatus[log.before.status] || {
-            label: log.before.status,
-            tone: "gray" as const,
-          };
-          const afterStatus = orderStatus[log.after.status] || {
-            label: log.after.status,
-            tone: "gray" as const,
-          };
-          const changedItems = log.after.items.filter((item) => {
-            const previous = log.before.items.find(
-              (candidate) => candidate.productId === item.productId,
-            );
-            return (
-              !previous ||
-              previous.receivedQuantity !== item.receivedQuantity
-            );
-          });
-          return (
-            <article className="order-card" key={log.id}>
-              <div className="order-top">
-                <div>
-                  <Badge tone="amber">
-                    {receiptLogActionLabels[log.action] || log.action}
-                  </Badge>
-                  <span className="period-chip">
-                    {log.orderWeekNumber != null
-                      ? `Tuần ${log.orderWeekNumber}`
-                      : "Đơn cũ"}
-                  </span>
-                </div>
-                <span className="order-date">{date(log.createdAt)}</span>
-              </div>
-              <div className="order-main">
-                <div>
-                  <h2>{log.memberName || "Khách đã xóa"}</h2>
-                  <p>
-                    Người sửa:{" "}
-                    <strong>{log.actorName || "Không rõ"}</strong> · Lý do:{" "}
-                    {log.reason}
-                  </p>
-                </div>
-                <span>
-                  {beforeStatus.label} → {afterStatus.label}
-                </span>
-              </div>
-              <div className="line-list">
-                <div className="line-row">
-                  <span>
-                    <strong>Tổng thực nhận</strong>
-                    <small>
-                      Đặt {log.before.orderedQuantity} · trước{" "}
-                      {log.before.receivedQuantity} · sau{" "}
-                      {log.after.receivedQuantity} sản phẩm
-                    </small>
-                  </span>
-                  <span>
-                    {money(log.before.receivedAmount)} →{" "}
-                    {money(log.after.receivedAmount)}
-                  </span>
-                </div>
-                {changedItems.map((item) => {
-                  const previous = log.before.items.find(
-                    (candidate) => candidate.productId === item.productId,
-                  );
-                  return (
-                    <div className="line-row" key={item.productId}>
-                      <span>
-                        <strong>{item.productName}</strong>
-                        <small>
-                          Đặt {item.quantity} · thực nhận
-                        </small>
-                      </span>
-                      <span>
-                        {previous?.receivedQuantity ?? 0} →{" "}
-                        {item.receivedQuantity}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </article>
-          );
-        })}
-      </div>
-      {data && (
-        <PageControls
-          offset={offset}
-          hasMore={data.hasMore}
-          onChange={setOffset}
-        />
-      )}
-    </>
   );
 }

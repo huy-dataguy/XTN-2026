@@ -1,0 +1,3275 @@
+{
+  "version": "2026-12-24.1",
+  "source": "backend routes (Express /api/v1)",
+  "baseUrlEnv": "XTN_API_BASE",
+  "auth": "Forward the signed-in user's XTN Bearer JWT on every call; XTN API is the final RBAC authority.",
+  "principle": "Assistant never connects to the XTN business database and never calls write endpoints from the LLM loop.",
+  "operations": [
+    {
+      "operationId": "weeks.list",
+      "method": "GET",
+      "path": "/api/v1/order-weeks",
+      "title": "Xem cấu hình tuần đặt hàng",
+      "summary": "Liệt kê các tuần đặt hàng đã cấu hình kèm ngày bắt đầu/kết thúc và trạng thái khóa/mở/mở lại.",
+      "domain": "weeks",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": null,
+      "body": null,
+      "terms": [
+        "tuần đặt hàng",
+        "lịch tuần",
+        "tuần đang mở",
+        "tuần khóa",
+        "mở lại tuần"
+      ],
+      "notes": "",
+      "returns": "Danh sách tuần: id, weekNumber, startDate, endDate, locked, autoLocked, reopened."
+    },
+    {
+      "operationId": "weeks.logs",
+      "method": "GET",
+      "path": "/api/v1/order-weeks/logs",
+      "title": "Lịch sử khóa/mở tuần và thay đổi đơn",
+      "summary": "Xem lịch sử khóa/mở lại tuần đặt hàng và mọi thay đổi đơn hàng trong tuần.",
+      "domain": "weeks",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "weekId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "Lọc theo tuần đặt hàng"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "lịch sử tuần",
+        "log khóa tuần",
+        "lịch sử thay đổi đơn"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "products.list",
+      "method": "GET",
+      "path": "/api/v1/products",
+      "title": "Danh sách sản phẩm",
+      "summary": "Liệt kê sản phẩm kèm giá bán, giá vốn (nếu API trả theo quyền), tồn kho và trạng thái cấp. Dùng productId ở đây để tạo đề xuất đơn hàng.",
+      "domain": "products",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "sản phẩm",
+        "mặt hàng",
+        "bảng giá",
+        "tồn kho sản phẩm",
+        "giá bán"
+      ],
+      "notes": "",
+      "returns": "items[] gồm id, name, price, unitCost (admin), onHand, reserved, active, category."
+    },
+    {
+      "operationId": "products.deleted",
+      "method": "GET",
+      "path": "/api/v1/products/deleted",
+      "title": "Sản phẩm đã xóa",
+      "summary": "Liệt kê sản phẩm đã xóa mềm để xem lại/khôi phục.",
+      "domain": "products",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "sản phẩm đã xóa",
+        "thùng rác sản phẩm"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "products.history",
+      "method": "GET",
+      "path": "/api/v1/products/:id/history",
+      "title": "Lịch sử phiên bản sản phẩm",
+      "summary": "Xem các phiên bản thay đổi của một sản phẩm (tạo, sửa, điều chỉnh tồn, xóa/khôi phục).",
+      "domain": "products",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": null,
+      "terms": [
+        "lịch sử sản phẩm",
+        "phiên bản sản phẩm"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "orders.list",
+      "method": "GET",
+      "path": "/api/v1/orders",
+      "title": "Danh sách đơn cấp hàng",
+      "summary": "Liệt kê đơn cấp hàng (thành viên chỉ thấy đơn của mình; quản trị thấy toàn bộ). Hỗ trợ lọc theo stage vận hành, tuần đặt hàng, khoảng ngày tạo, tên khách và đơn đã nhận đủ.",
+      "domain": "orders",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Từ ngày tạo đơn (YYYY-MM-DD)"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Đến ngày tạo đơn (YYYY-MM-DD, đi cùng from)"
+          },
+          "orderWeekFrom": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần đặt hàng bắt đầu (startDate của tuần)"
+          },
+          "orderWeekTo": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần đặt hàng kết thúc (đi cùng orderWeekFrom)"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "preparing",
+              "delivering"
+            ],
+            "description": "pending=Chưa duyệt; preparing=Đang chuẩn bị hàng; delivering=Đang giao"
+          },
+          "search": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "includeReceived": {
+            "type": "boolean",
+            "description": "Bao gồm đơn đã nhận đủ (lịch sử)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "đơn hàng",
+        "đơn cấp hàng",
+        "chưa duyệt",
+        "đang giao",
+        "chưa nhận",
+        "đã nhận",
+        "tìm khách"
+      ],
+      "notes": "",
+      "returns": "items[] đơn kèm memberName, status, totalAmount, receivedAmount, items, orderWeekNumber."
+    },
+    {
+      "operationId": "orders.archived",
+      "method": "GET",
+      "path": "/api/v1/orders/archived",
+      "title": "Đơn đã ẩn",
+      "summary": "Liệt kê đơn đã bị ẩn/xóa mềm (đơn đã hủy hoặc bị từ chối).",
+      "domain": "orders",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "đơn đã xóa",
+        "đơn đã ẩn",
+        "khôi phục đơn"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "orders.statistics",
+      "method": "GET",
+      "path": "/api/v1/orders/statistics",
+      "title": "Thống kê đơn theo tuần",
+      "summary": "Thống kê tổng hợp đơn theo từng tuần: tổng hợp đơn, chưa đặt, chưa nhận, KPI từng thành viên, quà tặng kèm. Bắt buộc from/to là ngày Thứ Hai của tuần.",
+      "domain": "orders",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần bắt đầu"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần kết thúc"
+          },
+          "createdFrom": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Lọc theo ngày tạo từ (tùy chọn)"
+          },
+          "createdTo": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Lọc theo ngày tạo đến (đi cùng createdFrom)"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "body": null,
+      "terms": [
+        "thống kê đơn",
+        "chưa đặt hàng",
+        "chưa nhận hàng",
+        "chưa đạt KPI",
+        "tổng hợp đơn",
+        "quà tặng kèm"
+      ],
+      "notes": "Chỉ gọi from/to là ngày thứ Hai. Để biết tuần hiện tại, gọi weeks.list trước.",
+      "returns": "weeks[] (orders, members, quantity, amount, notOrderedMembers, unreceivedOrders, kpiChecks, gifts), totals, kpiRangeChecks."
+    },
+    {
+      "operationId": "orders.receiptLogs",
+      "method": "GET",
+      "path": "/api/v1/orders/receipt-logs",
+      "title": "Lịch sử sửa xác nhận nhận hàng",
+      "summary": "Lịch sử các lần sửa xác nhận nhận hàng, chốt nhận thiếu và hoàn tác đợt nhận.",
+      "domain": "orders",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "lịch sử sửa xác nhận",
+        "log nhận hàng"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "orders.get",
+      "method": "GET",
+      "path": "/api/v1/orders/:id",
+      "title": "Chi tiết một đơn hàng",
+      "summary": "Xem chi tiết đơn hàng theo id (chỉ chủ đơn hoặc quản trị). Trả về version cần cho các thao tác sửa.",
+      "domain": "orders",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": null,
+      "terms": [
+        "chi tiết đơn",
+        "đơn của tôi",
+        "trạng thái đơn"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "orders.receipts",
+      "method": "GET",
+      "path": "/api/v1/orders/:id/receipts",
+      "title": "Các đợt nhận hàng của đơn",
+      "summary": "Liệt kê các đợt nhận hàng đã ghi nhận cho một đơn.",
+      "domain": "orders",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": null,
+      "terms": [
+        "đợt nhận hàng",
+        "lịch sử nhận hàng"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "inventory.get",
+      "method": "GET",
+      "path": "/api/v1/inventory",
+      "title": "Tồn kho và giá trị kho",
+      "summary": "Xem tồn kho hiện tại, hàng đang giữ, giá trị kho. Quản trị xem toàn bộ; thành viên chỉ dữ liệu được API cho phép (ẩn giá vốn/lãi nếu không đủ quyền).",
+      "domain": "inventory",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "Chỉ quản trị được xem kho của thành viên khác"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "tồn kho",
+        "kho hàng",
+        "giá trị kho",
+        "hàng giữ chỗ"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "analytics.fundraising",
+      "method": "GET",
+      "path": "/api/v1/analytics/fundraising",
+      "title": "Thống kê thi đua gây quỹ",
+      "summary": "Xem doanh thu, KPI, bảng xếp hạng ban/cá nhân theo khoảng tuần hoặc khoảng ngày. API tự bỏ trường lãi/cost với tài khoản không phải quản trị.",
+      "domain": "analytics",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần bắt đầu (tùy chọn, mặc định tuần cấu hình đầu)"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần kết thúc (bắt buộc đi cùng from)"
+          },
+          "fromDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Từ ngày YYYY-MM-DD (đi cùng toDate)"
+          },
+          "toDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Đến ngày YYYY-MM-DD (đi cùng fromDate)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "thi đua",
+        "bảng xếp hạng",
+        "doanh thu",
+        "gây quỹ",
+        "thành tích",
+        "KPI",
+        "ban dẫn đầu"
+      ],
+      "notes": "",
+      "returns": "totals, groups[], members[] (rank, revenue, kpiAmount, sold, targetRevenue, achievement, contribution nếu admin), asOfRecordedAt."
+    },
+    {
+      "operationId": "analytics.weekly",
+      "method": "GET",
+      "path": "/api/v1/analytics/weekly",
+      "title": "Analytics theo tuần",
+      "summary": "Xem analytics tuần: doanh thu, KPI, tổng hợp thành viên. Non-admin không nhận cost/profit.",
+      "domain": "analytics",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần bắt đầu"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần kết thúc"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to"
+        ]
+      },
+      "body": null,
+      "terms": [
+        "analytics tuần",
+        "doanh thu tuần",
+        "tổng hợp tuần",
+        "memberTotals"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "kpi.get",
+      "method": "GET",
+      "path": "/api/v1/kpi",
+      "title": "Cấu hình KPI",
+      "summary": "Xem cấu hình KPI theo giai đoạn (phases) và KPI theo tuần.",
+      "domain": "kpi",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần bắt đầu (tùy chọn)"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Tuần kết thúc (tùy chọn)"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "KPI",
+        "mục tiêu",
+        "chỉ tiêu",
+        "giai đoạn KPI"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "users.list",
+      "method": "GET",
+      "path": "/api/v1/users",
+      "title": "Danh sách tài khoản/đội ngũ",
+      "summary": "Liệt kê tài khoản/đội ngũ kèm tên, username, vai trò, ban/nhóm và trạng thái hoạt động.",
+      "domain": "team",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "đội ngũ",
+        "thành viên",
+        "tài khoản",
+        "nhân sự",
+        "ban",
+        "nhóm"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "tasks.list",
+      "method": "GET",
+      "path": "/api/v1/tasks",
+      "title": "Danh sách công việc",
+      "summary": "Liệt kê công việc hỗ trợ kèm người phụ trách, ưu tiên, trạng thái, hạn.",
+      "domain": "tasks",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "công việc",
+        "task",
+        "phân công",
+        "việc cần làm"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "tags.list",
+      "method": "GET",
+      "path": "/api/v1/tags",
+      "title": "Danh sách nhãn giao dịch",
+      "summary": "Liệt kê nhãn/phân loại dùng cho giao dịch thu chi.",
+      "domain": "finance",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "includeInactive": {
+            "type": "boolean",
+            "description": "Bao gồm nhãn ngừng hoạt động"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "nhãn",
+        "tag giao dịch"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "groups.list",
+      "method": "GET",
+      "path": "/api/v1/groups",
+      "title": "Danh sách ban/nhóm",
+      "summary": "Liệt kê các ban/nhóm thành viên.",
+      "domain": "team",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "ban",
+        "nhóm",
+        "phòng ban"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "cash.summary",
+      "method": "GET",
+      "path": "/api/v1/cash/summary",
+      "title": "Tổng quan thu chi",
+      "summary": "Tổng hợp tổng thu, tổng chi, dòng tiền ròng (có thể lọc theo nhãn).",
+      "domain": "finance",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "tagId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "Lọc theo nhãn giao dịch"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "thu chi",
+        "dòng tiền",
+        "số dư",
+        "tổng thu",
+        "tổng chi"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "statements.list",
+      "method": "GET",
+      "path": "/api/v1/statements",
+      "title": "Danh sách giao dịch thu chi",
+      "summary": "Liệt kê giao dịch thu/chi kèm ngày, loại, số tiền, đối tác, mã tham chiếu, trạng thái.",
+      "domain": "finance",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          },
+          "tagId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "Lọc theo nhãn"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "giao dịch",
+        "thu chi",
+        "phiếu thu",
+        "phiếu chi",
+        "hóa đơn"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "audit.list",
+      "method": "GET",
+      "path": "/api/v1/audit",
+      "title": "Lịch sử audit",
+      "summary": "Liệt kê sự kiện audit hệ thống (ai làm gì, đối tượng nào) mới nhất trước.",
+      "domain": "audit",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "default": 50
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "audit",
+        "lịch sử hệ thống",
+        "nhật ký hoạt động"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "gifts.list",
+      "method": "GET",
+      "path": "/api/v1/gift-items",
+      "title": "Danh mục quà tặng kèm",
+      "summary": "Liệt kê quà tặng kèm trong danh mục (nếu tính năng quà tặng kèm đang bật).",
+      "domain": "gifts",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {
+          "includeInactive": {
+            "type": "boolean",
+            "description": "Quản trị: gồm quà đã ngừng"
+          },
+          "includeDeleted": {
+            "type": "boolean",
+            "description": "Quản trị: gồm quà đã xóa"
+          }
+        },
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "quà tặng kèm",
+        "quà",
+        "gift"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "migration.status",
+      "method": "GET",
+      "path": "/api/v1/migration/status",
+      "title": "Trạng thái dữ liệu legacy",
+      "summary": "Đếm dữ liệu legacy cần chuyển đổi (sản phẩm/đơn/báo cáo cũ).",
+      "domain": "system",
+      "kind": "read",
+      "access": "admin",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "migration",
+        "dữ liệu cũ"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "config.get",
+      "method": "GET",
+      "path": "/api/v1/public/config",
+      "title": "Cấu hình công khai",
+      "summary": "Xem cờ tính năng công khai của hệ thống (ví dụ quà tặng kèm bật/tắt).",
+      "domain": "system",
+      "kind": "read",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "body": null,
+      "terms": [
+        "cấu hình",
+        "feature flag",
+        "bật tắt tính năng"
+      ],
+      "notes": "",
+      "returns": ""
+    },
+    {
+      "operationId": "products.create",
+      "method": "POST",
+      "path": "/api/v1/products",
+      "title": "Tạo sản phẩm",
+      "summary": "Tạo sản phẩm mới trong kho.",
+      "domain": "products",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "unitCost": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "nullable": true
+          },
+          "openingStock": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "^(https?://.*)?$"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "price",
+          "openingStock"
+        ]
+      },
+      "terms": [
+        "thêm sản phẩm",
+        "tạo sản phẩm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "products.update",
+      "method": "PUT",
+      "path": "/api/v1/products/:id",
+      "title": "Sửa sản phẩm",
+      "summary": "Cập nhật tên, giá, giá vốn, danh mục, ảnh hoặc trạng thái cấp của sản phẩm.",
+      "domain": "products",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "price": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "unitCost": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "image": {
+            "type": "string",
+            "maxLength": 1000,
+            "pattern": "^(https?://.*)?$"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "terms": [
+        "sửa sản phẩm",
+        "đổi giá",
+        "ngừng cấp sản phẩm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "products.delete",
+      "method": "DELETE",
+      "path": "/api/v1/products/:id",
+      "title": "Xóa sản phẩm",
+      "summary": "Xóa mềm sản phẩm (có thể khôi phục). Cần version hiện tại; sản phẩm còn tồn có thể cần xuất hủy tồn.",
+      "domain": "products",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "writeOffStock": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reason",
+          "version"
+        ]
+      },
+      "terms": [
+        "xóa sản phẩm",
+        "bỏ sản phẩm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": true,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "products.restore",
+      "method": "POST",
+      "path": "/api/v1/products/:id/restore",
+      "title": "Khôi phục sản phẩm",
+      "summary": "Khôi phục sản phẩm đã xóa mềm.",
+      "domain": "products",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "terms": [
+        "khôi phục sản phẩm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "products.adjust",
+      "method": "POST",
+      "path": "/api/v1/products/:id/adjust",
+      "title": "Điều chỉnh tồn kho",
+      "summary": "Tăng/giảm tồn kho thủ công kèm lý do (delta khác 0).",
+      "domain": "products",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "delta": {
+            "type": "integer",
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "delta",
+          "reason"
+        ]
+      },
+      "terms": [
+        "điều chỉnh tồn",
+        "cộng tồn",
+        "trừ tồn",
+        "kiểm kê"
+      ],
+      "notes": "delta không được bằng 0.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "products.activity",
+      "method": "POST",
+      "path": "/api/v1/products/:id/activity",
+      "title": "Ghi nhận hàng hư/tặng",
+      "summary": "Ghi nhận hàng hỏng hoặc hàng tặng (tốt/hư) khỏi kho kèm lý do.",
+      "domain": "products",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "damaged": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0
+          },
+          "giftGood": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0
+          },
+          "giftDamaged": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ]
+      },
+      "terms": [
+        "hàng hư",
+        "hàng hỏng",
+        "hàng tặng",
+        "xuất hủy"
+      ],
+      "notes": "Tổng damaged + giftGood + giftDamaged phải lớn hơn 0.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.create",
+      "method": "POST",
+      "path": "/api/v1/orders",
+      "title": "Tạo yêu cầu cấp hàng",
+      "summary": "Tạo yêu cầu cấp hàng cho thành viên (DISTRIBUTOR). Hệ thống dựng bản đề xuất có bảng giá/ Tạm tính và mở form điền sẵn; đơn chỉ được tạo khi thành viên bấm gửi/xác nhận.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "member",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "orderWeekId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID tuần đặt hàng đang mở (bỏ trống để tự chọn tuần mở gần nhất)"
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$",
+                  "description": "ID 24 ký tự hex"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "productId",
+                "quantity"
+              ]
+            }
+          },
+          "gifts": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "giftItemId": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$",
+                  "description": "ID 24 ký tự hex",
+                  "nullable": true
+                },
+                "giftName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "quantity"
+              ]
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items"
+        ]
+      },
+      "terms": [
+        "đặt hàng",
+        "tạo đơn",
+        "yêu cầu cấp hàng",
+        "đặt sản phẩm",
+        "mua hàng"
+      ],
+      "notes": "Chỉ thành viên (DISTRIBUTOR) được tạo. productId phải lấy từ products.list; orderWeekId lấy từ weeks.list. Không tự bịa ID/giá.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.update",
+      "method": "PUT",
+      "path": "/api/v1/orders/:id",
+      "title": "Sửa yêu cầu cấp hàng",
+      "summary": "Sửa danh sách sản phẩm/quà/tuần của đơn đang chờ duyệt (cần version hiện tại).",
+      "domain": "orders",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$",
+                  "description": "ID 24 ký tự hex"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "productId",
+                "quantity"
+              ]
+            }
+          },
+          "gifts": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "orderWeekId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "version"
+        ]
+      },
+      "terms": [
+        "sửa đơn",
+        "đổi số lượng",
+        "cập nhật đơn"
+      ],
+      "notes": "Chỉ đơn PENDING và đúng chủ đơn; XTN kiểm tra điều kiện cuối cùng.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.delete",
+      "method": "DELETE",
+      "path": "/api/v1/orders/:id",
+      "title": "Ẩn/xóa đơn bị hủy hoặc từ chối",
+      "summary": "Ẩn mềm đơn đã hủy/bị từ chối (có thể khôi phục). Cần lý do.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ]
+      },
+      "terms": [
+        "xóa đơn",
+        "ẩn đơn",
+        "dọn đơn"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": true,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.restore",
+      "method": "POST",
+      "path": "/api/v1/orders/:id/restore",
+      "title": "Khôi phục đơn đã ẩn",
+      "summary": "Khôi phục đơn đã bị ẩn/xóa mềm.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "terms": [
+        "khôi phục đơn"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.setStatus",
+      "method": "PUT",
+      "path": "/api/v1/orders/:id/status",
+      "title": "Duyệt / từ chối / hủy đơn",
+      "summary": "Đổi trạng thái đơn: quản trị duyệt (APPROVED) hoặc từ chối (REJECTED); chủ đơn/quản trị hủy (CANCELLED). Cần version hiện tại.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "APPROVED",
+              "REJECTED",
+              "CANCELLED"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "version"
+        ]
+      },
+      "terms": [
+        "duyệt đơn",
+        "từ chối đơn",
+        "hủy đơn",
+        "approve",
+        "reject"
+      ],
+      "notes": "Duyệt/từ chối chỉ quản trị; thành viên chỉ được hủy đơn của mình. XTN từ chối nếu sai.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.setPacking",
+      "method": "PUT",
+      "path": "/api/v1/orders/:id/packing",
+      "title": "Đóng gói xong / bỏ đóng gói",
+      "summary": "Đánh dấu đơn đã duyệt đã đóng gói xong hoặc bỏ đóng gói. Cần version hiện tại.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "packed": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "packed",
+          "version"
+        ]
+      },
+      "terms": [
+        "đóng gói",
+        "packing",
+        "bỏ đóng gói"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.receive",
+      "method": "POST",
+      "path": "/api/v1/orders/:id/receipts",
+      "title": "Xác nhận nhận hàng",
+      "summary": "Ghi nhận một đợt nhận hàng cho đơn đã duyệt (nhận đủ hoặc một phần). Cần danh sách sản phẩm thực nhận, version hiện tại và thời điểm hiệu lực.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$",
+                  "description": "ID 24 ký tự hex"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "productId",
+                "quantity"
+              ]
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 có offset múi giờ"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "version",
+          "effectiveAt"
+        ]
+      },
+      "terms": [
+        "nhận hàng",
+        "xác nhận nhận hàng",
+        "nhận một phần"
+      ],
+      "notes": "effectiveAt không được ở tương lai.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.receipts.adjust",
+      "method": "POST",
+      "path": "/api/v1/orders/:id/receipts/adjustments",
+      "title": "Sửa xác nhận nhận hàng",
+      "summary": "Sửa số lượng thực nhận lũy kế của từng sản phẩm (kể cả bấm nhầm xác nhận đủ), tùy chọn chốt nhận thiếu.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "productId": {
+                  "type": "string",
+                  "pattern": "^[a-fA-F0-9]{24}$",
+                  "description": "ID 24 ký tự hex"
+                },
+                "receivedQuantity": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 1000000
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "productId",
+                "receivedQuantity"
+              ]
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "closeShort": {
+            "type": "boolean",
+            "default": false
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 có offset múi giờ"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "items",
+          "version",
+          "reason"
+        ]
+      },
+      "terms": [
+        "sửa xác nhận",
+        "sửa nhận hàng",
+        "chốt nhận thiếu"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.shortClose",
+      "method": "POST",
+      "path": "/api/v1/orders/:id/short-close",
+      "title": "Chốt nhận thiếu",
+      "summary": "Chốt đơn nhận thiếu (không nhận bù), giải phóng phần hàng giữ chỗ còn thiếu. Cần version và lý do.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "reason"
+        ]
+      },
+      "terms": [
+        "chốt nhận thiếu",
+        "nhận thiếu",
+        "không nhận bù"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "orders.receipts.correct",
+      "method": "POST",
+      "path": "/api/v1/orders/:id/receipts/corrections",
+      "title": "Hoàn tác đợt nhận hàng",
+      "summary": "Hoàn tác một hoặc nhiều đợt nhận đã bấm nhầm. Cần receiptIds, version, lý do.",
+      "domain": "orders",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "receiptIds": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "description": "ID 24 ký tự hex"
+            }
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "receiptIds",
+          "version",
+          "reason"
+        ]
+      },
+      "terms": [
+        "hoàn tác nhận hàng",
+        "sửa đợt nhận",
+        "bấm nhầm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "weeks.create",
+      "method": "POST",
+      "path": "/api/v1/order-weeks",
+      "title": "Thêm tuần đặt hàng",
+      "summary": "Tạo một tuần đặt hàng mới (thứ Hai–Chủ nhật, không chồng lấn).",
+      "domain": "weeks",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "weekNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "startDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "endDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date",
+            "description": "Chủ nhật cùng tuần"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "weekNumber",
+          "startDate",
+          "endDate"
+        ]
+      },
+      "terms": [
+        "thêm tuần",
+        "tạo tuần đặt hàng"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "weeks.update",
+      "method": "PATCH",
+      "path": "/api/v1/order-weeks/:id",
+      "title": "Sửa tuần đặt hàng",
+      "summary": "Cập nhật số tuần/ngày bắt đầu/kết thúc của tuần đặt hàng. Cần version.",
+      "domain": "weeks",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "weekNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "startDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "endDate": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "date"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "terms": [
+        "sửa tuần",
+        "đổi ngày tuần"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "weeks.lock",
+      "method": "POST",
+      "path": "/api/v1/order-weeks/:id/lock",
+      "title": "Khóa / mở lại tuần đặt hàng",
+      "summary": "Khóa tuần hoặc mở lại tuần đã kết thúc (locked=false). Cần version.",
+      "domain": "weeks",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "locked": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "locked",
+          "version"
+        ]
+      },
+      "terms": [
+        "khóa tuần",
+        "mở lại tuần",
+        "mở khóa tuần"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "weeks.delete",
+      "method": "DELETE",
+      "path": "/api/v1/order-weeks/:id",
+      "title": "Xóa tuần đặt hàng",
+      "summary": "Xóa tuần đặt hàng chưa có đơn nào.",
+      "domain": "weeks",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "terms": [
+        "xóa tuần"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": true,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "kpi.createPhase",
+      "method": "POST",
+      "path": "/api/v1/kpi/phases",
+      "title": "Thêm giai đoạn KPI",
+      "summary": "Tạo giai đoạn cấu hình KPI với mục tiêu doanh thu tuần.",
+      "domain": "kpi",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "startPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "endPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "weeklyTarget": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "startPeriod",
+          "endPeriod",
+          "weeklyTarget",
+          "reason"
+        ]
+      },
+      "terms": [
+        "thêm KPI",
+        "cấu hình KPI",
+        "mục tiêu KPI"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "kpi.updatePhase",
+      "method": "PATCH",
+      "path": "/api/v1/kpi/phases/:id",
+      "title": "Sửa giai đoạn KPI",
+      "summary": "Cập nhật giai đoạn KPI. Cần version.",
+      "domain": "kpi",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "startPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "endPeriod": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "weeklyTarget": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "reason"
+        ]
+      },
+      "terms": [
+        "sửa KPI",
+        "đổi mục tiêu KPI"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "periods.configureMember",
+      "method": "POST",
+      "path": "/api/v1/periods/member",
+      "title": "Cấu hình KPI/kỳ cho thành viên",
+      "summary": "Đặt mục tiêu doanh thu riêng hoặc gia hạn cho một thành viên trong kỳ.",
+      "domain": "kpi",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          },
+          "periodId": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "targetRevenue": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000000000,
+            "nullable": true
+          },
+          "extensionUntil": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 có offset múi giờ"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "memberId",
+          "periodId",
+          "reason"
+        ]
+      },
+      "terms": [
+        "mục tiêu riêng",
+        "mục tiêu thành viên",
+        "gia hạn thành viên"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "periods.close",
+      "method": "POST",
+      "path": "/api/v1/periods/close",
+      "title": "Chốt kỳ",
+      "summary": "Đóng/chốt kỳ theo ngày bắt đầu tuần.",
+      "domain": "kpi",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "periodId": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "periodId",
+          "reason"
+        ]
+      },
+      "terms": [
+        "chốt kỳ",
+        "đóng kỳ"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "periods.reopen",
+      "method": "POST",
+      "path": "/api/v1/periods/reopen",
+      "title": "Mở lại kỳ",
+      "summary": "Mở lại kỳ đã chốt kèm lý do.",
+      "domain": "kpi",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "periodId": {
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "x-format": "week",
+            "description": "Ngày thứ Hai (YYYY-MM-DD), đại diện tuần/kỳ"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "periodId",
+          "reason"
+        ]
+      },
+      "terms": [
+        "mở lại kỳ",
+        "mở chốt kỳ"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "gifts.create",
+      "method": "POST",
+      "path": "/api/v1/gift-items",
+      "title": "Tạo quà tặng kèm",
+      "summary": "Thêm quà tặng kèm vào danh mục (chỉ khi tính năng quà tặng kèm đang bật).",
+      "domain": "gifts",
+      "kind": "write",
+      "access": "authenticated",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "terms": [
+        "thêm quà",
+        "tạo quà tặng kèm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "gifts.update",
+      "method": "PUT",
+      "path": "/api/v1/gift-items/:id",
+      "title": "Sửa quà tặng kèm",
+      "summary": "Cập nhật tên hoặc trạng thái hoạt động của quà tặng kèm. Cần version.",
+      "domain": "gifts",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "terms": [
+        "sửa quà",
+        "ngừng quà"
+      ],
+      "notes": "Cần ít nhất name hoặc active.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "gifts.delete",
+      "method": "DELETE",
+      "path": "/api/v1/gift-items/:id",
+      "title": "Xóa quà tặng kèm",
+      "summary": "Xóa mềm quà tặng kèm khỏi danh mục. Cần version.",
+      "domain": "gifts",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "terms": [
+        "xóa quà"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": true,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "gifts.restore",
+      "method": "POST",
+      "path": "/api/v1/gift-items/:id/restore",
+      "title": "Khôi phục quà tặng kèm",
+      "summary": "Khôi phục quà tặng kèm đã xóa mềm. Cần version.",
+      "domain": "gifts",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "version"
+        ]
+      },
+      "terms": [
+        "khôi phục quà"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "users.update",
+      "method": "PUT",
+      "path": "/api/v1/users/:id",
+      "title": "Sửa tài khoản/đội ngũ",
+      "summary": "Cập nhật tên, ban/nhóm hoặc khóa/mở tài khoản (chỉ ADMIN).",
+      "domain": "team",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "group": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "terms": [
+        "sửa tài khoản",
+        "đổi tên thành viên",
+        "khóa tài khoản",
+        "mở tài khoản",
+        "đổi ban"
+      ],
+      "notes": "Không dùng cho mật khẩu/tạo tài khoản — việc đó phải làm thủ công trong UI.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "users.delete",
+      "method": "DELETE",
+      "path": "/api/v1/users/:id",
+      "title": "Xóa tài khoản",
+      "summary": "Xóa tài khoản (tombstone nếu đã có giao dịch) kèm lý do.",
+      "domain": "team",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ]
+      },
+      "terms": [
+        "xóa tài khoản",
+        "xóa thành viên"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": true,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "tasks.create",
+      "method": "POST",
+      "path": "/api/v1/tasks",
+      "title": "Tạo công việc",
+      "summary": "Tạo công việc hỗ trợ, có thể phân công cho một hoặc nhiều quản trị đang hoạt động.",
+      "domain": "tasks",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "assigneeIds": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "description": "ID 24 ký tự hex"
+            }
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "IN_PROGRESS",
+              "REVIEW",
+              "DONE"
+            ]
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "title"
+        ]
+      },
+      "terms": [
+        "tạo công việc",
+        "giao việc",
+        "thêm task"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "tasks.update",
+      "method": "PUT",
+      "path": "/api/v1/tasks/:id",
+      "title": "Cập nhật công việc",
+      "summary": "Đổi trạng thái, bật/tắt hoặc phân công người phụ trách công việc.",
+      "domain": "tasks",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "TODO",
+              "IN_PROGRESS",
+              "REVIEW",
+              "DONE"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "assigneeIds": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "description": "ID 24 ký tự hex"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "terms": [
+        "cập nhật công việc",
+        "phân công",
+        "đánh dấu xong"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "tags.create",
+      "method": "POST",
+      "path": "/api/v1/tags",
+      "title": "Tạo nhãn giao dịch",
+      "summary": "Tạo nhãn phân loại cho giao dịch thu chi.",
+      "domain": "finance",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "green",
+              "yellow",
+              "purple",
+              "gray",
+              "orange",
+              "teal"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "terms": [
+        "thêm nhãn",
+        "tạo tag"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "tags.update",
+      "method": "PUT",
+      "path": "/api/v1/tags/:id",
+      "title": "Sửa nhãn giao dịch",
+      "summary": "Đổi tên hoặc bật/tắt nhãn giao dịch.",
+      "domain": "finance",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "terms": [
+        "sửa nhãn"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "groups.create",
+      "method": "POST",
+      "path": "/api/v1/groups",
+      "title": "Tạo ban/nhóm",
+      "summary": "Tạo ban/nhóm thành viên mới kèm màu hiển thị.",
+      "domain": "team",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "color": {
+            "type": "string",
+            "enum": [
+              "red",
+              "blue",
+              "green",
+              "yellow",
+              "purple",
+              "gray",
+              "orange",
+              "teal"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ]
+      },
+      "terms": [
+        "thêm ban",
+        "tạo nhóm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "groups.update",
+      "method": "PUT",
+      "path": "/api/v1/groups/:id",
+      "title": "Sửa ban/nhóm",
+      "summary": "Đổi tên hoặc bật/tắt ban/nhóm.",
+      "domain": "team",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "terms": [
+        "sửa ban",
+        "đổi tên nhóm"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "statements.create",
+      "method": "POST",
+      "path": "/api/v1/statements",
+      "title": "Ghi nhận giao dịch thu/chi",
+      "summary": "Tạo phiếu thu (IN) hoặc chi (OUT) với số tiền, đối tác, ngày giao dịch, mô tả, nhãn.",
+      "domain": "finance",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": null,
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "transactionDate": {
+            "type": "string",
+            "format": "date-time",
+            "description": "ISO 8601 có offset múi giờ"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ]
+          },
+          "amount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000000
+          },
+          "partnerName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "tags": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-fA-F0-9]{24}$",
+              "description": "ID 24 ký tự hex"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "transactionDate",
+          "type",
+          "amount",
+          "partnerName"
+        ]
+      },
+      "terms": [
+        "ghi thu",
+        "ghi chi",
+        "thêm giao dịch",
+        "phiếu thu",
+        "phiếu chi"
+      ],
+      "notes": "transactionDate không được ở tương lai.",
+      "returns": "",
+      "destructive": false,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    },
+    {
+      "operationId": "statements.void",
+      "method": "POST",
+      "path": "/api/v1/statements/:id/void",
+      "title": "Hủy giao dịch thu/chi",
+      "summary": "Vô hiệu hóa một giao dịch thu chi kèm lý do.",
+      "domain": "finance",
+      "kind": "write",
+      "access": "admin",
+      "pathParams": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{24}$",
+            "description": "ID 24 ký tự hex"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "query": null,
+      "body": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "reason"
+        ]
+      },
+      "terms": [
+        "hủy giao dịch",
+        "void giao dịch"
+      ],
+      "notes": "",
+      "returns": "",
+      "destructive": true,
+      "confirmation": "Hành động này thay đổi dữ liệu XTN thật. Hệ thống chỉ tạo đề xuất; người dùng phải bấm xác nhận trong giao diện."
+    }
+  ],
+  "excluded": [
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/login",
+      "reason": "Luồng xác thực, không cho AI gọi"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/register",
+      "reason": "Luồng xác thực, không cho AI gọi"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/logout",
+      "reason": "Luồng xác thực, không cho AI gọi"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/auth/me",
+      "reason": "Định danh phiên, assistant tự dùng nội bộ"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/auth/impersonate/:id",
+      "reason": "Thao tác đặc quyền nguy hiểm"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/users",
+      "reason": "Tạo tài khoản kèm mật khẩu — không đưa qua LLM"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/users/:id/password",
+      "reason": "Đổi mật khẩu — không đưa qua LLM"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/order-weeks",
+      "reason": "Bản công khai trùng weeks.list (đã có, yêu cầu đăng nhập)"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/fundraising",
+      "reason": "Bản công khai trùng analytics.fundraising"
+    },
+    {
+      "method": "GET",
+      "path": "/health/live",
+      "reason": "Health check hạ tầng"
+    },
+    {
+      "method": "GET",
+      "path": "/health/ready",
+      "reason": "Health check hạ tầng"
+    }
+  ]
+}

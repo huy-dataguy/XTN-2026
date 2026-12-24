@@ -1,0 +1,10 @@
+services:
+  assistant:
+    build: .
+    ports:
+      - "127.0.0.1:8300:8300"
+    env_file:
+      - .env
+    restart: unless-stopped
+    # Add an external/separate Postgres service here for a self-contained stack.
+    # Do not point DATABASE_URL at the XTN business database.

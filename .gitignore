@@ -8,6 +8,7 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+.venv/
 dist
 dist-ssr
 *.local
@@ -33,4 +34,8 @@ frontend/playwright-report/
 .local/
 __pycache__/
 *.pyc
+.pytest_cache/
 .vercel
+
+# Lab/prototype builds are kept outside the project repository
+labs/

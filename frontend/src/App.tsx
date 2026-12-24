@@ -19,6 +19,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, session } from "./shared/api";
 import type { User } from "./shared/types";
 import { Dialog, ErrorNotice, Icon, initials } from "./shared/ui";
+import { AssistantProvider } from "./assistant/AssistantProvider";
+import AssistantWidget from "./assistant/AssistantWidget";
+import { isAssistantConfigured } from "./assistant/client";
 import Login from "./features/auth";
 
 const Orders = lazy(() => import("./features/orders"));
@@ -37,6 +40,7 @@ const Tasks = lazy(() =>
   import("./features/operations").then((m) => ({ default: m.Tasks })),
 );
 const Settings = lazy(() => import("./features/settings"));
+const Logs = lazy(() => import("./features/logs"));
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -76,6 +80,7 @@ const adminLinks: LinkItem[] = [
   { path: "/members", label: "Team", icon: "team" },
   { path: "/finance", label: "Finance", icon: "finance" },
   { path: "/tasks", label: "Tasks", icon: "tasks" },
+  { path: "/logs", label: "Nhật ký", icon: "log" },
   { path: "/settings", label: "Cấu hình", icon: "settings" },
 ];
 
@@ -174,7 +179,8 @@ function Application() {
   const roleLabel = isAdmin ? "Chủ cửa hàng" : "Nhân viên";
 
   return (
-    <div className="app-shell">
+    <AssistantProvider user={user}>
+      <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
           Spring volunteer<span></span>
@@ -266,6 +272,7 @@ function Application() {
                     <Route path="/members" element={<Members />} />
                     <Route path="/finance" element={<Finance />} />
                     <Route path="/tasks" element={<Tasks />} />
+                    <Route path="/logs" element={<Logs />} />
                     <Route path="/settings" element={<Settings />} />
                   </>
                 )}
@@ -318,7 +325,11 @@ function Application() {
           <Icon name="logout" size={18} /> Đăng xuất
         </button>
       </Dialog>
-    </div>
+      </div>
+      {import.meta.env.VITE_ASSISTANT_ENABLED !== "false" && isAssistantConfigured() && (
+        <AssistantWidget />
+      )}
+    </AssistantProvider>
   );
 }
 

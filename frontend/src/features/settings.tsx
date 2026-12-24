@@ -5,8 +5,6 @@ import type {
   KpiOverview,
   KpiPhase,
   OrderWeek,
-  OrderWeekLog,
-  OrderWeekLogSnapshot,
   Weekly,
 } from "../shared/types";
 import {
@@ -17,15 +15,11 @@ import {
   Field,
   Icon,
   MutationStatus,
-  PageControls,
   PageHeader,
   ReasonDialog,
   addDays,
-  date,
   money,
   monday,
-  orderStatus,
-  useOffset,
   useWrite,
   weekRange,
 } from "../shared/ui";
@@ -115,7 +109,7 @@ function OrderWeekSettings() {
               đang mở gần nhất khi tạo đơn; mọi thống kê, KPI và thi đua nhóm
               theo tuần đặt này. Tuần đã qua tự động khóa, quản trị có thể mở
               lại tuần cũ để đặt hoặc sửa đơn; mọi lần khóa/mở và thay đổi đơn
-              trong thời gian mở lại đều được ghi lịch sử.
+              được theo dõi tại trang Nhật ký.
             </small>
           </div>
           <Badge tone="blue">{weeks.length} tuần</Badge>
@@ -344,221 +338,6 @@ function OrderWeekSettings() {
           }}
         />
       </section>
-      <OrderWeekLogsPanel weeks={weeks} />
-    </>
-  );
-}
-
-const weekLogActionLabels: Record<OrderWeekLog["action"], string> = {
-  LOCK: "Khóa tuần",
-  UNLOCK: "Mở khóa / mở lại",
-  ORDER_CREATE: "Tạo đơn",
-  ORDER_AMEND: "Sửa đơn",
-  ORDER_STATUS: "Đổi trạng thái đơn",
-  ORDER_PACK: "Đóng gói",
-  ORDER_RECEIVE: "Xác nhận nhận hàng",
-  ORDER_RECEIPT_ADJUST: "Sửa xác nhận",
-  ORDER_SHORT_CLOSE: "Chốt nhận thiếu",
-  ORDER_RECEIPT_VOID: "Hoàn tác đợt nhận",
-  ORDER_ARCHIVE: "Ẩn đơn",
-  ORDER_RESTORE: "Khôi phục đơn",
-};
-const weekLogActionTones: Record<
-  OrderWeekLog["action"],
-  "gray" | "green" | "amber" | "blue" | "red"
-> = {
-  LOCK: "gray",
-  UNLOCK: "amber",
-  ORDER_CREATE: "green",
-  ORDER_AMEND: "blue",
-  ORDER_STATUS: "blue",
-  ORDER_PACK: "blue",
-  ORDER_RECEIVE: "green",
-  ORDER_RECEIPT_ADJUST: "amber",
-  ORDER_SHORT_CLOSE: "amber",
-  ORDER_RECEIPT_VOID: "red",
-  ORDER_ARCHIVE: "red",
-  ORDER_RESTORE: "green",
-};
-function statusLabel(snapshot: OrderWeekLogSnapshot | null) {
-  if (!snapshot?.status) return "—";
-  return orderStatus[snapshot.status]?.label || snapshot.status;
-}
-function itemChanges(
-  before: OrderWeekLogSnapshot | null,
-  after: OrderWeekLogSnapshot | null,
-) {
-  const beforeItems = new Map(
-    (before?.items || []).map((item) => [item.productId, item]),
-  );
-  const afterItems = new Map(
-    (after?.items || []).map((item) => [item.productId, item]),
-  );
-  const ids = new Set([...beforeItems.keys(), ...afterItems.keys()]);
-  const rows: string[] = [];
-  for (const id of ids) {
-    const prev = beforeItems.get(id);
-    const next = afterItems.get(id);
-    const prevQty = prev?.quantity || 0;
-    const nextQty = next?.quantity || 0;
-    const prevReceived = prev?.receivedQuantity || 0;
-    const nextReceived = next?.receivedQuantity || 0;
-    if (prevQty === nextQty && prevReceived === nextReceived) continue;
-    const name = next?.productName || prev?.productName || "Sản phẩm";
-    rows.push(
-      `${name}: đặt ${prevQty} → ${nextQty}, thực nhận ${prevReceived} → ${nextReceived}`,
-    );
-  }
-  const beforeGifts = new Map(
-    (before?.gifts || []).map((gift) => [gift.giftName, gift.quantity]),
-  );
-  const afterGifts = new Map(
-    (after?.gifts || []).map((gift) => [gift.giftName, gift.quantity]),
-  );
-  const giftNames = new Set([...beforeGifts.keys(), ...afterGifts.keys()]);
-  for (const name of giftNames) {
-    const prev = beforeGifts.get(name) || 0;
-    const next = afterGifts.get(name) || 0;
-    if (prev !== next) rows.push(`Quà ${name}: ${prev} → ${next}`);
-  }
-  return rows;
-}
-function OrderWeekLogsPanel({ weeks }: { weeks: OrderWeek[] }) {
-  const [offset, setOffset] = useOffset();
-  const [weekFilter, setWeekFilter] = useState("ALL");
-  const query = useQuery({
-    queryKey: ["order-week-logs", weekFilter, offset],
-    queryFn: () =>
-      api<{
-        items: OrderWeekLog[];
-        total: number;
-        hasMore: boolean;
-        offset: number;
-        limit: number;
-      }>(
-        `/order-weeks/logs?limit=50&offset=${offset}${
-          weekFilter === "ALL" ? "" : `&weekId=${weekFilter}`
-        }`,
-      ),
-  });
-  const data = query.data;
-  return (
-    <>
-      <section className="panel">
-        <div className="section-head">
-          <div>
-            <h2>Lịch sử khóa/mở tuần &amp; thay đổi</h2>
-            <small>
-              Ghi lại ai khóa, ai mở tuần và mọi thay đổi đơn hàng (đặc biệt
-              trong thời gian tuần được mở lại); chỉ quản trị xem được.
-            </small>
-          </div>
-          {data && <Badge tone="blue">{data.total} bản ghi</Badge>}
-        </div>
-        {weeks.length > 0 && (
-          <div className="toolbar-filters">
-            <select
-              className="toolbar-select"
-              aria-label="Lọc lịch sử theo tuần"
-              value={weekFilter}
-              onChange={(event) => {
-                setOffset(0);
-                setWeekFilter(event.target.value);
-              }}
-            >
-              <option value="ALL">Tất cả tuần</option>
-              {weeks.map((week) => (
-                <option key={week.id} value={week.id}>
-                  Tuần {week.weekNumber} ({orderWeekRange(week)})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {query.error && (
-          <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-        )}
-        {query.isPending && <p className="loading">Đang tải lịch sử tuần…</p>}
-        {data && !data.items.length && (
-          <p className="muted">Chưa có lịch sử khóa/mở tuần.</p>
-        )}
-      </section>
-      <div className="card-list">
-        {data?.items.map((log) => {
-          const isLockAction = log.action === "LOCK" || log.action === "UNLOCK";
-          const changes = isLockAction ? [] : itemChanges(log.before, log.after);
-          const beforeAmount = log.before?.totalAmount;
-          const afterAmount = log.after?.totalAmount;
-          return (
-            <article className="order-card" key={log.id}>
-              <div className="order-top">
-                <div>
-                  <Badge tone={weekLogActionTones[log.action] || "gray"}>
-                    {weekLogActionLabels[log.action] || log.action}
-                  </Badge>
-                  <span className="period-chip">
-                    Tuần {log.weekNumber} ·{" "}
-                    {dayLabel(log.weekStart)} – {dayLabel(log.weekEnd)}
-                  </span>
-                </div>
-                <span className="order-date">{date(log.createdAt)}</span>
-              </div>
-              <div className="order-main">
-                <div>
-                  <h2>
-                    {isLockAction
-                      ? log.actorName || "Không rõ"
-                      : log.memberName || "Khách đã xóa"}
-                  </h2>
-                  <p>
-                    Người thực hiện:{" "}
-                    <strong>{log.actorName || "Không rõ"}</strong>
-                    {log.reason ? ` · Lý do: ${log.reason}` : ""}
-                  </p>
-                </div>
-                {!isLockAction && (
-                  <span>
-                    {statusLabel(log.before)} → {statusLabel(log.after)}
-                  </span>
-                )}
-              </div>
-              {!isLockAction && (
-                <div className="line-list">
-                  {(beforeAmount !== undefined ||
-                    afterAmount !== undefined) && (
-                    <div className="line-row">
-                      <span>
-                        <strong>Giá trị đơn</strong>
-                        <small>
-                          Phiên bản {log.before?.version ?? "—"} →{" "}
-                          {log.after?.version ?? "—"}
-                        </small>
-                      </span>
-                      <span>
-                        {money(beforeAmount ?? 0)} → {money(afterAmount ?? 0)}
-                      </span>
-                    </div>
-                  )}
-                  {changes.map((change) => (
-                    <div className="line-row" key={change}>
-                      <span>
-                        <strong>{change}</strong>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </article>
-          );
-        })}
-      </div>
-      {data && (
-        <PageControls
-          offset={offset}
-          hasMore={data.hasMore}
-          onChange={setOffset}
-        />
-      )}
     </>
   );
 }

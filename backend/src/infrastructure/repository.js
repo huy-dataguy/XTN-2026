@@ -885,13 +885,40 @@ async function createOrderWeekLog(executor, data) {
   );
   return orderWeekLogRow(row);
 }
-async function listOrderWeekLogs(executor, { weekId, limit, offset }) {
-  const params = [];
-  let where = "";
-  if (weekId) {
-    params.push(weekId);
-    where = `WHERE week_id = $${params.length}`;
+function weekLogFilter(filters, params) {
+  const clauses = [];
+  if (filters.weekId) {
+    params.push(filters.weekId);
+    clauses.push(`week_id = $${params.length}`);
   }
+  if (filters.action) {
+    params.push(filters.action);
+    clauses.push(`action = $${params.length}`);
+  }
+  if (filters.search) {
+    params.push(`%${filters.search}%`);
+    const idx = params.length;
+    clauses.push(
+      `(actor_name ILIKE $${idx} OR member_name ILIKE $${idx} OR COALESCE(reason, '') ILIKE $${idx} OR COALESCE(order_id, '') ILIKE $${idx} OR COALESCE(before::text, '') ILIKE $${idx} OR COALESCE(after::text, '') ILIKE $${idx})`,
+    );
+  }
+  if (filters.fromDate) {
+    params.push(filters.fromDate);
+    clauses.push(
+      `created_at >= ($${params.length}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
+    );
+  }
+  if (filters.toDate) {
+    params.push(filters.toDate);
+    clauses.push(
+      `created_at < (($${params.length}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
+    );
+  }
+  return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+}
+async function listOrderWeekLogs(executor, { limit, offset, ...filters }) {
+  const params = [];
+  const where = weekLogFilter(filters, params);
   params.push(limit, offset);
   const rows = await many(
     executor,
@@ -903,12 +930,13 @@ async function listOrderWeekLogs(executor, { weekId, limit, offset }) {
   );
   return rows.map(orderWeekLogRow);
 }
-async function countOrderWeekLogs(executor, weekId) {
+async function countOrderWeekLogs(executor, filters = {}) {
+  const params = [];
+  const where = weekLogFilter(filters, params);
   const row = await one(
     executor,
-    `SELECT count(*)::int AS count FROM order_week_logs
-     ${weekId ? "WHERE week_id = $1" : ""}`,
-    weekId ? [weekId] : [],
+    `SELECT count(*)::int AS count FROM order_week_logs ${where}`,
+    params,
   );
   return row.count;
 }
@@ -1713,22 +1741,63 @@ async function createOrderReceiptLog(executor, data) {
   );
   return orderReceiptLogRow(row);
 }
-async function listOrderReceiptLogs(executor, { limit, offset }) {
+function receiptLogFilter(filters, params) {
+  const clauses = [];
+  if (filters.weekId) {
+    params.push(filters.weekId);
+    clauses.push(`o.order_week_id = $${params.length}`);
+  }
+  if (filters.action) {
+    params.push(filters.action);
+    clauses.push(`l.action = $${params.length}`);
+  }
+  if (filters.search) {
+    params.push(`%${filters.search}%`);
+    const idx = params.length;
+    clauses.push(
+      `(l.actor_name ILIKE $${idx} OR l.member_name ILIKE $${idx} OR l.reason ILIKE $${idx} OR l.order_id ILIKE $${idx} OR l.before::text ILIKE $${idx} OR l.after::text ILIKE $${idx})`,
+    );
+  }
+  if (filters.fromDate) {
+    params.push(filters.fromDate);
+    clauses.push(
+      `l.created_at >= ($${params.length}::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
+    );
+  }
+  if (filters.toDate) {
+    params.push(filters.toDate);
+    clauses.push(
+      `l.created_at < (($${params.length}::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')`,
+    );
+  }
+  return clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+}
+async function listOrderReceiptLogs(executor, { limit, offset, ...filters }) {
+  const params = [];
+  const where = receiptLogFilter(filters, params);
+  params.push(offset, limit);
   const rows = await many(
     executor,
     `SELECT l.*, o.order_week_number, o.order_week_start, o.order_week_end
        FROM order_receipt_logs l
        LEFT JOIN orders o ON o.id = l.order_id
+      ${where}
       ORDER BY l.created_at DESC, l.id DESC
-      OFFSET $1 LIMIT $2`,
-    [offset, limit],
+      OFFSET $${params.length - 1} LIMIT $${params.length}`,
+    params,
   );
   return rows.map(orderReceiptLogRow);
 }
-async function countOrderReceiptLogs(executor) {
+async function countOrderReceiptLogs(executor, filters = {}) {
+  const params = [];
+  const where = receiptLogFilter(filters, params);
   const row = await one(
     executor,
-    "SELECT count(*)::int AS count FROM order_receipt_logs",
+    `SELECT count(*)::int AS count
+       FROM order_receipt_logs l
+       LEFT JOIN orders o ON o.id = l.order_id
+      ${where}`,
+    params,
   );
   return row.count;
 }

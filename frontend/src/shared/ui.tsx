@@ -97,6 +97,7 @@ type IconName =
   | "wallet-out"
   | "trophy"
   | "link"
+  | "log"
   | "settings";
 
 const iconPaths: Record<IconName, ReactNode> = {
@@ -221,6 +222,13 @@ const iconPaths: Record<IconName, ReactNode> = {
     <>
       <path d="M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.1 5.83" />
       <path d="M14 11a5 5 0 0 0-7.07 0L4.81 13.12a5 5 0 0 0 7.07 7.07l2.02-2.02" />
+    </>
+  ),
+  log: (
+    <>
+      <path d="M3 12a9 9 0 1 0 3-6.7" />
+      <path d="M3 4v5h5" />
+      <path d="M12 7v5l3 2" />
     </>
   ),
   settings: (

@@ -1,5 +1,9 @@
 # XTN — bàn giao cho coding agent
 
+Chuẩn build dùng chung: suite skill `software-build-standard` (SBS) + skill miền `frontend-engineering`, `backend-engineering`, `data-modeling`, `ai-engineering`. Adoption của dự án
+ghi ở `docs/standards/adoption.md`; UI state/action contract ở
+`docs/standards/ui-contract.md`; Claude Code đọc thêm `CLAUDE.md`.
+
 Đọc **docs/PROJECT_STATUS.md**, rồi docs/redesign/implementation-contract.md và
 docs/redesign/data-contract.md trước khi thay đổi kiến trúc/nghiệp vụ.
 

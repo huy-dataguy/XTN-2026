@@ -1,0 +1,167 @@
+export type ProposalStatus =
+  | "OPEN"
+  | "CONFIRMING"
+  | "CONFIRMED"
+  | "REJECTED"
+  | "EXPIRED"
+  | "FAILED"
+  | "CONSUMED";
+
+export type OrderDraftItem = {
+  productId: string;
+  productName?: string;
+  quantity: number;
+  unitPrice?: number;
+  lineTotal?: number;
+};
+
+export type OrderDraftGift = {
+  giftItemId?: string | null;
+  giftName?: string;
+  quantity: number;
+};
+
+export type OrderDraftPayload = {
+  operationId?: string;
+  method?: string;
+  path?: string;
+  orderWeekId: string;
+  orderWeekNumber?: number;
+  orderWeekStart?: string;
+  orderWeekEnd?: string;
+  items: OrderDraftItem[];
+  gifts?: OrderDraftGift[];
+  totalAmount?: number;
+  warnings?: string[];
+  submitBody: {
+    orderWeekId: string;
+    items: { productId: string; quantity: number }[];
+    gifts?: unknown[];
+  };
+};
+
+export type ActionPayload = {
+  operationId: string;
+  method: string;
+  path: string;
+  pathParams?: Record<string, unknown>;
+  query?: Record<string, unknown>;
+  body?: Record<string, unknown>;
+  title?: string;
+  summary?: string;
+  destructive?: boolean;
+  confirmation?: string;
+  notes?: string;
+};
+
+export type Proposal = {
+  proposalId: string;
+  sessionId?: string | null;
+  operationId: string;
+  kind: "order_draft" | "action" | string;
+  title: string;
+  status: ProposalStatus;
+  expiresAt?: string;
+  createdAt?: string;
+  payload: OrderDraftPayload | ActionPayload | Record<string, unknown>;
+  result?: unknown;
+  error?: { code?: string; message?: string } | null;
+};
+
+export type ChatStep = {
+  id: string;
+  tool?: string;
+  operationId?: string | null;
+  label: string;
+  status: "running" | "done" | "error";
+  durationMs?: number;
+};
+
+export type ChatError = {
+  code: string;
+  message: string;
+  retryable?: boolean;
+};
+
+export type ChatMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  steps?: ChatStep[];
+  proposals?: Proposal[];
+  pending?: boolean;
+  error?: ChatError | null;
+  refused?: boolean;
+  createdAt?: string;
+};
+
+export type SessionSummary = {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type UsageInfo = {
+  day: string;
+  requests: number;
+  requestLimit: number;
+  tokens: number;
+  tokenLimit: number;
+  blocked: number;
+  rateLimitPerMinute: number;
+  remainingRequests: number;
+  remainingTokens: number;
+  maxMessageChars: number;
+  proposalTtlMinutes: number;
+};
+
+export type ServerMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  proposals?: Proposal[];
+};
+
+export type AssistantEvent =
+  | { type: "meta"; messageId: string; sessionId: string }
+  | { type: "token"; text: string }
+  | {
+      type: "step";
+      id: string;
+      tool?: string;
+      operationId?: string | null;
+      label: string;
+      status: "running" | "done" | "error";
+      durationMs?: number;
+    }
+  | { type: "proposal"; proposal: Proposal }
+  | { type: "ui"; action: string; payload: Record<string, unknown> }
+  | { type: "done"; messageId: string; finishReason?: string }
+  | { type: "error"; code: string; message: string; retryable?: boolean };
+
+export type OrderDraftSeed = {
+  proposalId?: string;
+  orderWeekId: string;
+  items: { productId: string; quantity: number }[];
+};
+
+export type PageBridgeControls = {
+  setTab?: (tab: string) => void;
+  setSearch?: (query: string) => void;
+  openDraft?: (draft: OrderDraftSeed) => void;
+};
+
+export type OrdersBridgeControls = PageBridgeControls;
+
+export type OrdersView =
+  | "pending"
+  | "preparing"
+  | "delivering"
+  | "received"
+  | "missing"
+  | "kpi"
+  | "summary"
+  | "gifts"
+  | "logs";

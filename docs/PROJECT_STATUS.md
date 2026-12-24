@@ -1,5 +1,68 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (tách Nhật ký khỏi Cấu hình): giao diện log được tách khỏi
+trang **Cấu hình** và tab **Lịch sử sửa xác nhận** của trang Đơn cấp hàng, gom
+vào trang riêng `/logs` (**Nhật ký**, chỉ quản trị, menu Management). Trang có 2
+tab: **Khóa/mở tuần & thay đổi đơn** và **Sửa xác nhận nhận hàng**; bộ lọc theo
+tuần, loại thao tác, khoảng ngày và tìm kiếm (người thực hiện/khách/lý do/sản
+phẩm/mã đơn), phân trang rõ tổng, thẻ log tóm tắt trạng thái/giá trị thay đổi và
+mở chi tiết diff từng sản phẩm/quà. API `GET /order-weeks/logs` và
+`GET /orders/receipt-logs` nhận thêm `action`, `search`, `fromDate`/`toDate`
+(đi cặp) và `weekId` (receipt logs lọc qua đơn). Đã kiểm chứng typecheck, lint,
+build frontend; chạy mock Playwright ở 1440/768/390/320px không lỗi/không tràn
+ngang, lọc/tìm kiếm/xem chi tiết hoạt động, log không còn trong Cấu hình; backend
+unit test + syntax check đạt và 40/40 test tích hợp PostgreSQL đạt. 
+
+Cập nhật 2026-12-24 (rebuild AI assistant theo mô hình enterprise): thêm dịch vụ
+`assistant/` (FastAPI + LangGraph + PostgreSQL riêng) với **capability catalog**
+`contracts/xtn-capabilities.json` (64 operation: 25 read, 39 write; 11 route nhạy
+cảm loại trừ có chủ đích), **5 tool cố định** (`search_capabilities`,
+`describe_capability`, `read_xtn`, `propose_xtn_action`, `ui_control`) thay cho
+tool-per-endpoint; test drift đối chiếu router Express thật. Thêm scope guard 2
+lớp (rules + LLM classifier có cache), quota per-user (rate limit/phút, daily
+request, daily token reserve-reconcile qua advisory lock), usage/tool/action
+audit, `GET /assistant/admin/usage`; proposal HITL tách khỏi LLM:
+`POST /proposals/{id}/confirm` re-check `/auth/me` tươi, claim atomic, gọi XTN API
+bằng JWT người dùng với `Idempotency-Key: assistant-<proposalId>`; không có tool
+ghi dữ liệu. Bao phủ đủ đọc/đề xuất ghi/điều hướng cho toàn bộ màn hình XTN
+(orders, weeks, products/inventory, analytics/KPI/periods, gifts, team/tasks/tags/
+groups, finance, audit; loại trừ auth/user-password/impersonate). Frontend dùng
+panel custom `frontend/src/assistant/` (SSE, markdown an toàn, steps, thẻ
+proposal, modal xác nhận generic, lịch sử phiên, hạn mức, responsive mobile,
+a11y); `Orders` dùng `useAssistantPageBridge` + `OrderDialog initialDraft`,
+consume proposal sau khi gửi đơn. Bundle chính 298 kB / gzip 94 kB. Kiểm chứng:
+51/51 test backend assistant (`assistant/tests`, PostgreSQL riêng `assistant_test`,
+gồm catalog drift/RBAC/scope/quota/proposal idempotent/cross-user/origin/SSE);
+`frontend` typecheck/lint/build pass; chạy thật local với clone production
+(`xtn-lab-pg`, XTN API local 5000, assistant 8300, Vite 5180) + LLM thật: scope
+từ chối off-topic, đọc sản phẩm/đơn, tạo task/đơn qua proposal + confirm, member
+không vượt quyền admin; Playwright desktop/mobile xác nhận panel, refusal, câu
+trả lời bảng, modal xác nhận, form đơn điền sẵn số lượng 2, không lỗi console.
+Tài liệu: `docs/ai-agent/enterprise/`; evidence local (không commit, chứa dữ liệu
+clone): `.local/assistant-evidence/`. Chưa deploy production, chưa commit. Lỗi đã
+gặp & sửa trong kiểm chứng: Idempotency-Key chứa `:` bị XTN từ chối → đổi dấu `-`;
+preamble tiếng Anh trước tool call → buffer prefix trong graph + siết prompt;
+token phình do gửi lại tool trace cũ → cắt history cũ khỏi prompt. Chưa build thử
+Docker image/load test nhiều instance (xem `07-bang-chung.md`).
+
+Cập nhật 2026-12-24 (assistant local qua Tailscale + tự chạy khi mở laptop):
+assistant chạy trên laptop tại `127.0.0.1:8300`, expose public HTTPS qua
+**Tailscale Funnel** cổng `10000` (`https://datalab.tailcba9a1.ts.net:10000`),
+không đụng mapping funnel hiện có (443, 8443). Laptop dùng PostgreSQL riêng
+trong Docker `xtn-assistant-pg` (`127.0.0.1:55444`, `restart=unless-stopped`,
+volume `xtn-assistant-pg-data`), env production riêng ở
+`.local/assistant/production.env` (không commit), `XTN_API_BASE` trỏ
+`https://xtn-api.vercel.app`, `REQUIRE_ORIGIN=true`, origin gồm web production.
+Autostart bằng systemd user unit `xtn-assistant.service` (enabled, `Restart=always`,
+`ExecStartPre` khởi động DB container; user có `Linger=yes`). Frontend chỉ gọi
+assistant khi user mở panel, có timeout 8s, báo “Trợ lý tạm thời không khả dụng”
+và nút Thử lại; production build thiếu `VITE_ASSISTANT_URL` sẽ tự ẩn widget thay
+vì fallback localhost. Web/API production không phụ thuộc assistant: tắt laptop
+thì web vẫn bình thường. Đã kiểm chứng local: systemd service active/health
+ready, Tailscale HTTPS `/health/ready` 200, CORS preflight đúng origin production,
+thiếu Origin bị 403, sai Origin bị 403, thiếu token bị 401; frontend
+typecheck/lint/build pass.
+
 Cập nhật 2026-12-22 (ẩn lợi nhuận khỏi live công khai và thành viên): API
 `GET /api/v1/public/fundraising` và `GET /api/v1/analytics/fundraising` cho tài
 khoản không phải quản trị không còn trả trường `contribution` (lãi đóng góp) ở

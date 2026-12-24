@@ -1,7 +1,9 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
-import { useGiftsEnabled } from "../shared/features";
+import { useAppConfig } from "../shared/features";
+import { useAssistantPageBridge } from "../assistant/AssistantProvider";
 import type {
   GiftItem,
   Inventory,
@@ -29,6 +31,11 @@ import {
 
 type InventoryTab = "products" | "lots" | "deleted" | "gifts";
 
+const parseInventoryTab = (value: string | null): InventoryTab =>
+  value === "gifts" || value === "lots" || value === "deleted"
+    ? value
+    : "products";
+
 const revisionActions: Record<
   ProductRevision["action"],
   { label: string; tone: "gray" | "green" | "amber" | "red" | "blue" }
@@ -47,8 +54,31 @@ export default function InventoryPage({ user }: { user: User }) {
     queryFn: () => api<Inventory>("/inventory"),
   });
   const isAdmin = user.role === "ADMIN";
-  const giftsEnabled = useGiftsEnabled();
-  const [tab, setTab] = useState<InventoryTab>("products");
+  const configQuery = useAppConfig();
+  const giftsEnabled = configQuery.data?.features?.gifts === true;
+  const giftsReady = !configQuery.isPending;
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = parseInventoryTab(searchParams.get("tab"));
+  const tab: InventoryTab =
+    requestedTab === "gifts" && giftsReady && !giftsEnabled
+      ? "products"
+      : requestedTab === "deleted" && !isAdmin
+        ? "products"
+        : requestedTab;
+  const setTab = useCallback(
+    (next: InventoryTab) => {
+      setSearchParams(
+        (prev) => {
+          const params = new URLSearchParams(prev);
+          if (next === "products") params.delete("tab");
+          else params.set("tab", next);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<Warehouse | null>(null);
@@ -118,6 +148,39 @@ export default function InventoryPage({ user }: { user: User }) {
     }),
     { sellable: 0, damaged: 0, reserved: 0, physical: 0 },
   );
+  const assistantControls = useMemo(
+    () => ({
+      setTab: (next: string) => {
+        if (
+          next !== "products" &&
+          next !== "gifts" &&
+          next !== "lots" &&
+          next !== "deleted"
+        )
+          return;
+        if (next === "gifts" && giftsReady && !giftsEnabled) return;
+        if (next === "deleted" && !isAdmin) return;
+        setTab(next);
+      },
+      setSearch: (value: string) => setSearch(value),
+    }),
+    [giftsEnabled, giftsReady, isAdmin, setTab],
+  );
+  const visibleCount =
+    tab === "gifts"
+      ? gifts.length
+      : tab === "deleted"
+        ? deleted.length
+        : tab === "lots"
+          ? lots.length
+          : products.length;
+  useAssistantPageBridge({
+    page: "Kho & sản phẩm",
+    tab,
+    search,
+    visibleCount,
+    controls: assistantControls,
+  });
 
   return (
     <>

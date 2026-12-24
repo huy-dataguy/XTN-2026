@@ -197,19 +197,32 @@ function commerceRoutes(config = {}) {
     "/orders/receipt-logs",
     admin,
     async (req, res) => {
+      const day = p.z.iso.date();
       const input = p.parse(
         p.z
           .object({
+            weekId: p.id.optional(),
+            action: p.z
+              .enum(["ADJUST_RECEIPT", "SHORT_CLOSE", "VOID_RECEIPT"])
+              .optional(),
+            search: p.z.string().trim().min(1).max(120).optional(),
+            fromDate: day.optional(),
+            toDate: day.optional(),
             limit: p.z.coerce.number().int().min(1).max(200).default(50),
             offset: p.z.coerce.number().int().min(0).max(100000).default(0),
           })
           .strict(),
         req.query,
       );
+      if (
+        !!input.fromDate !== !!input.toDate ||
+        (input.fromDate && input.fromDate > input.toDate)
+      )
+        p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
       res.json(
         await snapshot(async (tx) => {
           const items = await repo.listOrderReceiptLogs(tx, input);
-          const total = await repo.countOrderReceiptLogs(tx);
+          const total = await repo.countOrderReceiptLogs(tx, input);
           return {
             items,
             total,
