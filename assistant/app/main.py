@@ -365,13 +365,42 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
         proposal_ids: list[str] = []
         status = "ok"
         guard_result = decision.layer
+        events: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+        async def produce():
+            try:
+                async for event in agent.get_response_text(
+                    session_id=session_id,
+                    message=message,
+                    ctx=ctx,
+                    ui_context=ui_context,
+                ):
+                    await events.put(event)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("stream_error:%s", exc.__class__.__name__)
+                await events.put(
+                    {
+                        "type": "error",
+                        "code": "STREAM_ERROR",
+                        "message": "Kết nối bị gián đoạn, vui lòng thử lại.",
+                        "retryable": True,
+                    }
+                )
+            finally:
+                await events.put(None)
+
+        producer = asyncio.create_task(produce())
         try:
-            async for event in agent.get_response_text(
-                session_id=session_id,
-                message=message,
-                ctx=ctx,
-                ui_context=ui_context,
-            ):
+            while True:
+                try:
+                    event = await asyncio.wait_for(events.get(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    # SSE comment keeps long model/tool waits alive through
+                    # proxies; the client parser ignores frames without data.
+                    yield ": keepalive\n\n"
+                    continue
+                if event is None:
+                    break
                 kind = event.get("type")
                 if kind == "token":
                     parts.append(str(event.get("text") or ""))
@@ -395,6 +424,12 @@ async def chat_stream(body: ChatRequest, user: AuthUser = Depends(current_user))
                 }
             )
         finally:
+            if not producer.done():
+                producer.cancel()
+            try:
+                await producer
+            except BaseException:
+                pass
             text = "".join(parts).strip()
             if text:
                 try:

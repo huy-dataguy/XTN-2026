@@ -179,8 +179,8 @@ export async function streamChat(
   let response: Response | null = null;
   let activeAbortFromUser: (() => void) | null = null;
   let lastError: AssistantError | null = null;
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    if (attempt > 0) await wait(700);
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt > 0) await wait(attempt === 1 ? 700 : 1500);
     const controller = new AbortController();
     let timedOut = false;
     const abortFromUser = () => controller.abort();
@@ -210,7 +210,7 @@ export async function streamChat(
       if (!candidate.ok) {
         const error = await parseError(candidate);
         signal?.removeEventListener("abort", abortFromUser);
-        if (attempt === 0 && RETRYABLE_GATEWAY_STATUS.has(error.status)) {
+        if (attempt < 2 && RETRYABLE_GATEWAY_STATUS.has(error.status)) {
           lastError = error;
           continue;
         }
@@ -230,7 +230,7 @@ export async function streamChat(
       // Retry only fast connection failures (e.g. laptop waking / tunnel blip).
       // A long timeout can mean the request already reached the model, so do not
       // replay it and risk a duplicate message.
-      if (attempt === 0 && Date.now() - startedAt < 6000) continue;
+      if (attempt < 2 && Date.now() - startedAt < 6000) continue;
       break;
     }
   }
@@ -276,6 +276,13 @@ export async function streamChat(
     }
     buffer += decoder.decode();
     if (buffer.trim()) consume(buffer);
+  } catch (error) {
+    if (signal?.aborted || (error as Error).name === "AbortError") throw error;
+    throw new AssistantError(
+      0,
+      "STREAM_INTERRUPTED",
+      "Kết nối bị gián đoạn giữa chừng. Bạn có thể bấm Thử lại.",
+    );
   } finally {
     reader.releaseLock();
     if (activeAbortFromUser) signal?.removeEventListener("abort", activeAbortFromUser);
