@@ -1,5 +1,23 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (deploy production Nhật ký + AI assistant local qua Tailscale):
+đã commit `647a34f` trên nhánh `feat/copilot-xtn`, push và merge fast-forward vào
+`main`, push `origin/main`. Deploy API production:
+`dpl_D5yGqYB8KafMJJZaGH4TNoahFnTy` (`https://xtn-api.vercel.app`, migration
+`schema-ready` 24 bảng, additive); deploy web production:
+`https://vvnspkt-xtn2026-8kayge9sz-dataguys-projects-119d2f07.vercel.app` alias
+`https://volunteer-vovinam-hcmute.vercel.app`, với Vercel Production env
+`VITE_ASSISTANT_URL=https://datalab.tailcba9a1.ts.net:10000` (Tailscale Funnel
+laptop; funnel cũ 443/8443 giữ nguyên). Smoke production: API `/health/live` ok,
+`/health/ready` ready; `/public/config`, `/public/order-weeks`, `/public/fundraising`
+200 và public fundraising vẫn không có `contribution`; `/order-weeks/logs`,
+`/orders/receipt-logs` trả 401 khi chưa đăng nhập; web `/`, `/orders`, `/logs`,
+`/settings`, `/live` đều 200; bundle production chứa URL Tailscale và panel
+`Trợ lý XTN`; assistant local systemd `active` + DB container
+`xtn-assistant-pg` running, HTTPS Tailscale `/health/ready` 200 đúng CORS origin
+production, thiếu/sai Origin bị 403, thiếu token 401. Frontend chỉ gọi assistant
+khi mở panel nên laptop tắt không ảnh hưởng web/API XTN.
+
 Cập nhật 2026-12-24 (tách Nhật ký khỏi Cấu hình): giao diện log được tách khỏi
 trang **Cấu hình** và tab **Lịch sử sửa xác nhận** của trang Đơn cấp hàng, gom
 vào trang riêng `/logs` (**Nhật ký**, chỉ quản trị, menu Management). Trang có 2
