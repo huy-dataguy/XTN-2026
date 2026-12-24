@@ -375,7 +375,45 @@
   margin: 9px 0;
 }
 
-/* Steps */
+/* Steps (collapsed by default; expand on click) */
+.ai-steps-details {
+  max-width: 100%;
+  margin: 0 0 4px;
+}
+.ai-steps-details > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+  padding: 2px 0;
+}
+.ai-steps-details > summary::-webkit-details-marker {
+  display: none;
+}
+.ai-steps-details > summary::before {
+  content: "▸";
+  font-size: 10px;
+  color: #9aa69f;
+  transition: transform 0.15s ease;
+}
+.ai-steps-details[open] > summary::before {
+  content: "▾";
+}
+.ai-steps-details > summary small {
+  color: #9aa69f;
+  font-size: 10px;
+}
+.ai-steps-details > summary:hover {
+  color: var(--text);
+}
+.ai-steps-details .ai-steps {
+  margin-top: 4px;
+}
 .ai-steps {
   display: flex;
   flex-direction: column;

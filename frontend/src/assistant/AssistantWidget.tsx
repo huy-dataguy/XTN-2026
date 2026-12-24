@@ -473,25 +473,31 @@ const MessageBubble = memo(function MessageBubble({
       </div>
       <div className="ai-msg-body">
         {message.steps && message.steps.length > 0 && (
-          <div className="ai-steps" aria-label="Các bước tra cứu">
-            {message.steps.map((step) => (
-              <div key={step.id} className={`ai-step ${step.status}`}>
-                <span className="ai-step-icon">
-                  {step.status === "running" ? (
-                    <span className="ai-spinner" />
-                  ) : step.status === "done" ? (
-                    <CheckIcon size={12} />
-                  ) : (
-                    <AlertIcon size={12} />
+          <details className="ai-steps-details">
+            <summary>
+              <span>Chi tiết tra cứu</span>
+              <small>{message.steps.length} bước</small>
+            </summary>
+            <div className="ai-steps" aria-label="Các bước tra cứu">
+              {message.steps.map((step) => (
+                <div key={step.id} className={`ai-step ${step.status}`}>
+                  <span className="ai-step-icon">
+                    {step.status === "running" ? (
+                      <span className="ai-spinner" />
+                    ) : step.status === "done" ? (
+                      <CheckIcon size={12} />
+                    ) : (
+                      <AlertIcon size={12} />
+                    )}
+                  </span>
+                  <span>{step.label}</span>
+                  {step.durationMs != null && step.status !== "running" && (
+                    <small>{Math.max(0.1, step.durationMs / 1000).toFixed(1)}s</small>
                   )}
-                </span>
-                <span>{step.label}</span>
-                {step.durationMs != null && step.status !== "running" && (
-                  <small>{Math.max(0.1, step.durationMs / 1000).toFixed(1)}s</small>
-                )}
-              </div>
-            ))}
-          </div>
+                </div>
+              ))}
+            </div>
+          </details>
         )}
         {hasContent && (
           <div className={`ai-bubble ai-bubble-assistant${message.refused ? " refused" : ""}`}>

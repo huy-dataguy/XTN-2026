@@ -1,5 +1,13 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (ẩn bước tra cứu + tự retry mạng cho assistant): panel Trợ lý
+không hiển thị các bước tra cứu mặc định; mỗi tin nhắn có mục gập **Chi tiết tra
+cứu (N bước)**, chỉ bấm mới mở. Frontend tự retry các request GET của assistant
+tối đa 3 lần (chờ 600ms/1400ms, timeout 7s/lần) và SSE thử lại 1 lần sau 700ms
+khi lỗi kết nối nhanh hoặc gateway 502/503/504 (không replay nếu đã chờ lâu để
+tránh trùng tin nhắn); chỉ hiện lỗi sau khi hết retry. Kiểm chứng: frontend
+typecheck/lint/build pass, assistant pytest pass.
+
 Cập nhật 2026-12-24 (trợ lý hỏi đáp chiến dịch Xuân Tình Nguyện 2027): thêm kho
 tri thức tĩnh `assistant/knowledge/xtn-2027.json` biên tập từ 2 Google Docs (biên
 bản “HỌP CHIẾN SĨ XTN 2027 LẦN 2” + ghi chú nháp 5 tuần) và bài đăng tuyển chiến

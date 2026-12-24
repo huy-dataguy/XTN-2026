@@ -47,6 +47,9 @@ export function preconnectAssistant(): void {
 const NETWORK_ERROR_MESSAGE =
   "Không kết nối được trợ lý (máy chạy trợ lý có thể đang tắt hoặc kết nối chậm).";
 
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+const RETRYABLE_GATEWAY_STATUS = new Set([502, 503, 504]);
+
 function requestSignal(signal?: AbortSignal, timeoutMs = 12000): AbortSignal | undefined {
   if (typeof AbortSignal === "undefined" || !("timeout" in AbortSignal)) return signal;
   const timeout = AbortSignal.timeout(timeoutMs);
@@ -117,23 +120,38 @@ export async function assistantApi<T>(
   if (!token) {
     throw new AssistantError(401, "UNAUTHENTICATED", "Cần đăng nhập XTN");
   }
-  let response: Response;
-  try {
-    response = await fetch(`${base}${path}`, {
-      method,
-      headers: {
-        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-        Authorization: `Bearer ${token}`,
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: requestSignal(signal),
-    });
-  } catch (error) {
-    if ((error as Error).name === "AbortError") throw error;
-    throw new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
+  const isGet = method.toUpperCase() === "GET";
+  const maxAttempts = isGet ? 3 : 1;
+  let lastError: AssistantError | null = null;
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    if (attempt > 0) await wait(attempt === 1 ? 600 : 1400);
+    let response: Response;
+    try {
+      response = await fetch(`${base}${path}`, {
+        method,
+        headers: {
+          ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+          Authorization: `Bearer ${token}`,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: requestSignal(signal, isGet ? 7000 : 12000),
+      });
+    } catch (error) {
+      if (signal?.aborted || (error as Error).name === "AbortError") throw error;
+      lastError = new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
+      continue;
+    }
+    if (!response.ok) {
+      const error = await parseError(response);
+      if (isGet && RETRYABLE_GATEWAY_STATUS.has(error.status)) {
+        lastError = error;
+        continue;
+      }
+      throw error;
+    }
+    return (await response.json()) as T;
   }
-  if (!response.ok) throw await parseError(response);
-  return (await response.json()) as T;
+  throw lastError ?? new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
 }
 
 export async function streamChat(
@@ -153,45 +171,69 @@ export async function streamChat(
   if (!token) {
     throw new AssistantError(401, "UNAUTHENTICATED", "Cần đăng nhập XTN");
   }
-  let response: Response;
-  const controller = new AbortController();
-  let timedOut = false;
-  const abortFromUser = () => controller.abort();
-  if (signal) {
-    if (signal.aborted) controller.abort();
-    else signal.addEventListener("abort", abortFromUser, { once: true });
+  let response: Response | null = null;
+  let activeAbortFromUser: (() => void) | null = null;
+  let lastError: AssistantError | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (attempt > 0) await wait(700);
+    const controller = new AbortController();
+    let timedOut = false;
+    const abortFromUser = () => controller.abort();
+    if (signal) {
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener("abort", abortFromUser, { once: true });
+    }
+    const connectTimer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 20000);
+    const startedAt = Date.now();
+    try {
+      const candidate = await fetch(`${base}/api/v1/assistant/chat/stream`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...request,
+          ...(request.sessionId ? { sessionId: request.sessionId } : {}),
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(connectTimer);
+      if (!candidate.ok) {
+        const error = await parseError(candidate);
+        signal?.removeEventListener("abort", abortFromUser);
+        if (attempt === 0 && RETRYABLE_GATEWAY_STATUS.has(error.status)) {
+          lastError = error;
+          continue;
+        }
+        throw error;
+      }
+      response = candidate;
+      activeAbortFromUser = abortFromUser;
+      break;
+    } catch (error) {
+      clearTimeout(connectTimer);
+      signal?.removeEventListener("abort", abortFromUser);
+      if (signal?.aborted || (!timedOut && (error as Error).name === "AbortError")) {
+        throw error;
+      }
+      if (error instanceof AssistantError) throw error;
+      lastError = new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
+      // Retry only fast connection failures (e.g. laptop waking / tunnel blip).
+      // A long timeout can mean the request already reached the model, so do not
+      // replay it and risk a duplicate message.
+      if (attempt === 0 && Date.now() - startedAt < 6000) continue;
+      break;
+    }
   }
-  const connectTimer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, 30000);
-  try {
-    response = await fetch(`${base}/api/v1/assistant/chat/stream`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        ...request,
-        ...(request.sessionId ? { sessionId: request.sessionId } : {}),
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(connectTimer);
-  } catch (error) {
-    clearTimeout(connectTimer);
-    signal?.removeEventListener("abort", abortFromUser);
-    if (timedOut) throw new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
-    if ((error as Error).name === "AbortError") throw error;
-    throw new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
-  }
-  if (!response.ok) {
-    signal?.removeEventListener("abort", abortFromUser);
-    throw await parseError(response);
+  if (!response) {
+    throw lastError ?? new AssistantError(0, "NETWORK_ERROR", NETWORK_ERROR_MESSAGE);
   }
   if (!response.body) {
-    signal?.removeEventListener("abort", abortFromUser);
+    if (activeAbortFromUser) signal?.removeEventListener("abort", activeAbortFromUser);
     throw new AssistantError(0, "STREAM_ERROR", "Trình duyệt không nhận được luồng phản hồi");
   }
   const reader = response.body.getReader();
@@ -231,7 +273,7 @@ export async function streamChat(
     if (buffer.trim()) consume(buffer);
   } finally {
     reader.releaseLock();
-    signal?.removeEventListener("abort", abortFromUser);
+    if (activeAbortFromUser) signal?.removeEventListener("abort", activeAbortFromUser);
   }
 }
 
