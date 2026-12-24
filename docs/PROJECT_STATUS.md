@@ -1,5 +1,16 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (deploy trợ lý AI + Noel): đã push `main` đến `0c9bc57`
+(`7f53dc1` trang `/assistant` chỉ còn Sử dụng & hạn mức, `d04ddea` gọn nút hàng,
+`fc24935`/`0c9bc57` giữ SSE và tự phục hồi câu trả lời khi stream rớt). Deploy
+API `dpl_52VZ3yBUKmTmAvwhKUSQKkFYxSGz` (alias https://xtn-api.vercel.app, migration
+`schema-ready` 25 bảng), web `dpl_DUYzkRKJKAucn4CdUGth2qhv6V9N` (alias
+https://volunteer-vovinam-hcmute.vercel.app), restart `xtn-assistant.service`
+active/ready. Smoke production: `/health/ready` ready, `/public/config` trả
+`gifts:true, noel:true`, `/assistant/admin/overview` qua Funnel trả 401 khi chưa
+đăng nhập, web `/`, `/settings`, `/orders`, `/live`, `/assistant` đều 200, bundle
+chứa **Trợ lý AI** và hiệu ứng Noel.
+
 Cập nhật 2026-12-24 (bật/tắt hiệu ứng Noel trong Cấu hình): thêm mục **Hiệu ứng
 Giáng sinh (Noel)** ở đầu trang **Cấu hình** (`/settings`, chỉ ADMIN) với trạng
 thái **Đang bật / Đang tắt** và nút **Tắt hiệu ứng / Bật hiệu ứng**. Cờ được lưu
