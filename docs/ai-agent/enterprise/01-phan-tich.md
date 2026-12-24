@@ -83,10 +83,12 @@ Hạn chế so với yêu cầu hiện tại:
    sinh từ script review được và có **test drift** so với route Express thật.
    Catalog gồm 64 operation: 25 read + 39 write; loại trừ rõ 11 route nhạy cảm
    (auth, tạo tài khoản/k mật khẩu, impersonate, public duplicate, health).
-2. **5 tool cố định**: `search_capabilities`, `describe_capability`, `read_xtn`,
-   `propose_xtn_action`, `ui_control`. Mọi endpoint read đi qua `read_xtn`
+2. **6 tool cố định**: `search_capabilities`, `describe_capability`, `read_xtn`,
+   `propose_xtn_action`, `ui_control`, `search_xtn_handbook`. Mọi endpoint read đi qua `read_xtn`
    (allowlist GET + JSON Schema + role + build path từ template). Mọi endpoint
    ghi đi qua `propose_xtn_action` (chỉ tạo proposal, không gọi API ghi).
+   `search_xtn_handbook` tra cứu kho tri thức tĩnh chiến dịch XTN 2027
+   (`assistant/knowledge/xtn-2027.json`, có nguồn/ưu tiên/ghi chú mâu thuẫn), không gọi mạng.
 3. **HITL tách khỏi LLM**: endpoint `POST /proposals/{id}/confirm` do frontend
    gọi sau khi người dùng bấm xác nhận; service re-verify `/auth/me` tươi, claim
    proposal atomic `OPEN → CONFIRMING`, gọi XTN với `Idempotency-Key` ổn định

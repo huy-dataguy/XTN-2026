@@ -10,8 +10,9 @@ thật).
 
 ```bash
 cd assistant
-.venv/bin/python -m pytest -q
-# 51 passed
+TEST_DATABASE_URL=postgresql://xtn:xtnlocal@127.0.0.1:55443/assistant_test \
+  .venv/bin/python -m pytest -q
+# 61 passed (2026-12-24, bổ sung test_knowledge.py cho chiến dịch XTN 2027)
 ```
 
 Bao gồm:
@@ -37,6 +38,13 @@ Bao gồm:
   refused (agent không chạy), quota 429; message limits; allowed stream lưu
   messages + proposal + context đã sanitize; confirm endpoint cross-user; reject/
   consume; admin usage RBAC; origin allow/deny.
+- knowledge (chiến dịch XTN 2027): corpus load + nguồn hợp lệ + id duy nhất;
+  retrieval không dấu cho 14 nhóm câu hỏi (KPI, nhận bánh, đóng quỹ, ưu đãi, đổi
+  trả, CTXH, liên hệ, mật khẩu, thưởng, số lượng, khóa link, bán hàng...); mâu
+  thuẫn KPI được gắn `conflict` + ưu tiên nguồn meeting2 (priority 1); câu ngoài
+  phạm vi trả rỗng; corpus lỗi bị từ chối; tool trả index/entry/search kèm nguồn
+  và hint “không được bịa”; rules scope cho phép câu hỏi chiến dịch; tool surface
+  đúng 6 tool cố định.
 
 ## 2. LLM thật (OpenCode Go / DeepSeek qua cấu hình lab)
 

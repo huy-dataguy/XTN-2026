@@ -12,7 +12,7 @@
 | `frontend-engineering` | 1.1.0 | adopted một phần | `/inventory?tab=products\|gifts\|lots\|deleted` + bridge `inventory_tab`/`inventory_search`; `/` dùng `from/to`; UI contract ghi ở `docs/standards/ui-contract.md`. Còn nợ URL state: `/orders`, `/members`, `/finance`, `/tasks`, `/logs`, `/settings`. |
 | `backend-engineering` | 1.1.0 | adopted | JWT user forward, DB assistant riêng, RBAC/ownership server, `Idempotency-Key` đúng contract, transaction/atomic claim, scope/quota/origin tests. |
 | `data-modeling` | 1.1.0 | adopted | Mô hình OLTP hiện có của XTN giữ nguyên; áp dụng checklist khi thay đổi schema/migration/additive/đối soát. Chưa có OLAP store riêng. |
-| `ai-engineering` | 1.0.0 | adopted | `assistant/`: catalog 64 operation + meta-tool cố định, HITL confirm, scope guard, quota reserve/reconcile, audit, eval/UX; chi tiết `docs/ai-agent/enterprise/`. |
+| `ai-engineering` | 1.0.0 | adopted | `assistant/`: catalog 64 operation + 6 tool cố định (5 nghiệp vụ + `search_xtn_handbook` corpus tĩnh chiến dịch XTN 2027 có nguồn/ưu tiên), HITL confirm, scope guard, quota reserve/reconcile, audit, eval/UX; chi tiết `docs/ai-agent/enterprise/`. |
 
 ## Quyết định riêng của dự án (không phải vi phạm chuẩn)
 

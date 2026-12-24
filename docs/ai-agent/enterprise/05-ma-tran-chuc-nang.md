@@ -15,6 +15,7 @@ operation) + test drift `test_catalog_covers_all_xtn_routes`.
 | `/tasks` Công việc | Đọc danh sách; đề xuất tạo/cập nhật/phân công công việc |
 | `/settings` Cấu hình | Đọc tuần đặt hàng, lịch sử khóa/mở, cấu hình KPI, audit, migration status; đề xuất tạo/sửa/xóa/khóa/mở lại tuần, tạo/sửa giai đoạn KPI, cấu hình mục tiêu/gia hạn member, chốt/mở kỳ, cập nhật nhãn/ban |
 | `/live` công khai | Không có assistant (chỉ người dùng đã đăng nhập, dữ liệu theo quyền) |
+| Hỏi đáp chiến dịch Xuân Tình Nguyện 2027 | `search_xtn_handbook`: đăng ký + liên hệ BCH, quyền lợi/điểm CTXH, KPI theo tuần (kèm mâu thuẫn biên bản lần 2 vs bản nháp), lịch đặt hàng/nhận bánh, thanh toán quỹ/cú pháp chuyển khoản, ưu đãi mua tặng, đổi hàng lỗi, thưởng best seller, tài khoản/hướng dẫn đặt hàng, kịch bản & địa điểm bán hàng, lịch chiến sĩ/BCH. Không thay thế dữ liệu vận hành thời gian thực (`read_xtn`) |
 | Điều hướng toàn app | `ui_control navigate` tới `/`, `/orders` (mọi user) và `/inventory`, `/members`, `/finance`, `/tasks`, `/settings` (chỉ ADMIN) |
 
 ## 2. Danh mục 64 operation theo domain

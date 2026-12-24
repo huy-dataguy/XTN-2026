@@ -44,8 +44,8 @@ extension/tool tối thiểu, chạy tool bằng quyền người dùng (least p
 chế hành động rủi ro cao cần con người phê duyệt.
 
 **Áp dụng XTN**:
-- **Least functionality**: đúng 5 tool; credential/admin-impersonate bị loại khỏi
-  catalog; write không có tool thực thi.
+- **Least functionality**: đúng 6 tool; credential/admin-impersonate bị loại khỏi
+  catalog; write không có tool thực thi; tool tri thức chỉ đọc corpus tĩnh trong repo.
 - **Least permissions**: tool forward JWT user; catalog lọc role lần 1; XTN API
   kiểm tra lần cuối; confirm re-check `/auth/me` tươi.
 - **Least autonomy**: mọi ghi → proposal + con người xác nhận + idempotency.

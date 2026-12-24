@@ -97,6 +97,11 @@ class Settings:
             os.getenv("CATALOG_PATH", str(BASE_DIR / "contracts" / "xtn-capabilities.json"))
         )
     )
+    knowledge_path: Path = field(
+        default_factory=lambda: Path(
+            os.getenv("KNOWLEDGE_PATH", str(BASE_DIR / "knowledge" / "xtn-2027.json"))
+        )
+    )
 
 
 settings = Settings()

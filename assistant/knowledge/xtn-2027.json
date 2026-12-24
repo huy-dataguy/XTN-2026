@@ -1,0 +1,263 @@
+{
+  "corpusId": "xtn-2027",
+  "title": "Chiến dịch Xuân Tình Nguyện 2027 — CLB Vovinam CNKT (HCM-UTE)",
+  "updatedAt": "2026-12-24",
+  "sourcePolicy": "Ưu tiên nguồn có priority nhỏ hơn: 1 = biên bản 'HỌP CHIẾN SĨ XTN 2027 LẦN 2' (chính thức, mới nhất); 2 = ghi chú kế hoạch gây quỹ 5 tuần (bản nháp, có thể cũ); 3 = bài đăng tuyển chiến sĩ gây quỹ (thông tin đăng ký). Khi các nguồn mâu thuẫn, nêu rõ khác biệt, trả lời theo nguồn priority 1 và khuyên xác nhận lại BCH nếu cần.",
+  "sources": {
+    "meeting2": {
+      "label": "HỌP CHIẾN SĨ XTN 2027 LẦN 2 (tài liệu chính thức)",
+      "url": "https://docs.google.com/document/d/1w1vbezWK-kxUaGu_DE3fsWuBgNRIblWBwebgA74skXs/edit",
+      "priority": 1,
+      "note": "Biên bản/nội dung họp chiến sĩ lần 2; nguồn ưu tiên cao nhất."
+    },
+    "draft": {
+      "label": "Ghi chú kế hoạch gây quỹ 5 tuần (bản nháp)",
+      "url": "https://docs.google.com/document/d/1eEQUsxD5u_4npTrGvtRtMCkATS2fzqUYAzTwoz4vlHE/edit",
+      "priority": 2,
+      "note": "Ghi chú sơ bộ trước/song song; một số mục đã được biên bản lần 2 cập nhật."
+    },
+    "post": {
+      "label": "Bài đăng mở link đăng ký chiến sĩ gây quỹ XTN 2027 (CLB Vovinam CNKT)",
+      "url": "https://forms.gle/3bKavGhE2cEhtVFW8",
+      "priority": 3,
+      "note": "Bài đăng tuyển chiến sĩ kèm link form đăng ký và thông tin liên hệ BCH."
+    }
+  },
+  "entries": [
+    {
+      "id": "campaign-overview",
+      "title": "Giới thiệu chiến dịch Xuân Tình Nguyện 2027",
+      "section": "Tổng quan",
+      "keywords": [
+        "chien dich xuan tinh nguyen 2027", "xuan tinh nguyen la gi",
+        "clb vovinam cnkt", "vovinam cnkt", "hcm-ute", "hcmute",
+        "muc dich chien dich", "tam long cho di yeu thuong nhan lai",
+        "gay quy tet", "hoan canh kho khan", "trao gui yeu thuong", "mua xuan", "mua xuan tinh nguyen"
+      ],
+      "content": "Xuân Tình Nguyện 2027 là chương trình tình nguyện thường niên của CLB Vovinam CNKT (Trường Đại học Công nghệ Kỹ thuật TP.HCM — HCM-UTE). Chương trình nhằm lan tỏa yêu thương, sẻ chia và mang niềm vui Tết đến cho những hoàn cảnh khó khăn; truyền tải năng lượng tích cực đến nơi cần giúp đỡ. Để chiến dịch thành công cần các chiến sĩ gây quỹ — những mảnh ghép quan trọng. Khẩu hiệu: “TẤM LÒNG CHO ĐI – YÊU THƯƠNG NHẬN LẠI”.",
+      "sources": ["post"]
+    },
+    {
+      "id": "registration",
+      "title": "Đăng ký làm chiến sĩ gây quỹ XTN 2027",
+      "section": "Đăng ký",
+      "keywords": [
+        "dang ky chien si", "dang ky gay quy", "link dang ky", "form dang ky",
+        "doi tuong dang ky", "so luong chien si", "bao nhieu chien si",
+        "thoi gian dang ky", "han dang ky", "khi nao dang ky",
+        "sinh vien hcm-ute", "80 chien si", "khoa link"
+      ],
+      "content": "Đối tượng: sinh viên Trường Đại học Công nghệ Kỹ thuật TP.HCM (HCM-UTE). Số lượng: 80 chiến sĩ gây quỹ. Thời gian đăng ký: từ 27/11/2026 đến khi đủ số lượng. Đăng ký trực tuyến tại form: https://forms.gle/3bKavGhE2cEhtVFW8 . Khi đủ số lượng, BTC sẽ khóa link đăng ký.",
+      "sources": ["post"]
+    },
+    {
+      "id": "registration-contacts",
+      "title": "Liên hệ Ban chỉ huy (BCH) — người phụ trách",
+      "section": "Đăng ký",
+      "keywords": [
+        "lien he", "so dien thoai", "sdt", "nguoi phu trach", "ban chi huy", "bch",
+        "chi huy truong", "chi huy pho", "cao thanh loc", "ngo tran hanh nhan",
+        "ho yen ngoc", "thong tin chi tiet", "hoi bch"
+      ],
+      "content": "Mọi thông tin chi tiết liên hệ Ban chỉ huy (BCH):\n- Đ/c Cao Thành Lộc – Chỉ huy Trưởng: 0827.654.303\n- Đ/c Ngô Trần Hạnh Nhân – Chỉ huy Phó: 0862.728.940\n- Đ/c Hồ Yến Ngọc – Chỉ huy Phó: 0868.229.380",
+      "sources": ["post"]
+    },
+    {
+      "id": "member-benefits-post",
+      "title": "Quyền lợi / lý do tham gia chiến sĩ gây quỹ (theo bài đăng)",
+      "section": "Quyền lợi",
+      "keywords": [
+        "quyen loi chien si", "loi ich khi tham gia", "vi sao tham gia",
+        "gop suc vi cong dong", "ket noi ban moi", "tich luy diem ctxh",
+        "diem ctxh", "chien si thuong truc", "mat tran", "nguoi dong hanh",
+        "dang ky chien si co gi"
+      ],
+      "content": "Theo bài đăng tuyển chiến sĩ, khi tham gia chiến sĩ gây quỹ XTN 2027 bạn có thể: góp sức vì cộng đồng; kết nối với những người bạn mới; tích lũy điểm CTXH; trở thành chiến sĩ thường trực tại mặt trận; thậm chí tìm thấy một “người đồng hành” đặc biệt để cùng đón Tết yêu thương.",
+      "sources": ["post"]
+    },
+    {
+      "id": "ctxh-points",
+      "title": "Điểm CTXH cho chiến sĩ (gây quỹ và tham gia mặt trận)",
+      "section": "Quyền lợi",
+      "keywords": [
+        "diem ctxh", "ctxh", "cong tac xa hoi", "quyen loi", "loi ich",
+        "gay quy 10 diem", "tham gia mat tran", "khong thuong truc",
+        "15 diem", "10 diem", "mat tran hiep binh", "mat tran linh xuan",
+        "phuong hiep binh", "phuong linh xuan", "diem cong tac xa hoi"
+      ],
+      "content": "Theo biên bản Họp chiến sĩ XTN 2027 lần 2 — Quyền lợi chiến sĩ:\n- Gây quỹ: 10 điểm CTXH.\n- Tham gia mặt trận: mặt trận dự kiến là Phường Hiệp Bình hoặc Phường Linh Xuân; không thường trực: 15 điểm CTXH.\n(Tài liệu không ghi mức điểm cho hình thức thường trực; nếu cần con số chính xác hãy hỏi BCH.)",
+      "sources": ["meeting2"]
+    },
+    {
+      "id": "fundraising-kpi",
+      "title": "KPI gây quỹ theo tuần (biên bản họp lần 2)",
+      "section": "Gây quỹ",
+      "keywords": [
+        "kpi", "kpi gay quy", "chi tieu", "muc tieu", "kpi tuan 1",
+        "kpi tuan 2", "kpi tuan 3", "kpi tuan 4", "kpi tuan 5",
+        "tuan 1 bao nhieu", "tuan 2 bao nhieu", "tuan 3", "tuan 4", "tuan 5",
+        "200k", "250k", "300k", "200000", "250000", "300000", "5 tuan gay quy"
+      ],
+      "content": "KPI gây quỹ theo tuần theo biên bản Họp chiến sĩ XTN 2027 lần 2 (5 tuần gây quỹ):\n- Tuần 1: 200.000đ\n- Tuần 2–3: 300.000đ/tuần\n- Tuần 4–5: 250.000đ/tuần\nLưu ý: bản nháp ghi KPI khác (xem mục KPI bản nháp); ưu tiên số liệu biên bản lần 2 và xác nhận BCH nếu cần.",
+      "sources": ["meeting2"],
+      "conflict": "Bản nháp ghi: Tuần 1 = 20 bịch bánh tráng; Tuần 2–5 = 300k; Tuần 4–5 sẽ xem xét giảm KPI tùy nguồn vốn. Biên bản họp lần 2 ghi Tuần 1 = 200.000đ, Tuần 2–3 = 300.000đ, Tuần 4–5 = 250.000đ — ưu tiên biên bản lần 2."
+    },
+    {
+      "id": "fundraising-kpi-draft",
+      "title": "KPI gây quỹ theo tuần (bản nháp — có thể đã cũ)",
+      "section": "Gây quỹ",
+      "keywords": [
+        "kpi ban nhap", "20 bich banh trang", "kpi 20 bich", "ban nhap kpi",
+        "kpi tuan 2-5", "giam kpi tuan 4-5", "nguon von", "kpi cu"
+      ],
+      "content": "Theo ghi chú bản nháp: có 5 tuần gây quỹ; KPI tuần 1 là 20 bịch bánh tráng; tuần 2–5 là 300k; tuần 4–5 sẽ xem xét giảm KPI xuống tùy theo nguồn vốn gây quỹ.",
+      "sources": ["draft"],
+      "conflict": "Khác với biên bản họp lần 2 (Tuần 1: 200.000đ; Tuần 2–3: 300.000đ; Tuần 4–5: 250.000đ). Coi đây là thông tin cũ/nháp; ưu tiên biên bản lần 2."
+    },
+    {
+      "id": "order-schedule",
+      "title": "Thời gian và hình thức đặt hàng gây quỹ",
+      "section": "Gây quỹ",
+      "keywords": [
+        "dat hang", "thoi gian dat hang", "han dat hang", "han chot dat hang",
+        "may gio dat hang", "thu may dat hang", "thu 7 dat hang", "13h", "13:00",
+        "1h chieu", "hinh thuc dat hang", "online", "dat hang tren web",
+        "trang web", "tai khoan bch cap", "cuoi tuan dat hang"
+      ],
+      "content": "Theo biên bản họp lần 2: đặt hàng vào Thứ 7 mỗi tuần, hạn chót 13:00; hình thức online qua trang web bằng tài khoản do BCH cấp.\nBản nháp cũng ghi: cuối tuần Thứ 7 đặt hàng (hạn chót 1 giờ chiều). Bảng lịch trong bản nháp ghi đặt hàng trên web vào Thứ 7/Chủ nhật (hạn 1 giờ chiều) — ưu tiên mốc Thứ 7 hạn chót 13:00 theo biên bản lần 2.",
+      "sources": ["meeting2", "draft"],
+      "conflict": "Bảng lịch bản nháp đặt ô đặt hàng ở Thứ 7 và Chủ nhật; biên bản lần 2 nêu rõ đặt hàng Thứ 7 hạn chót 13:00."
+    },
+    {
+      "id": "receiving-order",
+      "title": "Thời gian, địa điểm và công việc khi nhận hàng",
+      "section": "Gây quỹ",
+      "keywords": [
+        "nhan hang", "lay banh", "lay hang", "nhan banh", "may gio nhan hang",
+        "dia diem nhan hang", "nhan hang o dau", "thu may nhan hang",
+        "15h", "17h", "15:00", "17:00", "thu 2", "chieu thu 2",
+        "san tap lai khu e", "khu e", "san cau long", "trong kho",
+        "kiem tra so luong", "chat luong san pham", "kiem hang", "van chuyen banh"
+      ],
+      "content": "Theo biên bản họp lần 2:\n- Thời gian: 15:00–17:00 chiều Thứ 2 mỗi tuần lấy bánh và đóng đơn.\n- Địa điểm: Sân tập lái khu E.\n- Nội dung công việc: kiểm tra số lượng, chất lượng sản phẩm; đổi trả ngay nếu có sai sót.\nBản nháp ghi thêm: chiều Thứ 2 hỗ trợ vận chuyển bánh và lấy bánh trong kho (sân cầu lông ở sân tập lái khu E); lấy bánh xong kiểm tra đủ số lượng, có hư/lỗi không, đã lấy được bánh chưa thì báo lại trưởng ban; hàng lỗi đổi được ngay lúc đó.",
+      "sources": ["meeting2", "draft"]
+    },
+    {
+      "id": "payment",
+      "title": "Thanh toán quỹ về BCH: hạn chót, hình thức, cú pháp chuyển khoản",
+      "section": "Gây quỹ",
+      "keywords": [
+        "thanh toan quy", "dong quy", "dong tien", "nop quy", "chuyen khoan",
+        "cu phap chuyen khoan", "noi dung chuyen khoan", "cu phap",
+        "han dong tien", "han dong quy", "chu nhat", "17:00", "17h",
+        "truong ban", "duyet don", "khi nao duoc duyet don",
+        "ho ten tuan so tuan", "tuan_"
+      ],
+      "content": "Theo biên bản họp lần 2:\n- Hạn chót thanh toán quỹ về cho BCH: 17:00 ngày Chủ Nhật của tuần gây quỹ đó.\n- Hình thức: chuyển khoản về cho trưởng ban; cú pháp: [họ tên]_TUAN_[số tuần] (ví dụ: NguyenVanA_TUAN_1).\n- Chiến sĩ thanh toán quỹ theo tuần xong thì trưởng ban mới được duyệt đơn trên web.\nBản nháp ghi: đóng tiền gây quỹ cho trưởng ban vào Thứ 7, Chủ nhật; bạn nào đóng tiền xong thì trưởng ban mới được duyệt đơn trên web.",
+      "sources": ["meeting2", "draft"]
+    },
+    {
+      "id": "promotions",
+      "title": "Ưu đãi gây quỹ: mua nhiều tặng nhiều",
+      "section": "Gây quỹ",
+      "keywords": [
+        "uu dai", "khuyen mai", "mua tang", "mua 3 tang 1", "mua 6 tang 2",
+        "mua 10 tang 1", "tang mi tre em", "mi tre em", "thach dua",
+        "banh trang", "tang banh trang", "mua nhieu tang nhieu",
+        "uu dai gay quy", "qua tang"
+      ],
+      "content": "Ưu đãi gây quỹ:\n- Mua 3 bánh tráng tặng 1 mì trẻ em/thạch dừa (mua 6 tặng 2, ...).\n- Mua 10 bánh tráng tặng 1 bánh tráng.\nLưu ý: đã chọn tặng mì trẻ em/thạch dừa rồi thì không tặng bánh tráng.",
+      "sources": ["meeting2", "draft"]
+    },
+    {
+      "id": "returns",
+      "title": "Đổi hàng hư / lỗi sau mỗi tuần bán",
+      "section": "Gây quỹ",
+      "keywords": [
+        "doi hang", "doi tra", "hang hong", "hang hu", "hang loi", "hang bi hong",
+        "doi hang loi", "doi tra hang loi", "toi da 5 san pham", "5 san pham",
+        "5 bich", "minh chung", "anh minh chung", "chup anh", "moc",
+        "thieu gia vi", "doi trong bao lau", "1 tuan ban"
+      ],
+      "content": "Đổi hàng hư/lỗi: nhận đổi tối đa 5 sản phẩm/tuần (bản nháp ghi 5 bịch/tuần, đổi trả trong 1 tuần bán). Sản phẩm đổi trả cần có ảnh minh chứng gửi cho trưởng ban (ví dụ: mốc, thiếu gia vị, ...). Hàng lỗi kiểm tra lúc nhận bánh có thể đổi ngay lúc đó.",
+      "sources": ["meeting2", "draft"]
+    },
+    {
+      "id": "top-kpi-reward",
+      "title": "Thưởng KPI cao nhất / best seller",
+      "section": "Gây quỹ",
+      "keywords": [
+        "thuong", "thuong kpi", "kpi cao nhat", "best seller", "ban chay nhat",
+        "phan thuong", "day deo", "ao xtn", "ao xtn 2027", "day deo xtn 2027",
+        "thuong tuan 1-3", "thuong tuan 4-5"
+      ],
+      "content": "Thưởng KPI cao nhất: thưởng theo tuần 1–3 và tuần 4–5 (bản nháp ghi “best seller tuần 1-3 và tuần 4-5”). Phần thưởng: dây đeo/áo XTN 2027.",
+      "sources": ["meeting2", "draft"]
+    },
+    {
+      "id": "ordering-steps",
+      "title": "Hướng dẫn đặt hàng trên web: tài khoản, mật khẩu, các bước",
+      "section": "Hướng dẫn",
+      "keywords": [
+        "huong dan dat hang", "cach dat hang", "cac buoc dat hang",
+        "tai khoan", "tai khoan dang nhap", "ten dang nhap", "mat khau",
+        "mat khau bao nhieu", "0000 mssv", "mssv", "dang nhap",
+        "orders", "tao yeu cau", "gui yeu cau", "chon ngay", "thu 2 tuan ke tiep",
+        "khong dang nhap duoc", "quen mat khau"
+      ],
+      "content": "Hướng dẫn đặt hàng gây quỹ:\n- Đăng nhập vào tài khoản đã được BCH cấp để đặt hàng mỗi tuần.\n- Tên đăng nhập: họ tên viết liền không dấu.\n- Mật khẩu: 0000[MSSV].\n- Thao tác: chọn mục Orders → Tạo yêu cầu → chọn ngày theo Thứ 2 tuần kế tiếp → chọn sản phẩm → Gửi yêu cầu → Kiểm tra lại.",
+      "sources": ["meeting2"]
+    },
+    {
+      "id": "selling-guide",
+      "title": "Giới thiệu để bán hàng và địa điểm bán hàng",
+      "section": "Bán hàng",
+      "keywords": [
+        "ban hang", "gioi thieu ban than", "gioi thieu de ban hang",
+        "cach ban hang", "noi dung gioi thieu", "dia diem ban hang",
+        "ban o dau", "ban trong truong", "ban ngoai truong", "kinh nghiem ban hang",
+        "sinh vien dang gay quy", "gioi thieu san pham"
+      ],
+      "content": "Giới thiệu để bán hàng: giới thiệu tên bản thân người bán; là sinh viên; đang gây quỹ XTN 2027 cho CLB Vovinam CNKT; mặt trận dự kiến đến; giới thiệu các sản phẩm đang có, món nào ngon, món nào đặc biệt để giới thiệu khách hàng.\nĐịa điểm bán hàng: trong trường và ngoài trường (tài liệu biên bản lần 2 chỉ ghi mục “Ngoài trường:” mà không có nội dung chi tiết thêm).",
+      "sources": ["meeting2"]
+    },
+    {
+      "id": "member-schedule",
+      "title": "Lịch gây quỹ cho chiến sĩ theo các ngày trong tuần",
+      "section": "Lịch",
+      "keywords": [
+        "lich gay quy", "lich chien si", "lich tuan", "thu 2 lam gi",
+        "thu 3", "thu 4", "thu 5", "thu 6", "thu 7", "chu nhat",
+        "lich ban hang", "lich dong tien", "lich dat hang", "thu may lam gi"
+      ],
+      "content": "Lịch gây quỹ cho chiến sĩ (theo bảng trong bản nháp, đối chiếu biên bản lần 2):\n- Thứ 2: hỗ trợ vận chuyển và nhận bánh trong kho.\n- Thứ 3 – Thứ 6: bán gây quỹ; có thể đổi hàng lỗi (tối đa 5 sản phẩm/tuần).\n- Thứ 7: đóng tiền gây quỹ cho trưởng ban; đặt hàng trên web (bản nháp ghi hạn 1 giờ chiều).\n- Chủ nhật: đóng tiền gây quỹ cho trưởng ban; đặt hàng trên web (bản nháp ghi hạn 1 giờ chiều).\nLưu ý: biên bản lần 2 ghi đặt hàng Thứ 7 hạn chót 13:00 và hạn thanh toán quỹ 17:00 Chủ Nhật — ưu tiên mốc của biên bản lần 2.",
+      "sources": ["draft", "meeting2"],
+      "conflict": "Bảng lịch bản nháp ghi đặt hàng ở cả Thứ 7 và Chủ nhật; biên bản lần 2 ghi đặt hàng Thứ 7 hạn chót 13:00."
+    },
+    {
+      "id": "bch-schedule",
+      "title": "Lịch làm việc của Ban chỉ huy (BCH) trong tuần",
+      "section": "Lịch",
+      "keywords": [
+        "lich bch", "lich ban chi huy", "ban chi huy lam gi", "viec cua bch",
+        "book xe", "soan banh trang", "nhac dong tien", "nhac dat banh",
+        "check ai dong tien", "duyet banh truoc 3h", "gia han dong tien",
+        "gia han den thu 2 thu 3", "nhom ban"
+      ],
+      "content": "Lịch cho BCH (theo bản nháp):\n- Thứ 2: book xe; nhắn thông báo chiến sĩ hỗ trợ; soạn bánh tráng; nhắn hỏi các bạn nhận bánh được chưa, kiểm hàng chưa, bánh có lỗi gì thì đổi liền.\n- Thứ 3 – Thứ 6: nhắn hỏi nhóm ban bánh có trục trặc gì không để đổi trả (tối đa 5 bịch/tuần).\n- Thứ 7: nhắc đóng tiền, đặt bánh.\n- Chủ nhật: nhắc đặt bánh; kiểm tra ai đóng tiền rồi mới duyệt bánh (trước 3h).\nAi không đóng tiền đúng hạn thì trưởng ban nhắn riêng hỏi lý do, có thể gia hạn tới Thứ 2 – Thứ 3.",
+      "sources": ["draft"]
+    },
+    {
+      "id": "campaign-facts-draft",
+      "title": "Các mốc chung trong bản nháp kế hoạch 5 tuần",
+      "section": "Tổng quan",
+      "keywords": [
+        "5 tuan", "nam tuan", "thoi gian chien dich", "ke hoach 5 tuan",
+        "ban nhap", "tai lieu tham khao", "tham khao ban nhap"
+      ],
+      "content": "Ghi chú bản nháp nêu chiến dịch gây quỹ gồm 5 tuần. Một số mốc trong bản nháp đã được biên bản Họp chiến sĩ lần 2 chốt lại (KPI, lịch đặt hàng, hạn thanh toán quỹ); khi trả lời nên ưu tiên biên bản lần 2.",
+      "sources": ["draft"],
+      "conflict": "KPI và mốc thời gian có khác biệt so với biên bản lần 2; xem các mục KPI, đặt hàng, thanh toán quỹ."
+    }
+  ]
+}

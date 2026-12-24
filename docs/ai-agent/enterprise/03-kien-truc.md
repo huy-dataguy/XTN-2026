@@ -73,7 +73,7 @@ Mỗi operation:
 **Thêm/sửa API XTN**: sửa `scripts/build_catalog.py` → chạy script → test →
 deploy. Không sửa `graph.py`/`tools.py`/frontend.
 
-## 3. Tool model (5 tool cố định)
+## 3. Tool model (6 tool cố định)
 
 | Tool | Nhiệm vụ | Chặn an toàn |
 |---|---|---|
@@ -82,6 +82,7 @@ deploy. Không sửa `graph.py`/`tools.py`/frontend.
 | `read_xtn(operationId, path_params?, query?)` | Validate schema, build path từ template, gọi `GET` XTN, cắt output (`max_items`/`max_bytes`) | Chỉ `kind=read` + method GET; không body; không URL tự do; chặn traversal; forward JWT; lỗi XTN map safe |
 | `propose_xtn_action(operationId, path_params?, query?, body?)` | Validate schema, tạo proposal trong DB assistant; special-case `orders.create` dựng preview đơn + `submitBody` | Chỉ `kind=write`; không gọi API ghi; `orders.create` kiểm tra role member, tuần mở, sản phẩm active, giá/tồn snapshot, gifts feature flag |
 | `ui_control(action, payload?)` | `navigate`, `orders_tab`, `orders_search`, `open_order_form` | Route/tab allowlist theo role; `open_order_form` chỉ với proposal order_draft thuộc user và còn OPEN |
+| `search_xtn_handbook(query?, entry_id?, limit?)` | Tra corpus JSON tĩnh `knowledge/xtn-2027.json` (token + bigram tiếng Việt không dấu), trả mục + nguồn (label/url/priority) + `conflict` | Chỉ đọc file cấu hình `KNOWLEDGE_PATH`; không gọi mạng/API; query cắt 300 ký tự; limit ≤ 5; không phải dữ liệu vận hành thời gian thực |
 
 Tool handler không giữ state; `ToolContext` (user, role, token, request/session id,
 collector) nằm trong `contextvars`, không lưu checkpoint.
@@ -94,7 +95,7 @@ collector) nằm trong `contextvars`, không lưu checkpoint.
 entry: chat
   ├─ system prompt (role, ngày VN, scope, workflow, nguyên tắc data, UI context)
   ├─ history: các lượt cũ chỉ giữ text user/assistant (bỏ tool trace cũ) + lượt hiện tại đủ tool
-  ├─ bind_tools(5 tool) trừ khi tool_rounds >= LLM_MAX_TOOL_ROUNDS
+  ├─ bind_tools(6 tool) trừ khi tool_rounds >= LLM_MAX_TOOL_ROUNDS
   ├─ stream LLM (astream): buffer prefix ngắn để bỏ preamble trước tool call;
   │   flush khi gặp newline/100 ký tự hoặc cuối câu trả lời; fallback ainvoke nếu provider không stream
   ├─ nếu có tool_calls → Command goto tool_call
@@ -249,11 +250,12 @@ Hiện tại đủ cho nhiều phiên/user đồng thời ở quy mô CLB/doanh 
 ```text
 assistant/
   app/
-    config.py catalog.py xtn.py db.py context.py llm.py scope.py
+    config.py catalog.py knowledge.py xtn.py db.py context.py llm.py scope.py
     tools.py actions.py graph.py main.py
   contracts/xtn-capabilities.json
+  knowledge/xtn-2027.json
   scripts/build_catalog.py
-  tests/ (7 file, 51 test)
+  tests/ (8 file, 61 test)
   Dockerfile compose.yaml .env.example README.md
 frontend/src/assistant/
   types.ts client.ts AssistantProvider.tsx AssistantWidget.tsx

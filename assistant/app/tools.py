@@ -1,11 +1,12 @@
 """Fixed, small tool surface for the XTN agent.
 
-Five generic tools cover every endpoint in the catalog:
+Six generic tools cover every endpoint in the catalog plus the static campaign handbook:
   search_capabilities  — discover operations (role-filtered)
   describe_capability  — fetch exact parameter schemas
   read_xtn             — execute an allow-listed GET through XTN API
   propose_xtn_action   — create a human-confirmed proposal for any write op
   ui_control           — safe navigation/UI hints executed in the browser
+  search_xtn_handbook  — retrieve curated XTN 2027 campaign documentation
 
 There is deliberately NO generic "execute write" tool: the LLM can only draft a
 proposal; a human click hits the confirmation endpoint.
@@ -22,6 +23,7 @@ from app import db
 from app.catalog import CatalogError, catalog, shrink_json
 from app.config import settings
 from app.context import current_context
+from app.knowledge import KnowledgeError, get_corpus
 from app.xtn import XtnError, xtn
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -457,11 +459,88 @@ async def ui_control(action: str, payload: dict[str, Any] | None = None) -> str:
         return _err(exc.code, exc.message)
 
 
+# ---------------- campaign handbook (static knowledge) ----------------
+
+
+@tool("search_xtn_handbook")
+async def search_xtn_handbook(query: str = "", entry_id: str | None = None, limit: int = 3) -> str:
+    """Tra cứu tài liệu chiến dịch Xuân Tình Nguyện 2027 (CLB Vovinam CNKT — HCM-UTE).
+
+    Dùng cho câu hỏi về chiến dịch/nội quy vận hành chiến dịch: đăng ký, liên hệ BCH,
+    quyền lợi/điểm CTXH, KPI gây quỹ theo tuần, lịch đặt hàng/nhận bánh, đóng quỹ &
+    cú pháp chuyển khoản, ưu đãi mua tặng, đổi hàng lỗi, thưởng best seller, hướng dẫn
+    đặt hàng/tài khoản, kịch bản bán hàng, lịch tuần của chiến sĩ/BCH.
+    query: câu hỏi hoặc từ khóa tiếng Việt (không dấu vẫn được).
+    entry_id (tùy chọn): lấy đúng một mục theo id (xem danh sách khi query trống).
+    Trả về nội dung kèm nguồn (label/url/priority); nếu các nguồn mâu thuẫn, ưu tiên
+    priority nhỏ hơn (1 = biên bản họp chiến sĩ lần 2) và nêu rõ khác biệt.
+    Đây là tài liệu tĩnh của chiến dịch, KHÔNG phải dữ liệu vận hành thời gian thực
+    (đơn hàng, tồn kho, KPI thực tế... vẫn phải đọc bằng read_xtn).
+    """
+    try:
+        corpus = get_corpus()
+        if entry_id:
+            entry = corpus.get(str(entry_id).strip())
+            if entry is None:
+                return _err("NOT_FOUND", "Không tìm thấy mục tài liệu chiến dịch")
+            return _dump(
+                {
+                    "ok": True,
+                    "corpus": {
+                        "id": corpus.corpus_id,
+                        "title": corpus.title,
+                        "updatedAt": corpus.updated_at,
+                    },
+                    "items": [corpus.serialize(entry)],
+                }
+            )
+        clean_query = (query or "").strip()[:300]
+        if not clean_query:
+            index = [{"id": entry.id, "title": entry.title, "section": entry.section} for entry in corpus.entries]
+            return _dump(
+                {
+                    "ok": True,
+                    "corpus": {
+                        "id": corpus.corpus_id,
+                        "title": corpus.title,
+                        "updatedAt": corpus.updated_at,
+                        "sourcePolicy": corpus.source_policy,
+                    },
+                    "items": [],
+                    "index": index,
+                    "hint": "Truyền query hoặc entry_id để lấy nội dung chi tiết.",
+                }
+            )
+        matches = corpus.search(clean_query, limit=limit)
+        items = [corpus.serialize(entry, score) for entry, score in matches]
+        payload: dict[str, Any] = {
+            "ok": True,
+            "query": clean_query,
+            "corpus": {
+                "id": corpus.corpus_id,
+                "title": corpus.title,
+                "updatedAt": corpus.updated_at,
+                "sourcePolicy": corpus.source_policy,
+            },
+            "items": items,
+        }
+        if not items:
+            payload["hint"] = (
+                "Không tìm thấy thông tin này trong tài liệu chiến dịch XTN 2027. "
+                "Không được bịa; hãy nói tài liệu không có và gợi ý liên hệ BCH "
+                "(Cao Thành Lộc 0827.654.303, Ngô Trần Hạnh Nhân 0862.728.940, Hồ Yến Ngọc 0868.229.380)."
+            )
+        return _dump(payload)
+    except KnowledgeError as exc:
+        return _err(exc.code, exc.message)
+
+
 ALL_TOOLS = [
     search_capabilities,
     describe_capability,
     read_xtn,
     propose_xtn_action,
     ui_control,
+    search_xtn_handbook,
 ]
 TOOLS_BY_NAME = {item.name: item for item in ALL_TOOLS}

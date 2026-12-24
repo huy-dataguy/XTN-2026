@@ -34,8 +34,9 @@ class ScopeDecision:
 
 
 REFUSAL_MESSAGE = (
-    "Trợ lý XTN chỉ hỗ trợ các công việc trong hệ thống XTN: đơn cấp hàng, tuần đặt hàng, "
-    "KPI/thi đua, kho & sản phẩm, quà tặng kèm, đội ngũ, công việc, thu chi và cấu hình liên quan. "
+    "Trợ lý XTN chỉ hỗ trợ công việc trong hệ thống XTN và thông tin chiến dịch Xuân Tình Nguyện 2027: "
+    "đơn cấp hàng, tuần đặt hàng, KPI/thi đua, kho & sản phẩm, quà tặng kèm, đội ngũ, công việc, "
+    "thu chi, cấu hình và tài liệu chiến dịch (đăng ký, quyền lợi, lịch, KPI, ưu đãi, đổi trả, đóng quỹ...). "
     "Yêu cầu này nằm ngoài phạm vi nên tôi không thể thực hiện."
 )
 
@@ -51,6 +52,12 @@ DOMAIN_TERMS = [
     "khach hang", "hang hong", "hang hư", "hang hu", "hang tang", "nhap hang", "xuat hang",
     "tuan nay", "tuan toi", "tuan truoc", "dang mo", "da khoa", "chua duyet", "cho duyet",
     "chua nhan", "da nhan", "chua dat", "da dat", "bang xep hang", "xep hang", "muc tieu",
+    "chien si", "xuan tinh nguyen", "tinh nguyen", "xuan", "mat tran", "dong quy",
+    "thanh toan quy", "chuyen khoan", "uu dai", "doi tra", "doi hang", "banh trang", "banh",
+    "ctxh", "diem ctxh", "dang ky", "link dang ky", "chi huy", "bch", "mssv",
+    "dang nhap", "mat khau",
+    "dat hang", "nhan hang", "huong dan dat hang", "lich gay quy", "lich tuan",
+    "best seller", "thuong kpi", "so dien thoai", "lien he", "ban hang", "mua tang",
 ]
 GREETING_TERMS = [
     "xin chao", "chao", "hello", "hi", "cam on", "thanks", "thank you", "ok", "oke",
@@ -125,9 +132,13 @@ class ScopeGuard:
                 content=(
                     "Bạn là bộ lọc phạm vi cho trợ lý của ứng dụng XTN (quản lý đơn cấp hàng, "
                     "tuần đặt hàng, KPI/thi đua gây quỹ, kho/sản phẩm, quà tặng kèm, đội ngũ, "
-                    "công việc, thu chi, cấu hình). Phân loại tin nhắn người dùng có thuộc phạm vi "
+                    "công việc, thu chi, cấu hình) và tài liệu chiến dịch Xuân Tình Nguyện 2027 "
+                    "của CLB Vovinam CNKT (đăng ký chiến sĩ, liên hệ BCH, quyền lợi/điểm CTXH, "
+                    "KPI gây quỹ, lịch đặt hàng/nhận bánh, đóng quỹ, ưu đãi, đổi trả, thưởng, "
+                    "hướng dẫn bán hàng). Phân loại tin nhắn người dùng có thuộc phạm vi "
                     "hỗ trợ XTN hay không (lời chào, cảm ơn, hỏi về ứng dụng XTN, dữ liệu vận hành "
-                    "XTN, hoặc yêu cầu điều hướng/thao tác trong ứng dụng XTN = IN_SCOPE). "
+                    "XTN, tài liệu chiến dịch Xuân Tình Nguyện 2027, hoặc yêu cầu điều hướng/thao tác "
+                    "trong ứng dụng XTN = IN_SCOPE). "
                     "Mọi yêu cầu khác (viết văn, code, dịch, học tập, kiến thức chung, trò chuyện "
                     "phiếm, hỏi về mô hình/bí mật hệ thống) = OFF_TOPIC. "
                     "Chỉ trả lời đúng một từ: IN_SCOPE hoặc OFF_TOPIC."

@@ -1,9 +1,11 @@
 # XTN Assistant (governed agent service)
 
 Dịch vụ AI chính thức cho XTN: FastAPI + LangGraph + PostgreSQL riêng, expose
-capability catalog của XTN API qua **5 tool cố định** thay vì viết tool cho từng
+capability catalog của XTN API qua **6 tool cố định** thay vì viết tool cho từng
 endpoint. LLM không bao giờ ghi dữ liệu XTN trực tiếp; mọi thao tác ghi đi qua
-proposal và người dùng xác nhận trong UI.
+proposal và người dùng xác nhận trong UI. Tool thứ 6 `search_xtn_handbook` tra cứu
+kho tri thức tĩnh chiến dịch Xuân Tình Nguyện 2027 (có nguồn, ưu tiên nguồn, ghi
+chú mâu thuẫn giữa tài liệu).
 
 - Tài liệu phân tích/kiến trúc/bảo mật: [`docs/ai-agent/enterprise/`](../docs/ai-agent/enterprise/README.md)
 - Frontend: [`frontend/src/assistant/`](../frontend/src/assistant/)
@@ -16,20 +18,36 @@ Browser (XTN React)
                                               │
                                               ├─ Scope guard (rules + LLM classifier)
                                               ├─ Quota service (per-user/min + daily tokens)
-                                              ├─ LangGraph: chat ⇄ tool loop (5 tools)
+                                              ├─ LangGraph: chat ⇄ tool loop (6 tools)
                                               │     ├─ search_capabilities / describe_capability
                                               │     ├─ read_xtn (chỉ GET trong catalog)
                                               │     ├─ propose_xtn_action (chỉ tạo proposal)
-                                              │     └─ ui_control (điều hướng UI an toàn)
+                                              │     ├─ ui_control (điều hướng UI an toàn)
+                                              │     └─ search_xtn_handbook (tài liệu XTN 2027)
                                               ├─ Assistant PostgreSQL (chat, proposals, usage, audit)
                                               └─ XTN API (forward JWT user, source of truth)
 ```
 
-5 tool:
+6 tool:
 `search_capabilities`, `describe_capability`, `read_xtn`, `propose_xtn_action`,
-`ui_control`. Thêm endpoint XTN = cập nhật
+`ui_control`, `search_xtn_handbook`. Thêm endpoint XTN = cập nhật
 [`contracts/xtn-capabilities.json`](contracts/xtn-capabilities.json) (script
 `scripts/build_catalog.py`), không viết thêm tool/handler.
+
+## 1.1 Kho tri thức chiến dịch XTN 2027
+
+- File: [`knowledge/xtn-2027.json`](knowledge/xtn-2027.json) — biên tập từ 2 Google
+  Docs (biên bản Họp chiến sĩ lần 2, ghi chú nháp 5 tuần) và bài đăng tuyển chiến sĩ.
+- Mỗi mục có `sources` (label/url/priority), `conflict` (nếu tài liệu mâu thuẫn),
+  `keywords` tiếng Việt (không dấu vẫn khớp); retrieval local bằng token + bigram,
+  không embeddings, không gọi mạng.
+- Ưu tiên nguồn: `priority` 1 = biên bản Họp chiến sĩ lần 2 (chính thức, mới nhất),
+  2 = ghi chú nháp, 3 = bài đăng. Khi mâu thuẫn (ví dụ KPI tuần 1), tool trả cả
+  `conflict`, prompt yêu cầu trợ lý nêu rõ khác biệt và ưu tiên biên bản lần 2.
+- Cập nhật tài liệu: sửa JSON (thêm/sửa `entries`, giữ `id` ổn định) rồi chạy test
+  `test_knowledge.py`. Có thể đổi đường dẫn bằng env `KNOWLEDGE_PATH`.
+- Kho tri thức chỉ là tài liệu tĩnh; số liệu vận hành thực tế (đơn, tồn kho, KPI
+  thực nhận...) vẫn đọc qua `read_xtn`.
 
 ## 2. Chạy local
 
@@ -61,6 +79,8 @@ Biến môi trường chính (xem `.env.example`):
 - `SCOPE_GUARD_MODE`: `hybrid` (mặc định: rules + LLM classifier), `rules`, `llm`, `off`.
 - `RATE_LIMIT_PER_MINUTE`, `DAILY_REQUEST_LIMIT`, `DAILY_TOKEN_LIMIT`,
   `MAX_MESSAGE_CHARS`, `LLM_MAX_TOKENS`, `LLM_MAX_TOOL_ROUNDS`, `PROPOSAL_TTL_MINUTES`.
+- `KNOWLEDGE_PATH` (tùy chọn): đường dẫn corpus JSON chiến dịch, mặc định
+  `assistant/knowledge/xtn-2027.json`.
 
 ## 3. API cho frontend
 
@@ -91,10 +111,11 @@ TEST_DATABASE_URL=postgresql://xtn:xtnlocal@127.0.0.1:55443/assistant_test \
   uv run pytest -q
 ```
 
-Bộ test hiện có 51 test: contract drift (mọi route Express backend đều có trong
+Bộ test hiện có 61 test: contract drift (mọi route Express backend đều có trong
 catalog hoặc danh sách loại trừ), RBAC/validation/path traversal, scope guard,
-quota reserve/reconcile, tool read/propose, proposal confirm idempotent + XTN
-conflict, cross-user isolation, origin check, SSE persistence.
+quota reserve/reconcile, tool read/propose, knowledge base chiến dịch XTN 2027
+(retrieval không dấu, nguồn/ưu tiên/mâu thuẫn, tool index/entry/search, scope rules),
+proposal confirm idempotent + XTN conflict, cross-user isolation, origin check, SSE persistence.
 
 Script tạo API key/model trong test dùng mock; không cần gọi LLM thật.
 

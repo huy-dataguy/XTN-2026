@@ -1,5 +1,27 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-24 (trợ lý hỏi đáp chiến dịch Xuân Tình Nguyện 2027): thêm kho
+tri thức tĩnh `assistant/knowledge/xtn-2027.json` biên tập từ 2 Google Docs (biên
+bản “HỌP CHIẾN SĨ XTN 2027 LẦN 2” + ghi chú nháp 5 tuần) và bài đăng tuyển chiến
+sĩ (đăng ký, 80 chiến sĩ, form, liên hệ BCH); mỗi mục có nguồn/URL/priority và
+`conflict` khi tài liệu mâu thuẫn (KPI tuần 1, mốc đặt hàng Thứ 7/CN — ưu tiên
+priority 1 là biên bản lần 2). Thêm module `assistant/app/knowledge.py` (retrieval
+token + bigram tiếng Việt không dấu, không embeddings, không gọi mạng) và tool cố
+định thứ 6 `search_xtn_handbook` (index/entry/search, gắn nguồn + chính sách ưu
+tiên, hint “không được bịa” khi không có dữ liệu). Cập nhật system prompt (tra
+handbook cho quy định chiến dịch, phân biệt với dữ liệu vận hành thời gian thực
+qua `read_xtn`, trích nguồn, nêu mâu thuẫn), scope guard (từ khóa chiến dịch,
+REFUSAL_MESSAGE, classifier prompt) và nhãn bước SSE. Kiểm chứng: 61/61 test
+assistant (`assistant/tests`, thêm `test_knowledge.py` 10 test) pass trên
+PostgreSQL `assistant_test`; restart service local `xtn-assistant.service` active,
+`/health/ready` ready; E2E thật qua HTTP + LLM thật (JWT production, Origin
+production): hỏi KPI tuần 1/2 + ưu đãi mua 3 bánh tráng trả đúng số liệu biên bản
+lần 2 kèm cảnh báo mâu thuẫn bản nháp, hạn đóng quỹ 17:00 CN + cú pháp
+`[họ tên]_TUAN_[số tuần]` kèm nguồn, nhận bánh 15:00–17:00 Thứ 2 tại sân tập lái
+khu E + đổi tối đa 5 sản phẩm/tuần, link đăng ký + số BCH; câu ngoài phạm vi
+(thời tiết) bị từ chối không gọi main model. Tài liệu cập nhật: `assistant/README.md`,
+`docs/ai-agent/enterprise/01,02,03,04,05,07,README`, `docs/standards/adoption.md`.
+
 Cập nhật 2026-12-24 (tối ưu hiệu suất assistant cho web mượt hơn): thêm
 `GET /api/v1/assistant/bootstrap` trả gộp usage + sessions (1 round-trip thay vì
 2 khi mở panel); `POST /chat/stream` tự tạo session khi `sessionId` trống nên tin

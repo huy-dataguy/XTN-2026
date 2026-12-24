@@ -20,12 +20,14 @@ tay từng tool.
 
 - `assistant/` — FastAPI + LangGraph + PostgreSQL riêng (cổng 8300):
   - `app/catalog.py` + `contracts/xtn-capabilities.json` (64 operation)
-  - `app/tools.py` — 5 tool cố định
+  - `app/tools.py` — 6 tool cố định (5 nghiệp vụ + `search_xtn_handbook`)
+  - `app/knowledge.py` + `knowledge/xtn-2027.json` — kho tri thức chiến dịch XTN 2027
+    (nguồn, ưu tiên, mâu thuẫn, retrieval token+bigram tiếng Việt không dấu)
   - `app/scope.py` — scope guard chống dùng model ngoài mục đích
   - `app/db.py` — quota reserve/reconcile, proposals, sessions, audit
   - `app/graph.py` — agent loop, streaming, cắt context tool cũ
   - `app/actions.py` — thực thi proposal sau khi người dùng xác nhận
-  - `tests/` — 51 test
+  - `tests/` — 61 test
 - `frontend/src/assistant/` — panel chat custom, markdown an toàn, thẻ proposal,
   modal xác nhận, lịch sử phiên, hạn mức, UI điều khiển tab/form.
 - `frontend/src/features/orders.tsx` — bridge mở tab/tìm kiếm/form đơn điền sẵn.
@@ -35,9 +37,9 @@ tay từng tool.
 | Hạng mục | Kết quả |
 |---|---|
 | Endpoint backend được bao phủ | 64 operation + 11 loại trừ có lý do; test drift so với route Express thật |
-| Tool cố định LLM thấy | 5 (không tăng khi thêm API) |
+| Tool cố định LLM thấy | 6 (5 nghiệp vụ + handbook; không tăng khi thêm API) |
 | Bundle frontend chính | 298 KB (gzip 94 KB) |
-| Test backend assistant | 51/51 pass |
+| Test backend assistant | 61/61 pass |
 | Test frontend | typecheck, lint, build pass |
 | Kiểm chứng LLM thật | scope refuse; đọc sản phẩm/đơn; đề xuất + xác nhận tạo task & tạo đơn; RBAC member; Playwright admin/member, mobile 390px, không lỗi console |
 
