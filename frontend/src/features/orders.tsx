@@ -2433,18 +2433,6 @@ function OrderDialog({
       : draftWeek && !draftWeek.locked
         ? draftWeek
         : fallbackWeek || null;
-  const selectableWeeks: OrderWeek[] = [];
-  if (reopenedWeeks.length) {
-    for (const week of [
-      defaultSelectedWeek,
-      ...reopenedWeeks,
-      ...(editingWeek && !editingWeek.locked ? [editingWeek] : []),
-    ]) {
-      if (week && !selectableWeeks.some((item) => item.id === week.id))
-        selectableWeeks.push(week);
-    }
-    selectableWeeks.sort((a, b) => a.weekNumber - b.weekNumber);
-  }
   const chosenWeek =
     weekChoice && openWeeks.find((week) => week.id === weekChoice);
   const selectedWeek = chosenWeek || defaultSelectedWeek;
@@ -2606,30 +2594,24 @@ function OrderDialog({
     >
       <form id="order-form" onSubmit={submit}>
         <Field label="Tuần đặt">
-          {reopenedWeeks.length > 0 ? (
-            <select
-              aria-label="Tuần đặt hàng"
-              value={selectedWeek?.id || ""}
-              onChange={(event) => setWeekChoice(event.target.value)}
-            >
-              {selectableWeeks.map((week) => (
-                <option key={week.id} value={week.id}>
-                  {configuredWeekOption(week)}
-                  {week.reopened ? " · Mở lại" : ""}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              readOnly
-              value={
-                selectedWeek
-                  ? configuredWeekOption(selectedWeek)
-                  : "Không có tuần đang mở"
-              }
-              aria-label="Tuần đặt hàng"
-            />
-          )}
+          <select
+            aria-label="Tuần đặt hàng"
+            value={selectedWeek?.id || ""}
+            disabled={!openWeeks.length}
+            onChange={(event) => setWeekChoice(event.target.value)}
+          >
+            {!selectedWeek && (
+              <option value="" disabled>
+                Không có tuần đang mở
+              </option>
+            )}
+            {orderWeeks.map((week) => (
+              <option key={week.id} value={week.id} disabled={week.locked}>
+                {configuredWeekOption(week)}
+                {week.reopened ? " · Mở lại" : week.locked ? " · Đã khóa" : ""}
+              </option>
+            ))}
+          </select>
         </Field>
         {selectedWeek && (
           <p className="fine-print">
