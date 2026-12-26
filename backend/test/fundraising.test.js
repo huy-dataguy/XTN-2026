@@ -131,6 +131,57 @@ test("fundraising report ranks teams and members by approved revenue", () => {
   assert.equal(report.members.find((member) => member.memberId === "carol").achievement, null);
 });
 
+test("weekly revenue breakdown lists groups and members with order counts", () => {
+  const report = buildReport(
+    [
+      record({
+        revenue: 100000,
+        sold: 5,
+        orderCount: 2,
+        targetRevenue: 100000,
+        missingTarget: false,
+        activity: true,
+      }),
+      record({
+        memberId: "bob",
+        memberName: "Bob",
+        revenue: 50000,
+        sold: 2,
+        orderCount: 1,
+        targetRevenue: 100000,
+        missingTarget: false,
+        activity: true,
+      }),
+      record({
+        memberId: "carol",
+        memberName: "Carol",
+        revenue: 0,
+        kpiAmount: 0,
+        targetRevenue: 100000,
+        missingTarget: false,
+      }),
+    ],
+    [W1],
+  );
+  const week = report.weeks[0];
+  assert.equal(week.totals.orderCount, 3);
+  assert.equal(week.groups.find((g) => g.group === "Ban A").orderCount, 3);
+  assert.deepEqual(
+    week.members.map((member) => [
+      member.memberName,
+      member.revenue,
+      member.orderCount,
+    ]),
+    [
+      ["Alice", 100000, 2],
+      ["Bob", 50000, 1],
+      ["Carol", 0, 0],
+    ],
+  );
+  assert.equal(report.totals.orderCount, 3);
+  assert.equal(report.members.find((m) => m.memberId === "alice").orderCount, 2);
+});
+
 test("empty leaderboard has no provisional rows", () => {
   const report = buildReport([], [W1], new Map());
   assert.equal(report.weeks[0].provisional, false);

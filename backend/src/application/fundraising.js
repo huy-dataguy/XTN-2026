@@ -41,6 +41,7 @@ function newGroup(name) {
     revenue: 0,
     kpiAmount: 0,
     sold: 0,
+    orderCount: 0,
     contribution: 0,
     targetRevenue: 0,
     missingTargets: 0,
@@ -54,6 +55,7 @@ function addGroup(group, row) {
   group.revenue = safeMoney(group.revenue + row.revenue);
   group.kpiAmount = safeMoney(group.kpiAmount + row.kpiAmount);
   group.sold = safeMoney(group.sold + row.sold);
+  group.orderCount += row.orderCount || 0;
   group.targetRevenue = safeMoney(group.targetRevenue + row.targetRevenue);
   group.contribution = addContribution(group.contribution, row.contribution);
   group.missingTargets += row.missingTarget ? 1 : 0;
@@ -68,6 +70,7 @@ function groupOutput(group) {
     revenue: group.revenue,
     kpiAmount: group.kpiAmount,
     sold: group.sold,
+    orderCount: group.orderCount,
     contribution: group.contribution,
     targetRevenue: group.targetRevenue,
     missingTargets: group.missingTargets,
@@ -93,6 +96,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
     revenue: 0,
     kpiAmount: 0,
     sold: 0,
+    orderCount: 0,
     contribution: 0,
     targetRevenue: 0,
     missingTargets: 0,
@@ -106,6 +110,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
       revenue: 0,
       kpiAmount: 0,
       sold: 0,
+      orderCount: 0,
       contribution: 0,
       targetRevenue: 0,
       missingTargets: 0,
@@ -117,6 +122,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
       total.revenue = safeMoney(total.revenue + row.revenue);
       total.kpiAmount = safeMoney(total.kpiAmount + row.kpiAmount);
       total.sold = safeMoney(total.sold + row.sold);
+      total.orderCount += row.orderCount || 0;
       total.targetRevenue = safeMoney(total.targetRevenue + row.targetRevenue);
       total.contribution = addContribution(total.contribution, row.contribution);
       total.missingTargets += row.missingTarget ? 1 : 0;
@@ -126,6 +132,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
       phase.revenue = safeMoney(phase.revenue + row.revenue);
       phase.kpiAmount = safeMoney(phase.kpiAmount + row.kpiAmount);
       phase.sold = safeMoney(phase.sold + row.sold);
+      phase.orderCount += row.orderCount || 0;
       phase.targetRevenue = safeMoney(phase.targetRevenue + row.targetRevenue);
       phase.contribution = addContribution(
         phase.contribution,
@@ -158,6 +165,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
           revenue: 0,
           kpiAmount: 0,
           sold: 0,
+          orderCount: 0,
           contribution: 0,
           targetRevenue: 0,
           missingTargets: 0,
@@ -174,6 +182,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
       member.revenue = safeMoney(member.revenue + row.revenue);
       member.kpiAmount = safeMoney(member.kpiAmount + row.kpiAmount);
       member.sold = safeMoney(member.sold + row.sold);
+      member.orderCount += row.orderCount || 0;
       member.targetRevenue = safeMoney(member.targetRevenue + row.targetRevenue);
       member.contribution = addContribution(
         member.contribution,
@@ -207,6 +216,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
         revenue: total.revenue,
         kpiAmount: total.kpiAmount,
         sold: total.sold,
+        orderCount: total.orderCount,
         contribution: total.contribution,
         targetRevenue: total.targetRevenue,
         achievement:
@@ -220,6 +230,24 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
         missingTargets: total.missingTargets,
       },
       groups: groupRows,
+      members: rows
+        .map((row) => ({
+          memberId: row.memberId,
+          memberName: row.memberName,
+          group: row.group,
+          revenue: row.revenue,
+          kpiAmount: row.kpiAmount,
+          sold: row.sold,
+          orderCount: row.orderCount || 0,
+          contribution: row.contribution,
+          complete: row.complete,
+          activity: row.activity,
+        }))
+        .sort(
+          (a, b) =>
+            b.revenue - a.revenue ||
+            a.memberName.localeCompare(b.memberName, "vi"),
+        ),
     });
   }
 
@@ -232,6 +260,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
     revenue: member.revenue,
     kpiAmount: member.kpiAmount,
     sold: member.sold,
+    orderCount: member.orderCount,
     contribution: member.contribution,
     targetRevenue: member.targetRevenue,
     achievement:
@@ -260,6 +289,7 @@ function buildReport(records, keys, periods = new Map(), weekMeta = new Map()) {
       revenue: phase.revenue,
       kpiAmount: phase.kpiAmount,
       sold: phase.sold,
+      orderCount: phase.orderCount,
       contribution: phase.contribution,
       targetRevenue: phase.targetRevenue,
       achievement:
@@ -323,6 +353,7 @@ function stripContribution(report) {
       ...week,
       totals: strip(week.totals),
       groups: week.groups.map(strip),
+      members: (week.members || []).map(strip),
     })),
   };
 }
@@ -404,6 +435,7 @@ async function statistics(from, to, tx, options = {}) {
       const revenue = orderRevenue?.revenue || 0;
       const kpiAmount = kpiAmountBySlot.get(slot) || 0;
       const sold = orderRevenue?.quantity || 0;
+      const orderCount = orderRevenue?.orderCount || 0;
       const contribution = !orderRevenue
         ? 0
         : orderRevenue.cogs == null
@@ -418,6 +450,7 @@ async function statistics(from, to, tx, options = {}) {
         revenue,
         kpiAmount,
         sold,
+        orderCount,
         targetRevenue: target == null ? 0 : safeMoney(target),
         missingTarget: !(target > 0),
         contribution,
@@ -448,4 +481,109 @@ async function statistics(from, to, tx, options = {}) {
   };
 }
 
-module.exports = { statistics, buildReport, rankItems };
+async function memberOrders(input, tx, options = {}) {
+  const keys = weeks(input.from, input.to, MAX_PHASE_WEEKS);
+  const weekStart = bounds(keys[0]).start;
+  const weekEnd = bounds(keys[keys.length - 1]).end;
+  const rangeStart = input.fromDate
+    ? new Date(`${input.fromDate}T00:00:00+07:00`)
+    : weekStart;
+  const rangeEnd = input.toDate
+    ? new Date(+new Date(`${input.toDate}T00:00:00+07:00`) + 86400000)
+    : weekEnd;
+  const fullWeekStart = dateKey(weekStart);
+  const fullWeekEnd = dateKey(new Date(+weekEnd - 1));
+  const hasDateRange =
+    !!(input.fromDate && input.toDate) &&
+    (input.fromDate > fullWeekStart || input.toDate < fullWeekEnd);
+  const rows = await repo.memberOrderRevenueDetails(
+    tx,
+    keys,
+    input.memberId,
+    hasDateRange ? { start: rangeStart, end: rangeEnd } : null,
+  );
+  const orderMap = new Map();
+  for (const row of rows) {
+    let order = orderMap.get(row.orderId);
+    if (!order) {
+      order = {
+        orderId: row.orderId,
+        periodId: row.periodId,
+        status: row.status,
+        orderWeekNumber: row.orderWeekNumber ?? null,
+        createdAt: row.createdAt,
+        approvedAt: row.approvedAt,
+        revenue: 0,
+        sold: 0,
+        cogs: 0,
+        items: [],
+      };
+      orderMap.set(row.orderId, order);
+    }
+    order.revenue = safeMoney(order.revenue + row.amount);
+    order.sold += row.quantity;
+    order.cogs =
+      order.cogs == null || row.cogs == null
+        ? null
+        : safeMoney(order.cogs + row.cogs);
+    order.items.push({
+      productId: row.productId,
+      productName: row.productName,
+      orderedQuantity: row.orderedQuantity,
+      receivedQuantity: row.quantity,
+      price: row.price,
+      amount: row.amount,
+    });
+  }
+  const includeContribution = options.includeContribution !== false;
+  let totalRevenue = 0;
+  let totalSold = 0;
+  const orders = [...orderMap.values()]
+    .map((order) => {
+      totalRevenue = safeMoney(totalRevenue + order.revenue);
+      totalSold += order.sold;
+      const result = {
+        orderId: order.orderId,
+        periodId: order.periodId,
+        status: order.status,
+        orderWeekNumber: order.orderWeekNumber,
+        createdAt: order.createdAt,
+        approvedAt: order.approvedAt,
+        revenue: order.revenue,
+        sold: order.sold,
+        items: order.items,
+      };
+      if (includeContribution)
+        result.contribution =
+          order.cogs == null ? null : safeMoney(order.revenue - order.cogs);
+      return result;
+    })
+    .sort(
+      (a, b) =>
+        a.periodId.localeCompare(b.periodId) ||
+        +new Date(a.createdAt) - +new Date(b.createdAt) ||
+        a.orderId.localeCompare(b.orderId),
+    );
+  const totals = {
+    revenue: totalRevenue,
+    sold: totalSold,
+    orderCount: orders.length,
+  };
+  if (includeContribution) {
+    totals.contribution = orders.reduce(
+      (sum, order) => addContribution(sum, order.contribution),
+      0,
+    );
+  }
+  return {
+    memberId: input.memberId,
+    from: input.from,
+    to: input.to,
+    fromDate: dateKey(rangeStart),
+    toDate: dateKey(new Date(+rangeEnd - 1)),
+    totals,
+    orders,
+  };
+}
+
+module.exports = { statistics, buildReport, rankItems, memberOrders };

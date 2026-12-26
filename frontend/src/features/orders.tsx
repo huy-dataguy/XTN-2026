@@ -4,6 +4,7 @@ import {
   useMemo,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
@@ -152,7 +153,6 @@ export default function Orders({ user }: { user: User }) {
   const [canceling, setCanceling] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState<Order | null>(null);
   const [view, setView] = useState<OrdersView>("pending");
-  const [filterOpen, setFilterOpen] = useState(false);
   const isAdmin = user.role === "ADMIN";
   const giftsEnabled = useGiftsEnabled();
   const [weekSelection, setWeekSelection] = useState<{
@@ -324,13 +324,13 @@ export default function Orders({ user }: { user: User }) {
         </div>
       )}
 
-      {isAdmin && hasWeekFilter && fromWeek && toWeek && (
-        <div className="toolbar">
-          <small className="muted">
-            {selectedWeeksLabel(fromWeek, toWeek)}
-          </small>
-          <div className="toolbar-filters">
-            {isStageView(view) && (
+      {isAdmin &&
+        isStageView(view) &&
+        hasWeekFilter &&
+        fromWeek &&
+        toWeek && (
+          <div className="toolbar orders-filter-toolbar">
+            <div className="toolbar-filters">
               <div className="search-box compact">
                 <Icon name="search" size={18} />
                 <input
@@ -341,29 +341,17 @@ export default function Orders({ user }: { user: User }) {
                   aria-label="Tìm đơn theo tên khách hàng"
                 />
               </div>
-            )}
-            <button
-              type="button"
-              className="btn sm"
-              aria-expanded={filterOpen}
-              onClick={() => setFilterOpen((open) => !open)}
-            >
-              <Icon name="calendar" size={16} />
-              {filterOpen ? "Đóng bộ lọc" : "Bộ lọc"}
-            </button>
-            {filterOpen && (
               <OrderWeekPicker
                 weeks={orderWeeks}
-                fromId={effectiveWeekSelection?.fromId || fromWeek.id}
-                toId={effectiveWeekSelection?.toId || toWeek.id}
-                setFrom={(value) => updateWeekSelection({ fromId: value })}
-                setTo={(value) => updateWeekSelection({ toId: value })}
+                value={effectiveWeekSelection?.fromId || fromWeek.id}
+                onChange={(value) =>
+                  updateWeekSelection({ fromId: value, toId: value })
+                }
                 onCurrent={selectCurrentWeek}
               />
-            )}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
       {isAdmin &&
         !isStageView(view) &&
@@ -376,6 +364,18 @@ export default function Orders({ user }: { user: User }) {
             onReceive={setReceivingId}
             onShortClose={setShortClosingId}
             onCorrectReceipt={setCorrectingId}
+            weekPicker={
+              hasWeekFilter ? (
+                <OrderWeekPicker
+                  weeks={orderWeeks}
+                  value={effectiveWeekSelection?.fromId || fromWeek.id}
+                  onChange={(value) =>
+                    updateWeekSelection({ fromId: value, toId: value })
+                  }
+                  onCurrent={selectCurrentWeek}
+                />
+              ) : null
+            }
           />
         )}
 
@@ -477,34 +477,24 @@ export default function Orders({ user }: { user: User }) {
               ? "Thử tên khách khác hoặc xoá ô tìm kiếm."
               : hasWeekFilter
                 ? isAdmin
-                  ? "Bấm “Bộ lọc” để chọn tuần khác."
+                  ? "Chọn tuần khác để xem các đơn khác."
                   : "Đổi tuần hoặc chọn “Tất cả tuần” để xem các đơn khác."
                 : user.role === "DISTRIBUTOR"
                   ? "Tạo yêu cầu đầu tiên để giữ hàng từ kho trung tâm; các đơn đã đặt sẽ hiện lại theo tuần."
                   : "Yêu cầu từ thành viên sẽ xuất hiện tại đây; đơn đã nhận đủ được ẩn khỏi danh sách."
           }
           action={
-            hasWeekFilter ? (
-              isAdmin ? (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => setFilterOpen(true)}
-                >
-                  Đổi tuần
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setOffset(0);
-                    setWeekSelection(null);
-                  }}
-                >
-                  Xem tất cả đơn
-                </button>
-              )
+            hasWeekFilter && !isAdmin ? (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setOffset(0);
+                  setWeekSelection(null);
+                }}
+              >
+                Xem tất cả đơn
+              </button>
             ) : user.role === "DISTRIBUTOR" ? (
               <button
                 type="button"
@@ -1177,42 +1167,23 @@ function downloadGiftSummary(
 
 function OrderWeekPicker({
   weeks,
-  fromId,
-  toId,
-  setFrom,
-  setTo,
+  value,
+  onChange,
   onCurrent,
 }: {
   weeks: OrderWeek[];
-  fromId: string;
-  toId: string;
-  setFrom: (value: string) => void;
-  setTo: (value: string) => void;
+  value: string;
+  onChange: (value: string) => void;
   onCurrent: () => void;
 }) {
   return (
     <div className="week-picker">
       <select
         className="toolbar-select"
-        aria-label="Từ tuần"
-        value={fromId}
+        aria-label="Lọc theo tuần"
+        value={value}
         onChange={(event) => {
-          if (event.target.value) setFrom(event.target.value);
-        }}
-      >
-        {weeks.map((week) => (
-          <option key={week.id} value={week.id}>
-            {configuredWeekOption(week)}
-          </option>
-        ))}
-      </select>
-      <span className="range-dash">–</span>
-      <select
-        className="toolbar-select"
-        aria-label="Đến tuần"
-        value={toId}
-        onChange={(event) => {
-          if (event.target.value) setTo(event.target.value);
+          if (event.target.value) onChange(event.target.value);
         }}
       >
         {weeks.map((week) => (
@@ -1235,6 +1206,7 @@ function OrderStatisticsPanel({
   onReceive,
   onShortClose,
   onCorrectReceipt,
+  weekPicker,
 }: {
   tab: OrderStatsView;
   fromWeek: OrderWeek;
@@ -1242,6 +1214,7 @@ function OrderStatisticsPanel({
   onReceive: (orderId: string) => void;
   onShortClose: (orderId: string) => void;
   onCorrectReceipt: (orderId: string) => void;
+  weekPicker?: ReactNode;
 }) {
   const [onlyBelow, setOnlyBelow] = useState(true);
   const [banFilter, setBanFilter] = useState("ALL");
@@ -1470,11 +1443,66 @@ function OrderStatisticsPanel({
             : tab === "gifts"
               ? "Tổng kết quà tặng kèm theo tuần"
               : "Khách chưa nhận hàng";
+  const exportAction = !data ? null : tab === "summary" ? (
+    <button
+      type="button"
+      className="btn sm primary"
+      disabled={!hasRows}
+      onClick={() => downloadOrderStatistics(data)}
+    >
+      Xuất CSV để đặt nhà máy
+    </button>
+  ) : tab === "missing" ? (
+    <button
+      type="button"
+      className="btn sm primary"
+      disabled={!missingTotal}
+      onClick={() => downloadNotOrderedMembers(data, missingWeeks)}
+    >
+      Xuất CSV chưa đặt
+    </button>
+  ) : tab === "kpi" ? (
+    <button
+      type="button"
+      className="btn sm primary"
+      disabled={!kpiExportWeeks.some((week) => week.rows.length)}
+      onClick={() => downloadKpiChecks(data, kpiExportWeeks)}
+    >
+      Xuất CSV KPI
+    </button>
+  ) : tab === "gifts" ? (
+    <button
+      type="button"
+      className="btn sm primary"
+      disabled={!giftRowsTotal}
+      onClick={() => downloadGiftSummary(data, giftViewWeeks)}
+    >
+      Xuất CSV quà kèm
+    </button>
+  ) : tab === "received" ? (
+    <button
+      type="button"
+      className="btn sm primary"
+      disabled={!receivedOrderRowsTotal}
+      onClick={() => downloadReceivedOrders(data, receivedViewWeeks)}
+    >
+      Xuất CSV đã nhận
+    </button>
+  ) : (
+    <button
+      type="button"
+      className="btn sm primary"
+      disabled={!unreceivedOrdersTotal}
+      onClick={() => downloadUnreceivedOrders(data, unreceivedWeeks)}
+    >
+      Xuất CSV chưa nhận
+    </button>
+  );
   return (
     <>
       <section className="panel">
         <div className="section-head">
-          <div>
+          <div className="panel-head-title">
             <h2>{tabTitle}</h2>
             {data && (
               <small>
@@ -1483,52 +1511,56 @@ function OrderStatisticsPanel({
               </small>
             )}
           </div>
-        </div>
-        {tab !== "summary" && (
-          <div className="toolbar stats-filters">
-            {tab === "kpi" && (
-              <label className="kpi-check-toggle">
-                <input
-                  type="checkbox"
-                  checked={onlyBelow}
-                  onChange={(event) => setOnlyBelow(event.target.checked)}
-                />
-                Chỉ hiện chưa đạt
-              </label>
-            )}
-            <div className="toolbar-filters">
-              <select
-                className="toolbar-select"
-                value={banFilter}
-                onChange={(event) => setBanFilter(event.target.value)}
-                aria-label="Lọc theo ban"
-              >
-                <option value="ALL">Tất cả ban</option>
-                {groupOptions.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-                <option value="NONE">Chưa xếp ban</option>
-              </select>
-              <div className="search-box compact">
-                <Icon name="search" size={18} />
-                <input
-                  placeholder={
-                    tab === "missing" || tab === "kpi"
-                      ? "Lọc theo tên thành viên"
-                      : tab === "gifts"
-                        ? "Lọc theo quà hoặc thành viên"
-                        : "Lọc theo khách hàng hoặc sản phẩm"
-                  }
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  aria-label="Lọc thống kê"
-                />
+          <div className="panel-head-actions">
+            {weekPicker}
+            {tab !== "summary" && (
+              <div className="stats-filters">
+                {tab === "kpi" && (
+                  <label className="kpi-check-toggle">
+                    <input
+                      type="checkbox"
+                      checked={onlyBelow}
+                      onChange={(event) => setOnlyBelow(event.target.checked)}
+                    />
+                    Chỉ hiện chưa đạt
+                  </label>
+                )}
+                <div className="toolbar-filters">
+                  <select
+                    className="toolbar-select"
+                    value={banFilter}
+                    onChange={(event) => setBanFilter(event.target.value)}
+                    aria-label="Lọc theo ban"
+                  >
+                    <option value="ALL">Tất cả ban</option>
+                    {groupOptions.map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                    <option value="NONE">Chưa xếp ban</option>
+                  </select>
+                  <div className="search-box compact">
+                    <Icon name="search" size={18} />
+                    <input
+                      placeholder={
+                        tab === "missing" || tab === "kpi"
+                          ? "Tìm thành viên"
+                          : tab === "gifts"
+                            ? "Tìm quà / thành viên"
+                            : "Tìm khách / sản phẩm"
+                      }
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                      aria-label="Lọc thống kê"
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
+            {exportAction}
           </div>
-        )}
+        </div>
         {query.error && <ErrorNotice error={query.error} />}
         {query.isPending && <p className="loading">Đang tổng hợp đơn…</p>}
         {data && (
@@ -1560,38 +1592,8 @@ function OrderStatisticsPanel({
                     tone="gray"
                   />
                 </div>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!hasRows}
-                    onClick={() => data && downloadOrderStatistics(data)}
-                  >
-                    Xuất CSV để đặt nhà máy
-                  </button>
-                </div>
               </>
-            ) : tab === "missing" ? (
-              <>
-                <p className="muted">
-                  {missingTotal} lượt thành viên chưa đặt
-                  {isFiltered
-                    ? " khớp bộ lọc"
-                    : " trong khoảng tuần đã chọn"}
-                  .
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!missingTotal}
-                    onClick={() => data && downloadNotOrderedMembers(data, missingWeeks)}
-                  >
-                    Xuất CSV thành viên chưa đặt
-                  </button>
-                </div>
-              </>
-            ) : tab === "kpi" ? (
+            ) : tab === "missing" ? null : tab === "kpi" ? (
               <>
                 <div className="stat-grid">
                   <StatCard
@@ -1617,25 +1619,6 @@ function OrderStatisticsPanel({
                     value={money(kpiGapTotal)}
                     icon="finance"
                   />
-                </div>
-                <p className="muted">
-                  Chỉ tính đơn đã duyệt (gồm đã duyệt, nhận thiếu chờ bù, nhận
-                  đủ, chốt nhận thiếu); đơn chờ duyệt chưa được tính. KPI tính
-                  theo giá trị hàng thực nhận (số lượng thực nhận × giá đơn).
-                  Nhiều đơn được cộng gộp trước khi so KPI. Ưu tiên mục tiêu
-                  riêng của thành viên, sau đó mới dùng KPI chung; KPI của
-                  khoảng nhiều tuần là tổng KPI các tuần.
-                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!kpiExportWeeks.some((week) => week.rows.length)}
-                    onClick={() => data && downloadKpiChecks(data, kpiExportWeeks)}
-                  >
-                    Xuất CSV kiểm tra KPI
-                  </button>
                 </div>
               </>
             ) : tab === "gifts" ? (
@@ -1666,23 +1649,6 @@ function OrderStatisticsPanel({
                     tone="gray"
                   />
                 </div>
-                <p className="muted">
-                  Tổng hợp riêng số lượng quà tặng kèm đã đặt theo từng tuần
-                  đặt hàng. Tính đơn chưa hủy/từ chối và chưa ẩn, gồm cả đơn
-                  chờ duyệt; quà tặng kèm không cộng vào giá trị đơn, KPI hay
-                  doanh thu.
-                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!giftRowsTotal}
-                    onClick={() => data && downloadGiftSummary(data, giftViewWeeks)}
-                  >
-                    Xuất CSV quà tặng kèm
-                  </button>
-                </div>
               </>
             ) : tab === "received" ? (
               <>
@@ -1712,23 +1678,6 @@ function OrderStatisticsPanel({
                     tone="gray"
                   />
                 </div>
-                <p className="muted">
-                  Đơn có ít nhất một đợt nhận hàng, nhóm theo tuần đặt hàng;
-                  ngày nhận thực tế có thể ở tuần sau. Số lượng đã nhận là lũy
-                  kế của đơn; đơn chốt nhận thiếu vẫn xem được số đặt và số
-                  thực nhận.
-                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!receivedOrderRowsTotal}
-                    onClick={() => data && downloadReceivedOrders(data, receivedViewWeeks)}
-                  >
-                    Xuất CSV đơn đã nhận
-                  </button>
-                </div>
               </>
             ) : (
               <>
@@ -1751,21 +1700,6 @@ function OrderStatisticsPanel({
                     icon="team"
                     tone="gray"
                   />
-                </div>
-                <p className="muted">
-                  Đơn đã duyệt nhưng chưa nhận đủ trong tuần đặt hàng; phần đã
-                  nhận được trừ khỏi số lượng còn lại.
-                  {isFiltered ? " Số liệu đang tính theo bộ lọc." : ""}
-                </p>
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={!unreceivedOrdersTotal}
-                    onClick={() => data && downloadUnreceivedOrders(data, unreceivedWeeks)}
-                  >
-                    Xuất CSV đơn chưa nhận
-                  </button>
                 </div>
               </>
             )}

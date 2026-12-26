@@ -1309,13 +1309,16 @@ async function weeklyOrderRevenue(
     executor,
     `WITH lines AS (
        SELECT o.id AS order_id, o.member_id,
-              to_char(
-                date_trunc(
-                  'week',
-                  COALESCE(o.approved_at, o.created_at)
-                    AT TIME ZONE 'Asia/Ho_Chi_Minh'
-                ),
-                'YYYY-MM-DD'
+              COALESCE(
+                to_char(o.order_week_start, 'YYYY-MM-DD'),
+                to_char(
+                  date_trunc(
+                    'week',
+                    COALESCE(o.approved_at, o.created_at)
+                      AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                  ),
+                  'YYYY-MM-DD'
+                )
               ) AS period_id,
               COALESCE((item->>'receivedQuantity')::int, 0) AS quantity,
               (item->>'price')::bigint AS price,
@@ -1373,6 +1376,90 @@ async function weeklyOrderRevenue(
     revenue: Number(row.revenue),
     cogs: row.cogs == null ? null : Number(row.cogs),
     missingCostOrders: row.missing_cost_orders,
+  }));
+}
+async function memberOrderRevenueDetails(
+  executor,
+  periodIds,
+  memberId,
+  approvedRange = null,
+) {
+  const rows = await many(
+    executor,
+    `WITH lines AS (
+       SELECT o.id AS order_id, o.member_id, o.member_name, o.status,
+              o.created_at, o.approved_at, o.order_week_number,
+              COALESCE(
+                to_char(o.order_week_start, 'YYYY-MM-DD'),
+                to_char(
+                  date_trunc(
+                    'week',
+                    COALESCE(o.approved_at, o.created_at)
+                      AT TIME ZONE 'Asia/Ho_Chi_Minh'
+                  ),
+                  'YYYY-MM-DD'
+                )
+              ) AS period_id,
+              item->>'productId' AS product_id,
+              COALESCE(NULLIF(item->>'productName', ''), 'Sản phẩm đã xóa') AS product_name,
+              COALESCE((item->>'receivedQuantity')::int, 0) AS quantity,
+              COALESCE((item->>'quantity')::int, 0) AS ordered_quantity,
+              (item->>'price')::bigint AS price,
+              (item->>'unitCost')::bigint AS unit_cost
+         FROM orders o
+         CROSS JOIN LATERAL jsonb_array_elements(o.items) item
+        WHERE o.schema_version = 1
+          AND o.deleted_at IS NULL
+          AND o.status IN ('RECEIVED', 'RECEIVED_SHORT')
+          AND o.member_id = $2
+          AND ($3::timestamptz IS NULL OR COALESCE(o.approved_at, o.created_at) >= $3)
+          AND ($4::timestamptz IS NULL OR COALESCE(o.approved_at, o.created_at) < $4)
+          AND jsonb_typeof(item) = 'object'
+          AND item ? 'productId'
+          AND (item->>'quantity') ~ '^[0-9]{1,9}$'
+          AND COALESCE(item->>'receivedQuantity', '0') ~ '^[0-9]{1,9}$'
+          AND (item->>'price') ~ '^[0-9]{1,15}$'
+     )
+     SELECT order_id, member_id, member_name, period_id, status,
+            created_at, approved_at, order_week_number,
+            product_id, product_name,
+            sum(quantity)::int AS quantity,
+            sum(ordered_quantity)::int AS ordered_quantity,
+            price,
+            sum(quantity * price)::bigint AS amount,
+            CASE
+              WHEN count(*) FILTER (WHERE quantity > 0 AND unit_cost IS NULL) > 0 THEN NULL
+              ELSE sum(quantity * unit_cost)::bigint
+            END AS cogs
+       FROM lines
+      WHERE period_id = ANY($1)
+      GROUP BY order_id, member_id, member_name, period_id, status,
+               created_at, approved_at, order_week_number,
+               product_id, product_name, price
+      ORDER BY period_id, created_at, order_id, product_name`,
+    [
+      periodIds,
+      memberId,
+      approvedRange?.start || null,
+      approvedRange?.end || null,
+    ],
+  );
+  return rows.map((row) => ({
+    orderId: row.order_id,
+    memberId: row.member_id,
+    memberName: row.member_name,
+    periodId: row.period_id,
+    status: row.status,
+    createdAt: row.created_at,
+    approvedAt: row.approved_at,
+    orderWeekNumber: row.order_week_number,
+    productId: row.product_id,
+    productName: row.product_name,
+    quantity: row.quantity,
+    orderedQuantity: row.ordered_quantity,
+    price: Number(row.price),
+    amount: Number(row.amount),
+    cogs: row.cogs == null ? null : Number(row.cogs),
   }));
 }
 async function orderMemberIdsByWeek(executor, periodIds, createdRange = {}) {
@@ -2485,6 +2572,7 @@ module.exports = {
   orderTotalsByWeek,
   kpiOrdersByWeek,
   weeklyOrderRevenue,
+  memberOrderRevenueDetails,
   orderMemberIdsByWeek,
   unreceivedOrdersByWeek,
   receivedOrdersByWeek,

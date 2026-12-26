@@ -76,16 +76,37 @@ export function GroupPodiumCard({
   max,
   mine,
   showProfit = false,
+  expanded = false,
+  onSelect,
 }: {
   group: FundraisingGroup;
   place: number;
   max: number;
   mine: boolean;
   showProfit?: boolean;
+  expanded?: boolean;
+  onSelect?: () => void;
 }) {
   return (
     <article
-      className={`podium-card group-podium place-${place} ${mine ? "is-mine" : ""}`}
+      className={`podium-card group-podium place-${place} ${mine ? "is-mine" : ""} ${
+        onSelect ? "is-clickable" : ""
+      } ${expanded ? "is-open" : ""}`}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-expanded={onSelect ? expanded : undefined}
+      title={onSelect ? "Bấm để xem thành viên trong ban" : undefined}
+      onClick={onSelect}
+      onKeyDown={
+        onSelect
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelect();
+              }
+            }
+          : undefined
+      }
     >
       <div className="podium-head">
         <span className="podium-medal">{group.rank ?? place}</span>
@@ -108,6 +129,12 @@ export function GroupPodiumCard({
       <span className="podium-meta">
         {group.memberCount} thành viên · {group.participatingMembers} có phát
         sinh
+        {onSelect && (
+          <span className="group-toggle-hint">
+            {" "}
+            · {expanded ? "Thu gọn" : "Xem thành viên"}
+          </span>
+        )}
       </span>
       <div className="podium-foot">
         {showProfit && <span>Lãi {money(group.contribution)}</span>}
@@ -124,16 +151,37 @@ export function GroupRankRow({
   max,
   mine,
   showProfit = false,
+  expanded = false,
+  onSelect,
 }: {
   group: FundraisingGroup;
   max: number;
   mine: boolean;
   showProfit?: boolean;
+  expanded?: boolean;
+  onSelect?: () => void;
 }) {
   const idle = group.rank == null;
   return (
     <div
-      className={`rank-row group-rank-row ${mine ? "is-mine" : ""} ${idle ? "is-idle" : ""}`}
+      className={`rank-row group-rank-row ${mine ? "is-mine" : ""} ${idle ? "is-idle" : ""} ${
+        onSelect ? "is-clickable" : ""
+      } ${expanded ? "is-open" : ""}`}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-expanded={onSelect ? expanded : undefined}
+      title={onSelect ? "Bấm để xem thành viên trong ban" : undefined}
+      onClick={onSelect}
+      onKeyDown={
+        onSelect
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelect();
+              }
+            }
+          : undefined
+      }
     >
       <span className={`rank-chip ${rankTone(group.rank)}`}>
         {rankLabel(group.rank)}
@@ -149,6 +197,12 @@ export function GroupRankRow({
           {group.missingTargets > 0
             ? ` · ${group.missingTargets} lượt thiếu KPI`
             : ""}
+          {onSelect && (
+            <span className="group-toggle-hint">
+              {" "}
+              · {expanded ? "Thu gọn" : "Xem thành viên"}
+            </span>
+          )}
         </small>
       </div>
       <span className="rank-bar" aria-hidden="true">
@@ -174,17 +228,33 @@ export function MemberPodiumCard({
   place,
   selfId,
   maxRevenue,
+  onSelect,
 }: {
   member: FundraisingMember;
   place: number;
   selfId: string;
   maxRevenue: number;
+  onSelect?: () => void;
 }) {
   return (
     <article
       className={`podium-card member-podium place-${place} ${
         member.memberId === selfId ? "is-mine" : ""
-      }`}
+      } ${onSelect ? "is-clickable" : ""}`}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      title={onSelect ? "Bấm để xem chi tiết đơn" : undefined}
+      onClick={onSelect}
+      onKeyDown={
+        onSelect
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelect();
+              }
+            }
+          : undefined
+      }
     >
       <div className="podium-head">
         <span className={`podium-avatar ${rankTone(member.rank)}`}>
@@ -197,6 +267,7 @@ export function MemberPodiumCard({
       <small className="podium-group">
         {member.group}
         {member.groupChanged ? " · đổi ban trong giai đoạn" : ""}
+        {onSelect && <span className="group-toggle-hint"> · Xem đơn</span>}
       </small>
       <span className="podium-value">{money(member.revenue)}</span>
       <span className="podium-bar" aria-hidden="true">
@@ -219,6 +290,7 @@ export function MemberRankRow({
   maxRevenue,
   idle = false,
   showProfit = false,
+  onSelect,
 }: {
   member: FundraisingMember;
   selfId: string;
@@ -226,12 +298,27 @@ export function MemberRankRow({
   maxRevenue: number;
   idle?: boolean;
   showProfit?: boolean;
+  onSelect?: () => void;
 }) {
   return (
     <div
       className={`rank-row member-rank-row ${
         member.memberId === selfId ? "is-self" : ""
-      } ${idle ? "is-idle" : ""}`}
+      } ${idle ? "is-idle" : ""} ${onSelect ? "is-clickable" : ""}`}
+      role={onSelect ? "button" : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      title={onSelect ? "Bấm để xem chi tiết đơn" : undefined}
+      onClick={onSelect}
+      onKeyDown={
+        onSelect
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onSelect();
+              }
+            }
+          : undefined
+      }
     >
       <span className={`rank-chip ${rankTone(member.rank)}`}>
         {rankLabel(member.rank)}
@@ -251,6 +338,7 @@ export function MemberRankRow({
           {view === "phase"
             ? ` · ${member.activeWeeks}/${member.eligibleWeeks} tuần có phát sinh`
             : ""}
+          {onSelect && <span className="group-toggle-hint"> · Xem đơn</span>}
         </small>
       </div>
       <span className="rank-bar" aria-hidden="true">

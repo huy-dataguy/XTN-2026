@@ -11,6 +11,37 @@ const commerce = {
 const analytics = require("../application/analytics");
 const fundraising = require("../application/fundraising");
 const orderStatistics = require("../application/order-statistics");
+function parseFundraisingRange(req, extra = {}) {
+  const day = p.z.iso.date();
+  const input = p.parse(
+    p.z
+      .object({
+        ...extra,
+        from: p.week,
+        to: p.week,
+        fromDate: day.optional(),
+        toDate: day.optional(),
+      })
+      .strict(),
+    req.query,
+  );
+  if (!!input.fromDate !== !!input.toDate)
+    p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+  if (input.fromDate) {
+    const lastDate = new Date(
+      +p.bounds(input.to).end - 1 + 7 * 3600000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    if (
+      input.fromDate > input.toDate ||
+      input.fromDate < input.from ||
+      input.toDate > lastDate
+    )
+      p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
+  }
+  return input;
+}
 function commerceRoutes(config = {}) {
   const { router, admin, mutate, list } = routerKit();
   const giftsEnabled = config.features?.gifts === true;
@@ -345,38 +376,26 @@ function commerceRoutes(config = {}) {
     res.json(await snapshot((tx) => analytics.stock(actor, tx)));
   });
   router.get("/analytics/fundraising", async (req, res) => {
-    const day = p.z.iso.date();
-    const input = p.parse(
-      p.z
-        .object({
-          from: p.week,
-          to: p.week,
-          fromDate: day.optional(),
-          toDate: day.optional(),
-        })
-        .strict(),
-      req.query,
-    );
-    if (!!input.fromDate !== !!input.toDate)
-      p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
-    if (input.fromDate) {
-      const lastDate = new Date(
-        +p.bounds(input.to).end - 1 + 7 * 3600000,
-      )
-        .toISOString()
-        .slice(0, 10);
-      if (
-        input.fromDate > input.toDate ||
-        input.fromDate < input.from ||
-        input.toDate > lastDate
-      )
-        p.fail(400, "INVALID_RANGE", "Khoảng ngày không hợp lệ");
-    }
+    const input = parseFundraisingRange(req);
     res.json(
       await snapshot((tx) =>
         fundraising.statistics(input.from, input.to, tx, {
           fromDate: input.fromDate,
           toDate: input.toDate,
+          includeContribution: req.actor.role === "ADMIN",
+        }),
+      ),
+    );
+  });
+  router.get("/analytics/fundraising/member-orders", async (req, res) => {
+    const input = parseFundraisingRange(req, {
+      memberId: p.z.string().trim().min(1).max(100),
+    });
+    if (req.actor.role !== "ADMIN" && req.actor.id !== input.memberId)
+      p.fail(403, "FORBIDDEN", "Không có quyền xem đơn của thành viên khác");
+    res.json(
+      await snapshot((tx) =>
+        fundraising.memberOrders(input, tx, {
           includeContribution: req.actor.role === "ADMIN",
         }),
       ),

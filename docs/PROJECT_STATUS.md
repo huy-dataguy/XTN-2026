@@ -1,5 +1,62 @@
 # Trạng thái và bàn giao XTN
 
+Cập nhật 2026-12-26 (sửa doanh thu tuần theo tuần đặt hàng + bấm ban xem thành
+viên đóng góp): phát hiện `weeklyOrderRevenue` vẫn gom doanh thu theo **tuần
+duyệt đơn** (`approved_at`) trong khi tuần cấu hình, KPI, thống kê đơn và nhãn
+tuần trên trang Thành tích dùng **tuần đặt hàng đã chọn** (`order_week_start`).
+Trên production, các đơn đặt Chủ nhật cho Tuần 3 nhưng duyệt trong Tuần 2 bị
+cộng nhầm sang Tuần 2 (tổng toàn kỳ không đổi): trước sửa Tuần 1/2/3 =
+4.800.000 / 10.509.000 / 7.279.000đ; sau sửa = 4.830.000 / 9.107.000 /
+8.651.000đ (tổng 22.588.000đ), đúng theo tuần đặt của 136 đơn hiện có. Sửa
+`repository.weeklyOrderRevenue` ưu tiên `orders.order_week_start` (mọi đơn
+production đã có snapshot), chỉ fallback tuần duyệt cho đơn cũ không có snapshot
+để giữ tương thích. Bổ sung `orderCount` và `weeks[].members` (doanh thu, số
+đơn, sản phẩm, lãi nếu quyền ADMIN) vào API `/analytics/fundraising` và
+`/public/fundraising` (vẫn ẩn lãi với không phải ADMIN), không đổi
+`contracts/requests.v1.json`. Trang Thành tích không thêm panel riêng: trong
+mục **Thi đua tập thể / Xếp hạng ban**, bấm vào từng ban (kể cả top 3) sẽ xổ
+bảng thành viên đóng góp doanh thu của ban đó kèm số đơn, sản phẩm, lãi (chỉ
+ADMIN) và dòng **Tổng cộng** khớp doanh thu ban; bấm lại để thu gọn. Trong bảng
+thành viên của ban, bấm trực tiếp vào dòng thành viên (không cần nút Xem đơn,
+không lặp lại dòng tổng/hướng dẫn ở đầu chi tiết) để mở popup đơn của thành viên
+đó; nút **Xem tất cả đơn của ban** (ADMIN) mở popup danh sách đơn đã nhận của cả
+ban (lọc đúng các tuần thành viên thuộc ban), dòng thiếu tô vàng, tổng popup
+khớp đúng doanh thu/số đơn/sản phẩm của ban. Đã bỏ
+bảng **Kết quả từng tuần**; chip lọc chỉ còn **Toàn bộ tuần** + **Tuần 1..N**
+theo đúng số tuần cấu hình, vẫn cho chọn khoảng ngày tùy ý trong phạm vi cấu
+hình. Trong **Thi đua cá nhân**, bấm vào từng thành viên mở popup **Chi tiết đơn**
+(gọi `GET /api/v1/analytics/fundraising/member-orders`, chỉ ADMIN xem mọi người,
+thành viên chỉ xem đơn của chính mình) liệt kê đơn đã nhận theo tuần đặt, sản
+phẩm thực nhận × giá, tổng doanh thu/số đơn/sản phẩm khớp hạng thành viên.
+Dòng sản phẩm thực nhận thiếu so với số đặt (kể cả nhận 0) được tô nền vàng
+kèm nhãn **Thiếu N** để dễ đối soát. Trang Đơn cấp hàng: bộ lọc ban + tìm kiếm
+được gom vào header từng panel thống kê (cùng dòng tiêu đề), bỏ các đoạn mô tả
+dài dư thừa ở các tab Đã nhận/Chưa đặt/Chưa đạt KPI/Quà tặng kèm; thanh lọc
+tuần + chọn tuần + lọc + nút xuất CSV nằm chung một dòng với tiêu đề panel
+(xuống dòng gọn ở màn nhỏ, giữ 1 dòng từ 1280px); thanh lọc tuần + tìm khách
+hàng của tab vận hành nằm cùng một dòng. Kiểm
+chứng: backend unit 9 pass (1 skip do thiếu TEST_DATABASE_URL); 41/41
+test tích hợp PostgreSQL trên database `xtn_test_codex` tạm (thêm kiểm tra doanh
+thu đơn duyệt Tuần 1 nhưng đặt Tuần 2 vào đúng Tuần 2, có `week.members` và
+`orderCount`; đã xóa database test sau khi chạy); frontend typecheck/lint/build
+pass; Playwright local với dữ liệu mẫu 1440px/390px xác nhận không còn panel
+Nguồn doanh thu, bấm ban trong Xếp hạng ban xổ bảng thành viên/tổng cộng đúng
+và thu gọn lại được, không tràn ngang, không lỗi console. Đã restart API local
+`:5000` và Vite `:5173` bằng code mới. Để kiểm tra
+bằng dữ liệu thật, đã kéo nguyên trạng 25 bảng / 3.772 dòng từ Neon production
+vào PostgreSQL local `xtn_local` (đối chiếu count từng bảng khớp; không ghi
+ngược production; backup `xtn_local` cũ ở
+`/tmp/opencode/xtn_local_backup_before_prod_import.dump`); gọi local API xác
+nhận tổng 22.588.000đ và Tuần 1/2/3 = 4.830.000 / 9.107.000 / 8.651.000đ, public
+vẫn không có `contribution`; Playwright local với tài khoản admin production
+xác nhận không còn panel Nguồn doanh thu, chip lọc chỉ còn Toàn bộ tuần/Tuần
+1..7, Tuần 2 bấm ban **Sự Kiện** xổ đúng thành viên/tổng cộng và bấm
+**Truyền Thông** xổ đúng Vũ Lê Thi Phúc; bấm từng thành viên mở popup chi tiết
+đơn (Hạnh Nhân tổng 3.166.000đ, Vũ Lê Thi Phúc Tuần 2 1.870.000đ/2 đơn); tài
+khoản thành viên chỉ xem được đơn của mình (bấm người khác báo chặn); mobile
+390px không tràn ngang, không lỗi console. Chưa deploy production, chờ kiểm tra
+local rồi push/deploy.
+
 Cập nhật 2026-12-24 (deploy trợ lý AI + Noel): đã push `main` đến `0c9bc57`
 (`7f53dc1` trang `/assistant` chỉ còn Sử dụng & hạn mức, `d04ddea` gọn nút hàng,
 `fc24935`/`0c9bc57` giữ SSE và tự phục hồi câu trả lời khi stream rớt). Deploy

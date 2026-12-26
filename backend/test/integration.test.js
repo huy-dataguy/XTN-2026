@@ -3063,6 +3063,72 @@ await t.test(
         .kpiAmount,
       100000,
     );
+    const weekMemberRow = fundraising.weeks[0].members.find(
+      (item) => item.memberId === weekMember.id,
+    );
+    assert.equal(weekMemberRow.revenue, 100000);
+    assert.equal(weekMemberRow.orderCount, 1);
+    const nextWeekOrder = await ok(
+      "/orders",
+      "POST",
+      {
+        items: [{ productId: weekProduct.id, quantity: 3 }],
+        orderWeekId: week2.id,
+      },
+      token,
+    );
+    const nextApproved = await ok(
+      `/orders/${nextWeekOrder.id}/status`,
+      "PUT",
+      { status: "APPROVED", version: 0 },
+      admin,
+    );
+    // Approved in the current week, but revenue follows the chosen week 2.
+    await ok(
+      `/orders/${nextWeekOrder.id}/receipts`,
+      "POST",
+      {
+        items: [{ productId: weekProduct.id, quantity: 3 }],
+        version: nextApproved.version,
+        effectiveAt: time(weekStart, 1),
+      },
+      admin,
+    );
+    const nextWeek = await ok(
+      `/analytics/fundraising?from=${nextStart}&to=${nextStart}`,
+      "GET",
+      undefined,
+      token,
+    );
+    const nextMemberRow = nextWeek.weeks[0].members.find(
+      (item) => item.memberId === weekMember.id,
+    );
+    assert.equal(nextMemberRow.revenue, 30000);
+    assert.equal(nextMemberRow.orderCount, 1);
+    const myOrders = await ok(
+      `/analytics/fundraising/member-orders?memberId=${weekMember.id}&from=${weekStart}&to=${weekStart}`,
+      "GET",
+      undefined,
+      token,
+    );
+    assert.equal(myOrders.totals.revenue, 100000);
+    assert.equal(myOrders.totals.orderCount, 1);
+    assert.equal(myOrders.orders.length, 1);
+    assert.equal(myOrders.orders[0].revenue, 100000);
+    assert.equal(myOrders.orders[0].items[0].productName, "Sản phẩm tuần cấu hình");
+    assert.equal(myOrders.orders[0].items[0].receivedQuantity, 10);
+    assert.equal("contribution" in myOrders.orders[0], false);
+    assert.equal(
+      (
+        await request(
+          `/analytics/fundraising/member-orders?memberId=${weekMember.id}&from=${weekStart}&to=${weekStart}`,
+          "GET",
+          undefined,
+          member,
+        )
+      ).status,
+      403,
+    );
     const pending = await ok(
       "/orders",
       "POST",

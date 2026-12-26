@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../shared/api";
@@ -6,13 +6,13 @@ import type {
   Fundraising,
   FundraisingGroup,
   FundraisingMember,
-  KpiOverview,
-  KpiPhase,
+  FundraisingMemberOrders,
   OrderWeek,
   User,
 } from "../shared/types";
 import {
   Badge,
+  Dialog,
   ErrorNotice,
   Icon,
   StatCard,
@@ -58,17 +58,379 @@ function dateRangeLabel(from: string, to: string) {
   )}`;
 }
 
+type GroupMemberSummary = {
+  memberId: string;
+  memberName: string;
+  revenue: number;
+  sold: number;
+  orderCount: number;
+  contribution: number | null;
+  periodIds: string[];
+};
+
+function OrderItemLines({
+  order,
+}: {
+  order: FundraisingMemberOrders["orders"][number];
+}) {
+  return (
+    <>
+      {order.items.map((item, index) => {
+        const missing = item.orderedQuantity - item.receivedQuantity;
+        return (
+          <div
+            className={`order-item-line ${missing > 0 ? "is-short" : ""}`}
+            key={`${order.orderId}-${item.productId}-${index}`}
+          >
+            <strong>
+              {item.productName}
+              {missing > 0 && (
+                <span className="order-short-tag">Thiếu {missing}</span>
+              )}
+            </strong>
+            <small>
+              {item.receivedQuantity}
+              {item.receivedQuantity !== item.orderedQuantity
+                ? `/${item.orderedQuantity}`
+                : ""}{" "}
+              × {money(item.price)} = {money(item.amount)}
+            </small>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function GroupOrdersDialog({
+  group,
+  members,
+  from,
+  to,
+  weekFrom,
+  weekTo,
+  showProfit,
+  onClose,
+}: {
+  group: FundraisingGroup;
+  members: GroupMemberSummary[];
+  from: string;
+  to: string;
+  weekFrom: string;
+  weekTo: string;
+  showProfit: boolean;
+  onClose: () => void;
+}) {
+  const ordersQuery = useQuery({
+    queryKey: [
+      "fundraising-group-orders",
+      group.group,
+      members.map((member) => `${member.memberId}:${member.periodIds.join(",")}`),
+      weekFrom,
+      weekTo,
+      from,
+      to,
+    ],
+    queryFn: async () => {
+      const perMember = await Promise.all(
+        members.map(async (member) => {
+          const data = await api<FundraisingMemberOrders>(
+            `/analytics/fundraising/member-orders?memberId=${encodeURIComponent(
+              member.memberId,
+            )}&from=${weekFrom}&to=${weekTo}&fromDate=${from}&toDate=${to}`,
+          );
+          const allowedPeriods = new Set(member.periodIds);
+          return data.orders
+            .filter((order) => allowedPeriods.has(order.periodId))
+            .map((order) => ({
+              memberId: member.memberId,
+              memberName: member.memberName,
+              order,
+            }));
+        }),
+      );
+      const orders = perMember.flat().sort(
+        (a, b) =>
+          a.memberName.localeCompare(b.memberName, "vi") ||
+          a.order.periodId.localeCompare(b.order.periodId) ||
+          +new Date(a.order.createdAt) - +new Date(b.order.createdAt) ||
+          a.order.orderId.localeCompare(b.order.orderId),
+      );
+      const totals = orders.reduce(
+        (sum, entry) => ({
+          revenue: sum.revenue + entry.order.revenue,
+          sold: sum.sold + entry.order.sold,
+          orderCount: sum.orderCount + 1,
+          contribution:
+            sum.contribution == null || entry.order.contribution == null
+              ? null
+              : sum.contribution + entry.order.contribution,
+        }),
+        {
+          revenue: 0,
+          sold: 0,
+          orderCount: 0,
+          contribution: 0 as number | null,
+        },
+      );
+      return { orders, totals };
+    },
+    enabled: members.length > 0,
+  });
+  const data = ordersQuery.data;
+  const totals = data?.totals || {
+    revenue: 0,
+    sold: 0,
+    orderCount: 0,
+    contribution: 0 as number | null,
+  };
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Tất cả đơn đã nhận của ${group.group}`}
+      wide
+    >
+      <div className="member-orders-summary">
+        <span>
+          <strong>{totals.orderCount}</strong> đơn đã nhận
+        </span>
+        <span>
+          <strong>{money(totals.revenue)}</strong> doanh thu
+        </span>
+        <span>
+          <strong>{totals.sold}</strong> sản phẩm
+        </span>
+        {showProfit && (
+          <span>
+            Lãi đóng góp <strong>{money(totals.contribution)}</strong>
+          </span>
+        )}
+      </div>
+      {ordersQuery.isPending ? (
+        <p className="loading" role="status">
+          Đang tải đơn của ban…
+        </p>
+      ) : ordersQuery.error ? (
+        <ErrorNotice
+          error={ordersQuery.error}
+          retry={() => void ordersQuery.refetch()}
+        />
+      ) : data && data.orders.length > 0 ? (
+        <div
+          className="table-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label={`Đơn của các thành viên ban ${group.group}`}
+        >
+          <table className="member-orders-table">
+            <thead>
+              <tr>
+                <th>Thành viên</th>
+                <th>Đơn / ngày</th>
+                <th>Tuần</th>
+                <th>Trạng thái</th>
+                <th>Sản phẩm thực nhận</th>
+                <th>Doanh thu</th>
+                {showProfit && <th>Lãi đóng góp</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {data.orders.map(({ memberId, memberName, order }) => (
+                <tr key={`${memberId}-${order.orderId}`}>
+                  <td>
+                    <strong>{memberName}</strong>
+                  </td>
+                  <td>
+                    <strong>#{order.orderId.slice(-6)}</strong>
+                    <small>Đặt {shortDate(order.createdAt)}</small>
+                    {order.approvedAt && (
+                      <small>Duyệt {shortDate(order.approvedAt)}</small>
+                    )}
+                  </td>
+                  <td>
+                    {order.orderWeekNumber != null
+                      ? `Tuần ${order.orderWeekNumber}`
+                      : `Tuần ${order.periodId}`}
+                  </td>
+                  <td>
+                    <Badge
+                      tone={
+                        order.status === "RECEIVED_SHORT" ? "amber" : "green"
+                      }
+                    >
+                      {order.status === "RECEIVED_SHORT"
+                        ? "Nhận thiếu"
+                        : "Đã nhận"}
+                    </Badge>
+                  </td>
+                  <td>
+                    <OrderItemLines order={order} />
+                  </td>
+                  <td>{money(order.revenue)}</td>
+                  {showProfit && <td>{money(order.contribution)}</td>}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Tổng cộng</th>
+                <th />
+                <th />
+                <th />
+                <th>{totals.sold} sản phẩm</th>
+                <th>{money(totals.revenue)}</th>
+                {showProfit && <th>{money(totals.contribution)}</th>}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">Chưa có đơn đã nhận trong phạm vi này.</p>
+      )}
+    </Dialog>
+  );
+}
+
+function GroupDetail({
+  group,
+  members,
+  showProfit,
+  onClose,
+  onSelectMember,
+  onShowAllOrders,
+}: {
+  group: FundraisingGroup;
+  members: GroupMemberSummary[];
+  showProfit: boolean;
+  onClose: () => void;
+  onSelectMember?: (member: { memberId: string; memberName: string }) => void;
+  onShowAllOrders?: () => void;
+}) {
+  return (
+    <div className="group-detail">
+      <div className="group-detail-head">
+        <div>
+          <strong>{group.group}</strong>
+        </div>
+        <div className="group-detail-actions">
+          {onShowAllOrders && members.length > 0 && (
+            <button type="button" className="btn sm" onClick={onShowAllOrders}>
+              Xem tất cả đơn của ban
+            </button>
+          )}
+          <button type="button" className="btn sm ghost" onClick={onClose}>
+            Thu gọn
+          </button>
+        </div>
+      </div>
+      {members.length > 0 ? (
+        <div
+          className="table-wrap"
+          tabIndex={0}
+          role="region"
+          aria-label={`Thành viên ban ${group.group}`}
+        >
+          <table>
+            <thead>
+              <tr>
+                <th>Thành viên</th>
+                <th>Doanh thu</th>
+                <th>Số đơn</th>
+                <th>Sản phẩm</th>
+                {showProfit && <th>Lãi đóng góp</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((member) => (
+                <tr
+                  key={member.memberId}
+                  className={onSelectMember ? "is-clickable-row" : undefined}
+                  role={onSelectMember ? "button" : undefined}
+                  tabIndex={onSelectMember ? 0 : undefined}
+                  title={
+                    onSelectMember
+                      ? "Bấm để xem chi tiết đơn của thành viên"
+                      : undefined
+                  }
+                  onClick={
+                    onSelectMember ? () => onSelectMember(member) : undefined
+                  }
+                  onKeyDown={
+                    onSelectMember
+                      ? (event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            onSelectMember(member);
+                          }
+                        }
+                      : undefined
+                  }
+                >
+                  <td>
+                    <strong>{member.memberName}</strong>
+                  </td>
+                  <td>{money(member.revenue)}</td>
+                  <td>{member.orderCount}</td>
+                  <td>{member.sold}</td>
+                  {showProfit && <td>{money(member.contribution)}</td>}
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>Tổng cộng</th>
+                <th>{money(group.revenue)}</th>
+                <th>{group.orderCount ?? 0}</th>
+                <th>{group.sold}</th>
+                {showProfit && <th>{money(group.contribution)}</th>}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      ) : (
+        <p className="muted">Chưa có phát sinh trong ban này.</p>
+      )}
+    </div>
+  );
+}
+
 function GroupBoard({
   groups,
+  weeks,
   myGroup,
   periodLabel,
   showProfit,
+  from,
+  to,
+  weekFrom,
+  weekTo,
+  selfId,
+  allowOrders,
+  canViewAllOrders,
 }: {
   groups: FundraisingGroup[];
+  weeks: Fundraising["weeks"];
   myGroup: string;
   periodLabel: string;
   showProfit: boolean;
+  from: string;
+  to: string;
+  weekFrom: string;
+  weekTo: string;
+  selfId: string;
+  allowOrders: boolean;
+  canViewAllOrders: boolean;
 }) {
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [orderMember, setOrderMember] = useState<{
+    memberId: string;
+    memberName: string;
+  } | null>(null);
+  const [groupOrders, setGroupOrders] = useState<FundraisingGroup | null>(
+    null,
+  );
   const max = groups.reduce(
     (value, group) => Math.max(value, group.revenue),
     0,
@@ -85,6 +447,62 @@ function GroupBoard({
     (sum, group) => sum + group.participatingMembers,
     0,
   );
+  const expandedGroup = groups.some((group) => group.group === openGroup)
+    ? openGroup
+    : null;
+  const expandedPodium = podium.find(
+    (group) => group.group === expandedGroup,
+  );
+  const expandedRest = rest.find((group) => group.group === expandedGroup);
+  const membersByGroup = useMemo(() => {
+    const grouped = new Map<
+      string,
+      Map<string, GroupMemberSummary>
+    >();
+    for (const week of weeks) {
+      for (const member of week.members || []) {
+        if (member.revenue <= 0) continue;
+        let groupMembers = grouped.get(member.group);
+        if (!groupMembers) {
+          groupMembers = new Map();
+          grouped.set(member.group, groupMembers);
+        }
+        const current = groupMembers.get(member.memberId) || {
+          memberId: member.memberId,
+          memberName: member.memberName,
+          revenue: 0,
+          sold: 0,
+          orderCount: 0,
+          contribution: 0 as number | null,
+          periodIds: [],
+        };
+        current.revenue += member.revenue;
+        current.sold += member.sold;
+        current.orderCount += member.orderCount || 0;
+        current.contribution =
+          current.contribution == null || member.contribution == null
+            ? null
+            : current.contribution + member.contribution;
+        if (!current.periodIds.includes(week.periodId))
+          current.periodIds.push(week.periodId);
+        groupMembers.set(member.memberId, current);
+      }
+    }
+    const result = new Map<string, GroupMemberSummary[]>();
+    for (const [group, rows] of grouped) {
+      result.set(
+        group,
+        [...rows.values()].sort(
+          (a, b) =>
+            b.revenue - a.revenue ||
+            a.memberName.localeCompare(b.memberName, "vi"),
+        ),
+      );
+    }
+    return result;
+  }, [weeks]);
+  const toggleGroup = (group: string) =>
+    setOpenGroup((current) => (current === group ? null : group));
 
   return (
     <section className="panel leaderboard-panel">
@@ -93,7 +511,8 @@ function GroupBoard({
           <span className="eyebrow">Thi đua tập thể</span>
           <h2>Xếp hạng ban</h2>
           <small>
-            {periodLabel} · {groups.length} ban · xếp theo doanh thu
+            {periodLabel} · {groups.length} ban · xếp theo doanh thu · bấm ban
+            để xem thành viên
           </small>
         </div>
         <ParticipationRing
@@ -122,19 +541,58 @@ function GroupBoard({
                 max={max}
                 mine={group.group === myGroup}
                 showProfit={showProfit}
+                expanded={group.group === expandedGroup}
+                onSelect={() => toggleGroup(group.group)}
               />
             ))}
           </div>
+          {expandedPodium && (
+            <GroupDetail
+              group={expandedPodium}
+              members={membersByGroup.get(expandedPodium.group) || []}
+              showProfit={showProfit}
+              onClose={() => setOpenGroup(null)}
+              onSelectMember={
+                allowOrders ? (member) => setOrderMember(member) : undefined
+              }
+              onShowAllOrders={
+                allowOrders && canViewAllOrders
+                  ? () => setGroupOrders(expandedPodium)
+                  : undefined
+              }
+            />
+          )}
           {rest.length > 0 && (
             <div className="rank-chart">
               {rest.map((group) => (
-                <GroupRankRow
-                  key={group.group}
-                  group={group}
-                  max={max}
-                  mine={group.group === myGroup}
-                  showProfit={showProfit}
-                />
+                <Fragment key={group.group}>
+                  <GroupRankRow
+                    group={group}
+                    max={max}
+                    mine={group.group === myGroup}
+                    showProfit={showProfit}
+                    expanded={group.group === expandedGroup}
+                    onSelect={() => toggleGroup(group.group)}
+                  />
+                  {expandedRest?.group === group.group && (
+                    <GroupDetail
+                      group={group}
+                      members={membersByGroup.get(group.group) || []}
+                      showProfit={showProfit}
+                      onClose={() => setOpenGroup(null)}
+                      onSelectMember={
+                        allowOrders
+                          ? (member) => setOrderMember(member)
+                          : undefined
+                      }
+                      onShowAllOrders={
+                        allowOrders && canViewAllOrders
+                          ? () => setGroupOrders(group)
+                          : undefined
+                      }
+                    />
+                  )}
+                </Fragment>
               ))}
             </div>
           )}
@@ -164,7 +622,185 @@ function GroupBoard({
       {!groups.length && (
         <p className="muted">Chưa có kết quả trong phạm vi này.</p>
       )}
+      {orderMember && (
+        <MemberOrdersDialog
+          member={orderMember}
+          canViewOrders={
+            allowOrders &&
+            (canViewAllOrders || orderMember.memberId === selfId)
+          }
+          from={from}
+          to={to}
+          weekFrom={weekFrom}
+          weekTo={weekTo}
+          showProfit={showProfit}
+          onClose={() => setOrderMember(null)}
+        />
+      )}
+      {groupOrders && (
+        <GroupOrdersDialog
+          group={groupOrders}
+          members={membersByGroup.get(groupOrders.group) || []}
+          from={from}
+          to={to}
+          weekFrom={weekFrom}
+          weekTo={weekTo}
+          showProfit={showProfit}
+          onClose={() => setGroupOrders(null)}
+        />
+      )}
     </section>
+  );
+}
+
+function MemberOrdersDialog({
+  member,
+  canViewOrders,
+  from,
+  to,
+  weekFrom,
+  weekTo,
+  showProfit,
+  onClose,
+}: {
+  member: { memberId: string; memberName: string };
+  canViewOrders: boolean;
+  from: string;
+  to: string;
+  weekFrom: string;
+  weekTo: string;
+  showProfit: boolean;
+  onClose: () => void;
+}) {
+  const ordersQuery = useQuery({
+    queryKey: [
+      "fundraising-member-orders",
+      member.memberId,
+      weekFrom,
+      weekTo,
+      from,
+      to,
+    ],
+    queryFn: () =>
+      api<FundraisingMemberOrders>(
+        `/analytics/fundraising/member-orders?memberId=${encodeURIComponent(
+          member.memberId,
+        )}&from=${weekFrom}&to=${weekTo}&fromDate=${from}&toDate=${to}`,
+      ),
+    enabled: canViewOrders,
+  });
+  const data = ordersQuery.data;
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Chi tiết đơn của ${member.memberName}`}
+      wide
+    >
+      {!canViewOrders ? (
+        <p className="muted">
+          Bạn chỉ xem được chi tiết đơn của chính mình.
+        </p>
+      ) : ordersQuery.isPending ? (
+        <p className="loading" role="status">
+          Đang tải chi tiết đơn…
+        </p>
+      ) : ordersQuery.error ? (
+        <ErrorNotice
+          error={ordersQuery.error}
+          retry={() => void ordersQuery.refetch()}
+        />
+      ) : data ? (
+        <>
+          <div className="member-orders-summary">
+            <span>
+              <strong>{data.totals.orderCount}</strong> đơn đã nhận
+            </span>
+            <span>
+              <strong>{money(data.totals.revenue)}</strong> doanh thu
+            </span>
+            <span>
+              <strong>{data.totals.sold}</strong> sản phẩm
+            </span>
+            {showProfit && (
+              <span>
+                Lãi đóng góp <strong>{money(data.totals.contribution)}</strong>
+              </span>
+            )}
+          </div>
+          {data.orders.length === 0 ? (
+            <p className="muted">Không có đơn đã nhận trong phạm vi này.</p>
+          ) : (
+            <div
+              className="table-wrap"
+              tabIndex={0}
+              role="region"
+              aria-label={`Danh sách đơn của ${member.memberName}`}
+            >
+              <table className="member-orders-table">
+                <thead>
+                  <tr>
+                    <th>Đơn / ngày</th>
+                    <th>Tuần</th>
+                    <th>Trạng thái</th>
+                    <th>Sản phẩm thực nhận</th>
+                    <th>Doanh thu</th>
+                    {showProfit && <th>Lãi đóng góp</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.orders.map((order) => (
+                    <tr key={order.orderId}>
+                      <td>
+                        <strong>#{order.orderId.slice(-6)}</strong>
+                        <small>Đặt {shortDate(order.createdAt)}</small>
+                        {order.approvedAt && (
+                          <small>Duyệt {shortDate(order.approvedAt)}</small>
+                        )}
+                      </td>
+                      <td>
+                        {order.orderWeekNumber != null
+                          ? `Tuần ${order.orderWeekNumber}`
+                          : `Tuần ${order.periodId}`}
+                      </td>
+                      <td>
+                        <Badge
+                          tone={
+                            order.status === "RECEIVED_SHORT"
+                              ? "amber"
+                              : "green"
+                          }
+                        >
+                          {order.status === "RECEIVED_SHORT"
+                            ? "Nhận thiếu"
+                            : "Đã nhận"}
+                        </Badge>
+                      </td>
+                      <td>
+                        <OrderItemLines order={order} />
+                      </td>
+                      <td>{money(order.revenue)}</td>
+                      {showProfit && <td>{money(order.contribution)}</td>}
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th>Tổng cộng</th>
+                    <th />
+                    <th />
+                    <th>{data.totals.sold} sản phẩm</th>
+                    <th>{money(data.totals.revenue)}</th>
+                    {showProfit && <th>{money(data.totals.contribution)}</th>}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+        </>
+      ) : null}
+    </Dialog>
   );
 }
 
@@ -174,16 +810,30 @@ function MemberBoard({
   view,
   periodLabel,
   showProfit,
+  from,
+  to,
+  weekFrom,
+  weekTo,
+  allowOrders,
+  canViewAllOrders,
 }: {
   members: FundraisingMember[];
   selfId: string;
   view: "week" | "phase";
   periodLabel: string;
   showProfit: boolean;
+  from: string;
+  to: string;
+  weekFrom: string;
+  weekTo: string;
+  allowOrders: boolean;
+  canViewAllOrders: boolean;
 }) {
   const [search, setSearch] = useState("");
   const [groupFilter, setGroupFilter] = useState("ALL");
   const [expanded, setExpanded] = useState(false);
+  const [selectedMember, setSelectedMember] =
+    useState<FundraisingMember | null>(null);
   const maxRevenue = members.reduce(
     (max, member) => Math.max(max, member.revenue),
     0,
@@ -303,6 +953,9 @@ function MemberBoard({
               place={index + 1}
               selfId={selfId}
               maxRevenue={maxRevenue}
+              onSelect={
+                allowOrders ? () => setSelectedMember(member) : undefined
+              }
             />
           ))}
         </div>
@@ -318,6 +971,9 @@ function MemberBoard({
               view={view}
               maxRevenue={maxRevenue}
               showProfit={showProfit}
+              onSelect={
+                allowOrders ? () => setSelectedMember(member) : undefined
+              }
             />
           ))}
         </div>
@@ -362,6 +1018,9 @@ function MemberBoard({
               maxRevenue={maxRevenue}
               idle
               showProfit={showProfit}
+              onSelect={
+                allowOrders ? () => setSelectedMember(member) : undefined
+              }
             />
           ))}
         </>
@@ -412,6 +1071,21 @@ function MemberBoard({
       {filteredMembers.length === 0 && (
         <p className="muted">Không có thành viên phù hợp.</p>
       )}
+      {selectedMember && (
+        <MemberOrdersDialog
+          member={selectedMember}
+          canViewOrders={
+            allowOrders &&
+            (canViewAllOrders || selectedMember.memberId === selfId)
+          }
+          from={from}
+          to={to}
+          weekFrom={weekFrom}
+          weekTo={weekTo}
+          showProfit={showProfit}
+          onClose={() => setSelectedMember(null)}
+        />
+      )}
     </section>
   );
 }
@@ -424,7 +1098,6 @@ export default function Fundraising({
   publicView?: boolean;
 }) {
   const [params, setParams] = useSearchParams();
-  const current = monday();
   const weeksQuery = useQuery({
     queryKey: ["fundraising-order-weeks", publicView ? "public" : "private"],
     queryFn: () =>
@@ -436,15 +1109,11 @@ export default function Fundraising({
     staleTime: 60000,
   });
   const configuredWeeks = weeksQuery.data?.items || [];
-  const configuredDefaultWeeks =
-    configuredWeeks.length > DEFAULT_WEEKS
-      ? configuredWeeks.slice(-DEFAULT_WEEKS)
-      : configuredWeeks;
-  const defaultFrom = configuredDefaultWeeks.length
-    ? configuredDefaultWeeks[0].startDate
+  const defaultFrom = configuredWeeks.length
+    ? configuredWeeks[0].startDate
     : addDays(FIRST_WEEK, -(DEFAULT_WEEKS - 1) * 7);
-  const defaultTo = configuredDefaultWeeks.length
-    ? configuredDefaultWeeks[configuredDefaultWeeks.length - 1].endDate
+  const defaultTo = configuredWeeks.length
+    ? configuredWeeks[configuredWeeks.length - 1].endDate
     : addDays(FIRST_WEEK, 6);
   const legacyView = params.get("view");
   const fromParam = params.get("from");
@@ -493,12 +1162,6 @@ export default function Fundraising({
       ),
     enabled: !weeksQuery.isPending,
   });
-  const kpiQuery = useQuery({
-    queryKey: ["kpi", current],
-    queryFn: () => api<KpiOverview>(`/kpi?from=${current}`),
-    enabled: !publicView,
-  });
-
   const data = query.data;
   const totals = data?.totals;
   const groups = useMemo(() => data?.groups || [], [data]);
@@ -549,8 +1212,6 @@ export default function Fundraising({
     !!data?.coverage.firstPeriodId &&
     normalizeWeek(data.coverage.firstPeriodId) < earliestCap;
   const isAllData = from === allFrom && to === allTo;
-  const isDefaultRange = from === defaultFrom && to === defaultTo;
-  const isCurrentWeek = from === current && to === addDays(current, 6);
   const isSingleWeek =
     weekFrom === from && to === addDays(from, 6);
   const configuredWeekFor = (startDate: string) =>
@@ -573,8 +1234,8 @@ export default function Fundraising({
         : `Tuần ${rangeStartWeek.weekNumber} – Tuần ${rangeEndWeek.weekNumber}`
       : null;
   const singleWeek = isSingleWeek ? configuredWeekFor(from) : null;
-  const periodLabel = isDefaultRange
-    ? `7 tuần${configuredRangeLabel ? ` · ${configuredRangeLabel}` : ""} · ${dateRangeLabel(from, to)}`
+  const periodLabel = isAllData
+    ? `Toàn bộ tuần${configuredRangeLabel ? ` · ${configuredRangeLabel}` : ""} · ${dateRangeLabel(from, to)}`
     : isSingleWeek
       ? singleWeek?.weekNumber != null
         ? `Tuần ${singleWeek.weekNumber} · ${dateRangeLabel(from, to)}`
@@ -582,15 +1243,6 @@ export default function Fundraising({
       : configuredRangeLabel
         ? `Giai đoạn ${configuredRangeLabel} · ${dateRangeLabel(from, to)}`
         : `Giai đoạn ${dateRangeLabel(from, to)}`;
-  const phaseOptions = (kpiQuery.data?.phases || [])
-    .filter((phase) => phase.startPeriod <= current)
-    .sort((a, b) => a.startPeriod.localeCompare(b.startPeriod));
-  const selectedPhase = isAllData
-    ? undefined
-    : phaseOptions.find((phase) => {
-        const end = phase.endPeriod > current ? current : phase.endPeriod;
-        return phase.startPeriod === weekFrom && end === weekTo;
-      });
   const selfIndex = members.findIndex((member) => member.memberId === user.id);
   const aboveSelf = selfIndex > 0 ? members[selfIndex - 1] : null;
   const groupIndex = groups.findIndex((group) => group.group === myGroupName);
@@ -615,15 +1267,7 @@ export default function Fundraising({
       return next;
     });
   };
-  const chooseDefault = () => setRange(defaultFrom, defaultTo);
-  const chooseCurrentWeek = () =>
-    setRange(current, addDays(current, 6));
   const chooseAll = () => setRange(allFrom, allTo);
-  const choosePhase = (phase: KpiPhase) => {
-    const end = phase.endPeriod > current ? current : phase.endPeriod;
-    if (phase.startPeriod > end) return;
-    setRange(phase.startPeriod, addDays(end, 6));
-  };
   const changeFrom = (value: string) => {
     if (!isDateValue(value)) return;
     setRange(value, value > to ? value : to);
@@ -652,7 +1296,6 @@ export default function Fundraising({
           </h1>
           <p>
             {periodLabel}
-            {data?.provisional ? " · Số liệu tạm thời" : ""}
             {publicView ? " · Chỉ đọc" : ""}
           </p>
         </div>
@@ -672,6 +1315,8 @@ export default function Fundraising({
               type="date"
               aria-label="Từ ngày"
               value={from}
+              min={configuredStart}
+              max={configuredEnd}
               onChange={(event) => changeFrom(event.target.value)}
             />
             <span className="range-dash">–</span>
@@ -679,6 +1324,7 @@ export default function Fundraising({
               type="date"
               aria-label="Đến ngày"
               min={from}
+              max={configuredEnd}
               value={to}
               onChange={(event) => changeTo(event.target.value)}
             />
@@ -689,24 +1335,10 @@ export default function Fundraising({
       <div className="chip-row">
         <button
           type="button"
-          className={`chip ${isDefaultRange ? "active" : ""}`}
-          onClick={chooseDefault}
-        >
-          7 tuần
-        </button>
-        <button
-          type="button"
-          className={`chip ${isCurrentWeek ? "active" : ""}`}
-          onClick={chooseCurrentWeek}
-        >
-          Tuần này
-        </button>
-        <button
-          type="button"
           className={`chip ${isAllData ? "active" : ""}`}
           onClick={chooseAll}
         >
-          Toàn bộ dữ liệu
+          Toàn bộ tuần
         </button>
         {(configuredWeeks.length ? configuredWeeks : data?.orderWeeks || []).map((week) => (
           <button
@@ -721,20 +1353,6 @@ export default function Fundraising({
             Tuần {week.weekNumber}
           </button>
         ))}
-        {phaseOptions.map((phase) => {
-          const end = phase.endPeriod > current ? current : phase.endPeriod;
-          return (
-            <button
-              type="button"
-              key={phase.id}
-              className={`chip ${selectedPhase?.id === phase.id ? "active" : ""}`}
-              onClick={() => choosePhase(phase)}
-              title={phase.reason}
-            >
-              {dateRangeLabel(phase.startPeriod, addDays(end, 6))}
-            </button>
-          );
-        })}
       </div>
 
       {query.isPending && (
@@ -751,12 +1369,6 @@ export default function Fundraising({
             <div className="notice">
               Giai đoạn dài hơn {MAX_PHASE_WEEKS} tuần; đang hiển thị{" "}
               {MAX_PHASE_WEEKS} tuần gần nhất.
-            </div>
-          )}
-          {data.provisional && (
-            <div className="notice">
-              Có tuần đang mở hoặc thành viên chưa chốt; kết quả có thể thay
-              đổi sau khi đơn được giao thành công.
             </div>
           )}
 
@@ -845,115 +1457,19 @@ export default function Fundraising({
             </section>
           )}
 
-          {data.weeks.length > 1 && (
-            <section className="panel">
-              <div className="section-head">
-                <h2>Kết quả từng tuần</h2>
-                <small>
-                  {data.weeks.length} tuần · xếp hạng ban trong tuần
-                </small>
-              </div>
-              <div
-                className="table-wrap"
-                tabIndex={0}
-                role="region"
-                aria-label="Kết quả gây quỹ từng tuần"
-              >
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Tuần</th>
-                      <th>Doanh thu</th>
-                      {showProfit && <th>Lãi đóng góp</th>}
-                      <th>Đã bán</th>
-                      <th>Ban dẫn đầu</th>
-                      <th>Thành viên</th>
-                      <th />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.weeks.map((week) => {
-                      const topGroup = week.groups.find(
-                        (group) => group.rank === 1,
-                      );
-                      return (
-                        <tr key={week.periodId}>
-                          <td>
-                            <strong>
-                              {week.weekNumber != null
-                                ? `Tuần ${week.weekNumber}`
-                                : week.periodId}
-                            </strong>
-                            <small>
-                              {week.weekStartDate && week.weekEndDate
-                                ? dateRangeLabel(
-                                    week.weekStartDate,
-                                    week.weekEndDate,
-                                  )
-                                : dateRangeLabel(
-                                    week.periodId,
-                                    addDays(week.periodId, 6),
-                                  )}
-                              {" · "}
-                              <Badge
-                                tone={
-                                  week.status === "CLOSED" ? "gray" : "amber"
-                                }
-                              >
-                                {week.status === "CLOSED"
-                                  ? "Đã khóa"
-                                  : "Đang mở"}
-                              </Badge>
-                            </small>
-                          </td>
-                          <td>{money(week.totals.revenue)}</td>
-                          {showProfit && (
-                            <td>{money(week.totals.contribution)}</td>
-                          )}
-                          <td>{week.totals.sold} sản phẩm</td>
-                          <td>
-                            {topGroup ? topGroup.group : "—"}
-                            {topGroup && (
-                              <small>{money(topGroup.revenue)}</small>
-                            )}
-                          </td>
-                          <td>
-                            {week.totals.participatingMembers}/
-                            {week.totals.eligibleMembers} có phát sinh
-                            {week.totals.incompleteMembers > 0 && (
-                              <small>
-                                {week.totals.incompleteMembers} chưa chốt
-                              </small>
-                            )}
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              className="btn sm ghost"
-                              onClick={() =>
-                                setRange(
-                                  week.periodId,
-                                  addDays(week.periodId, 6),
-                                )
-                              }
-                            >
-                              Xem tuần
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-
           <GroupBoard
             groups={groups}
+            weeks={data.weeks}
             myGroup={myGroupName}
             periodLabel={periodLabel}
             showProfit={showProfit}
+            from={from}
+            to={to}
+            weekFrom={weekFrom}
+            weekTo={weekTo}
+            selfId={user.id}
+            allowOrders={!publicView}
+            canViewAllOrders={!publicView && user.role === "ADMIN"}
           />
 
           <MemberBoard
@@ -962,13 +1478,20 @@ export default function Fundraising({
             view={data.weeks.length > 1 ? "phase" : "week"}
             periodLabel={periodLabel}
             showProfit={showProfit}
+            from={from}
+            to={to}
+            weekFrom={weekFrom}
+            weekTo={weekTo}
+            allowOrders={!publicView}
+            canViewAllOrders={!publicView && user.role === "ADMIN"}
           />
 
           <p className="fine-print">
             KPI tính theo giá trị đơn đã duyệt; xếp hạng theo doanh thu đơn đã
-            giao thành công, bằng doanh thu thì đồng hạng. Ban được tính theo
-            nhóm tại từng tuần, thành viên đổi ban có thể xuất hiện ở nhiều ban
-            trong giai đoạn.
+            giao thành công, bằng doanh thu thì đồng hạng. Doanh thu tính theo
+            số lượng thực nhận × giá bán và gán vào tuần đặt hàng đã chọn của
+            đơn. Ban được tính theo nhóm tại từng tuần, thành viên đổi ban có
+            thể xuất hiện ở nhiều ban trong giai đoạn.
             {showProfit
               ? " Lãi đóng góp tính trên đơn đã giao; chưa gồm chi phí tại kho trung tâm, hoa hồng và chi phí vận hành."
               : ""}

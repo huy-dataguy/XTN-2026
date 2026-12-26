@@ -515,6 +515,7 @@ export interface FundraisingGroup {
   revenue: number;
   kpiAmount: number;
   sold: number;
+  orderCount?: number;
   contribution?: number | null;
   targetRevenue: number;
   achievement: number | null;
@@ -533,6 +534,7 @@ export interface FundraisingMember {
   revenue: number;
   kpiAmount: number;
   sold: number;
+  orderCount?: number;
   contribution?: number | null;
   targetRevenue: number;
   achievement: number | null;
@@ -543,10 +545,23 @@ export interface FundraisingMember {
   lastActivePeriodId: string | null;
   rank: number | null;
 }
+export interface FundraisingWeekMember {
+  memberId: string;
+  memberName: string;
+  group: string;
+  revenue: number;
+  kpiAmount: number;
+  sold: number;
+  orderCount?: number;
+  contribution?: number | null;
+  complete: boolean;
+  activity: boolean;
+}
 export interface FundraisingTotals {
   revenue: number;
   kpiAmount: number;
   sold: number;
+  orderCount?: number;
   contribution?: number | null;
   targetRevenue: number;
   achievement: number | null;
@@ -566,6 +581,41 @@ export interface FundraisingWeek {
   provisional: boolean;
   totals: FundraisingTotals;
   groups: FundraisingGroup[];
+  members?: FundraisingWeekMember[];
+}
+export interface FundraisingOrderItem {
+  productId: string;
+  productName: string;
+  orderedQuantity: number;
+  receivedQuantity: number;
+  price: number;
+  amount: number;
+}
+export interface FundraisingMemberOrder {
+  orderId: string;
+  periodId: string;
+  status: "RECEIVED" | "RECEIVED_SHORT";
+  orderWeekNumber: number | null;
+  createdAt: string;
+  approvedAt: string | null;
+  revenue: number;
+  sold: number;
+  contribution?: number | null;
+  items: FundraisingOrderItem[];
+}
+export interface FundraisingMemberOrders {
+  memberId: string;
+  from: string;
+  to: string;
+  fromDate: string;
+  toDate: string;
+  totals: {
+    revenue: number;
+    sold: number;
+    orderCount: number;
+    contribution?: number | null;
+  };
+  orders: FundraisingMemberOrder[];
 }
 export interface Fundraising {
   from: string;
