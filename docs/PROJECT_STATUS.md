@@ -54,8 +54,18 @@ xác nhận không còn panel Nguồn doanh thu, chip lọc chỉ còn Toàn b�
 **Truyền Thông** xổ đúng Vũ Lê Thi Phúc; bấm từng thành viên mở popup chi tiết
 đơn (Hạnh Nhân tổng 3.166.000đ, Vũ Lê Thi Phúc Tuần 2 1.870.000đ/2 đơn); tài
 khoản thành viên chỉ xem được đơn của mình (bấm người khác báo chặn); mobile
-390px không tràn ngang, không lỗi console. Chưa deploy production, chờ kiểm tra
-local rồi push/deploy.
+390px không tràn ngang, không lỗi console. Đã commit `74a8708` và push `main`;
+deploy production ngày 2026-12-26: API
+`https://xtn-api.vercel.app` (`dpl_4LUwNy15e8SRt4vKPbkNBnnyqLxA`, migration
+`schema-ready` 25 bảng), web `https://volunteer-vovinam-hcmute.vercel.app`
+(`dpl_3GpUitfYT6hebLzC4dmGbFLECA7k`). Smoke production: `/health/ready` ready;
+`/public/fundraising` trả tổng 22.588.000đ, 88 đơn, 2.229 sản phẩm, Tuần
+1/2/3 = 4.830.000 / 9.107.000 / 8.651.000đ, public không có `contribution`;
+Playwright production với admin xác nhận trang chủ không còn Nguồn doanh thu /
+Kết quả từng tuần, chip Toàn bộ tuần + Tuần 1..7, Tuần 2 = 9.107.000đ, bấm ban
+Tài Chính mở 7 đơn/1.873.000đ, popup Hạnh Nhân 3 đơn, `/orders` tab Đã nhận có
+week picker + nút Xuất CSV cùng header, mobile 390px không tràn ngang/không lỗi
+console.
 
 Cập nhật 2026-12-24 (deploy trợ lý AI + Noel): đã push `main` đến `0c9bc57`
 (`7f53dc1` trang `/assistant` chỉ còn Sử dụng & hạn mức, `d04ddea` gọn nút hàng,
