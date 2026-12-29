@@ -6,8 +6,10 @@ Môi trường production thứ 2, tách hoàn toàn khỏi production thật (2
 - API: https://xtn-demo-api.vercel.app (Vercel project `xtn-demo-api`)
 - DB: Neon project `xtn-demo` (`mute-tree-67062668`, `aws-ap-southeast-1`),
   database `neondb` riêng, không chứa dữ liệu production.
-- Tài khoản demo: `demo-admin` (ADMIN) và `demo-member` (DISTRIBUTOR); mật khẩu
-  và `DATABASE_URL`/`JWT_SECRET` lưu ở `.local/showcase/` (không commit).
+- Tài khoản demo: `demo-admin` (ADMIN) và `demo-member` (DISTRIBUTOR), mật khẩu
+  `XtnShowcase2026!`; hiển thị ngay trên trang đăng nhập và bấm để đăng nhập
+  nhanh (`VITE_DEMO_LOGIN=true`, chỉ bật trên bản demo). `DATABASE_URL`/`JWT_SECRET`
+  lưu ở `.local/showcase/` (không commit).
 - Dữ liệu demo là dữ liệu tổng hợp (10 sản phẩm, 4 quà tặng kèm, 8 thành viên,
   29 đơn ở tuần 1–4, KPI 300.000đ/tuần, 3 công việc, 4 giao dịch quỹ).
 - Cô lập: `DATABASE_URL` và `JWT_SECRET` riêng; `CORS_ORIGINS` chỉ mở cho web demo;

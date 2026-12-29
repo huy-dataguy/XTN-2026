@@ -3192,6 +3192,41 @@ td small {
   margin-top: 12px;
   min-height: 46px;
 }
+.demo-login {
+  margin: 14px 0 4px;
+  padding: 12px 14px;
+  border: 1px solid #cfe0d2;
+  border-radius: 12px;
+  background: #f4f9f4;
+  font-size: 13px;
+}
+.demo-login > p {
+  margin: 4px 0 8px;
+  line-height: 1.45;
+}
+.demo-login-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid #e1ece2;
+}
+.demo-login-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.demo-login code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: #174a2e;
+  background: #e8f1e8;
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+.demo-login .btn {
+  flex-shrink: 0;
+}
 
 /* Logs */
 .log-tabs {
