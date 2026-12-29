@@ -666,7 +666,11 @@ function HistoryPanel({
   );
 }
 
-export default function AssistantWidget() {
+export default function AssistantWidget({
+  suspended = false,
+}: {
+  suspended?: boolean;
+}) {
   const state = useAssistantState();
   const actions = useAssistantActions();
   const [draft, setDraft] = useState("");
@@ -676,6 +680,7 @@ export default function AssistantWidget() {
   const isAdmin = state.user.role === "ADMIN";
   const maxChars = state.usage?.maxMessageChars || 2500;
   const quotaExhausted =
+    !suspended &&
     !!state.usage &&
     (state.usage.remainingRequests <= 0 || state.usage.remainingTokens <= 0);
 
@@ -730,7 +735,8 @@ export default function AssistantWidget() {
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     const text = draft.trim();
-    if (!text || state.sending || state.historyLoading || quotaExhausted) return;
+    if (suspended || !text || state.sending || state.historyLoading || quotaExhausted)
+      return;
     setDraft("");
     if (textareaRef.current) textareaRef.current.style.height = "auto";
     void actions.sendMessage(text);
@@ -760,10 +766,13 @@ export default function AssistantWidget() {
           <div>
             <strong>Trợ lý XTN</strong>
             <small title="Số người đang mở trợ lý trong 30 giây gần nhất">
-              {isAdmin ? "Chủ cửa hàng" : "Thành viên"} ·{" "}
-              {state.onlineUsers != null
-                ? `${state.onlineUsers} người đang chat`
-                : "chỉ hỗ trợ nghiệp vụ XTN"}
+              {suspended
+                ? "Dịch vụ AI đang tạm ngưng"
+                : `${isAdmin ? "Chủ cửa hàng" : "Thành viên"} · ${
+                    state.onlineUsers != null
+                      ? `${state.onlineUsers} người đang chat`
+                      : "chỉ hỗ trợ nghiệp vụ XTN"
+                  }`}
             </small>
           </div>
         </div>
@@ -773,6 +782,7 @@ export default function AssistantWidget() {
             className="ai-icon-btn"
             title="Cuộc trò chuyện mới"
             aria-label="Cuộc trò chuyện mới"
+            disabled={suspended}
             onClick={() => {
               setShowHistory(false);
               setDraft("");
@@ -788,6 +798,7 @@ export default function AssistantWidget() {
             title="Lịch sử hội thoại"
             aria-label="Lịch sử hội thoại"
             aria-pressed={showHistory}
+            disabled={suspended}
             onClick={() => setShowHistory((value) => !value)}
           >
             <HistoryIcon size={18} />
@@ -811,7 +822,16 @@ export default function AssistantWidget() {
         <HistoryPanel onClose={() => setShowHistory(false)} />
       ) : (
         <>
-          {state.serviceError && (
+          {suspended && (
+            <div className="ai-banner warn" role="status">
+              <AlertIcon size={16} />
+              <span>
+                Dịch vụ AI đang tạm ngưng. Bạn vẫn có thể sử dụng các chức năng
+                khác bình thường.
+              </span>
+            </div>
+          )}
+          {state.serviceError && !suspended && (
             <div className="ai-banner error" role="alert">
               <AlertIcon size={16} />
               <span>{state.serviceError}</span>
@@ -827,7 +847,19 @@ export default function AssistantWidget() {
             </div>
           )}
           <div className="ai-messages" ref={messagesRef}>
-            {state.historyLoading ? (
+            {suspended ? (
+              <div className="ai-empty">
+                <div className="ai-empty-icon">
+                  <SparkleIcon size={24} />
+                </div>
+                <h3>Trợ lý AI đang tạm ngưng</h3>
+                <p>
+                  Bản demo chưa bật dịch vụ trợ lý AI. Bạn vẫn có thể xem và sử dụng
+                  tất cả chức năng khác của hệ thống.
+                </p>
+                <p className="ai-empty-note">Vui lòng quay lại sau.</p>
+              </div>
+            ) : state.historyLoading ? (
               <div className="ai-history-loading">
                 <span className="ai-spinner" /> Đang tải hội thoại…
               </div>
@@ -870,7 +902,7 @@ export default function AssistantWidget() {
             )}
           </div>
 
-          {quotaExhausted && (
+          {quotaExhausted && !suspended && (
             <div className="ai-banner warn" role="status">
               <AlertIcon size={16} />
               <span>
@@ -893,14 +925,16 @@ export default function AssistantWidget() {
                 }}
                 onKeyDown={onKeyDown}
                 placeholder={
-                  quotaExhausted
-                    ? "Đã hết hạn mức hôm nay"
-                    : "Hỏi về đơn hàng, KPI, kho… (Enter để gửi)"
+                  suspended
+                    ? "Dịch vụ AI đang tạm ngưng"
+                    : quotaExhausted
+                      ? "Đã hết hạn mức hôm nay"
+                      : "Hỏi về đơn hàng, KPI, kho… (Enter để gửi)"
                 }
                 aria-label="Nhập tin nhắn cho trợ lý XTN"
                 rows={1}
                 maxLength={maxChars}
-                disabled={state.historyLoading || quotaExhausted}
+                disabled={suspended || state.historyLoading || quotaExhausted}
               />
               {draft.length > maxChars * 0.8 && (
                 <span className="ai-char-count">
@@ -923,6 +957,7 @@ export default function AssistantWidget() {
                 type="submit"
                 className="ai-send-btn"
                 disabled={
+                  suspended ||
                   !draft.trim() ||
                   state.historyLoading ||
                   quotaExhausted
@@ -935,7 +970,9 @@ export default function AssistantWidget() {
             )}
           </form>
           <div className="ai-footnote">
-            {state.serviceError ? (
+            {suspended ? (
+              <span>Dịch vụ AI đang tạm ngưng.</span>
+            ) : state.serviceError ? (
               <span>Trợ lý hiện không khả dụng.</span>
             ) : state.usage ? (
               <>

@@ -23,6 +23,10 @@ export function isAssistantConfigured(): boolean {
   return resolveAssistantBase().length > 0;
 }
 
+export function isAssistantSuspended(): boolean {
+  return import.meta.env.VITE_ASSISTANT_SUSPENDED === "true";
+}
+
 let preconnectedOrigin: string | null = null;
 
 /** Warm DNS/TLS before opening the panel without touching the laptop on page load. */

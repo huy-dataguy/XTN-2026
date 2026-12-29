@@ -21,7 +21,7 @@ import type { User } from "./shared/types";
 import { Dialog, ErrorNotice, Icon, initials } from "./shared/ui";
 import { AssistantProvider } from "./assistant/AssistantProvider";
 import AssistantWidget from "./assistant/AssistantWidget";
-import { isAssistantConfigured } from "./assistant/client";
+import { isAssistantConfigured, isAssistantSuspended } from "./assistant/client";
 import WinterEffects from "./shared/winter";
 import Login from "./features/auth";
 
@@ -170,10 +170,16 @@ function Application() {
   if (!user) return null;
 
   const isAdmin = user.role === "ADMIN";
-  const links = isAdmin ? adminLinks : staffLinks;
+  const assistantSuspended = isAssistantSuspended();
+  const visibleAdminLinks = assistantSuspended
+    ? adminLinks.filter((link) => link.path !== "/assistant")
+    : adminLinks;
+  const links = isAdmin ? visibleAdminLinks : staffLinks;
   const tabs = links.slice(0, 4);
   const extras = links.slice(4);
-  const managementLinks = isAdmin ? adminLinks.slice(staffLinks.length) : [];
+  const managementLinks = isAdmin
+    ? visibleAdminLinks.slice(staffLinks.length)
+    : [];
   const current =
     links.find((link) =>
       link.path === "/" ? routerLocation.pathname === "/" : routerLocation.pathname.startsWith(link.path),
@@ -275,7 +281,9 @@ function Application() {
                     <Route path="/members" element={<Members />} />
                     <Route path="/finance" element={<Finance />} />
                     <Route path="/tasks" element={<Tasks />} />
-                    <Route path="/assistant" element={<AssistantAdmin />} />
+                    {!assistantSuspended && (
+                      <Route path="/assistant" element={<AssistantAdmin />} />
+                    )}
                     <Route path="/logs" element={<Logs />} />
                     <Route path="/settings" element={<Settings />} />
                   </>
@@ -330,9 +338,9 @@ function Application() {
         </button>
       </Dialog>
       </div>
-      {import.meta.env.VITE_ASSISTANT_ENABLED !== "false" && isAssistantConfigured() && (
-        <AssistantWidget />
-      )}
+      {(assistantSuspended ||
+        (import.meta.env.VITE_ASSISTANT_ENABLED !== "false" &&
+          isAssistantConfigured())) && <AssistantWidget suspended={assistantSuspended} />}
     </AssistantProvider>
   );
 }

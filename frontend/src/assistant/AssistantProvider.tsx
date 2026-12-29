@@ -14,6 +14,7 @@ import type { User } from "../shared/types";
 import {
   AssistantError,
   assistantClient,
+  isAssistantSuspended,
   streamChat,
 } from "./client";
 import type {
@@ -260,7 +261,7 @@ export function AssistantProvider({
   useEffect(() => {
     // Lazy-connect only when the user opens the assistant so an offline laptop
     // running the assistant never causes network traffic or errors on app load.
-    if (!open) return;
+    if (!open || isAssistantSuspended()) return;
     void refreshShell();
     void refreshPresence();
     const timer = window.setInterval(() => {
@@ -493,6 +494,7 @@ export function AssistantProvider({
 
   const sendMessage = useCallback(
     async (raw: string) => {
+      if (isAssistantSuspended()) return;
       const text = raw.trim();
       if (!text || sendingRef.current) return;
       setServiceError(null);
