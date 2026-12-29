@@ -134,39 +134,9 @@ The production web app includes a **Trợ lý** chat panel powered by a separate
 
 ## Architecture
 
-```mermaid
-flowchart LR
-  subgraph Client["Client"]
-    W["React 19 + TypeScript<br/>Vite SPA + Assistant panel"]
-    L["Public /live page<br/>read-only"]
-  end
+![XTN-2026 production architecture](docs/screenshots/architecture.png)
 
-  subgraph API["Vercel Serverless API"]
-    E["Express 5 · /api/v1"]
-    H["HTTP layer<br/>Zod validation · JWT auth · rate limits"]
-    APP["Domain & application layer<br/>orders · inventory · KPI · finance · analytics"]
-    INF["Infrastructure layer<br/>pg pool · transactions · repository"]
-  end
-
-  subgraph AI["Governed AI Assistant · FastAPI + LangGraph"]
-    AS["/api/v1/assistant/*<br/>SSE chat · sessions · proposals"]
-    TOOL["6 fixed tools + capability catalog<br/>scope guard · quotas · handbook retrieval"]
-  end
-
-  subgraph Data["Data"]
-    PG[("Neon PostgreSQL 18<br/>25 business tables")]
-    APG[("Assistant PostgreSQL<br/>sessions · proposals · usage · checkpoints")]
-  end
-
-  W -->|"HTTPS · JWT"| E
-  W -->|"HTTPS · XTN JWT · SSE"| AS
-  L -->|"Rate-limited public API"| E
-  AS --> TOOL
-  AS --> APG
-  TOOL -->|"GET / confirmed writes · user JWT"| E
-  E --> H --> APP --> INF --> PG
-  W -.->|"GET /api/v1/public/*"| E
-```
+> Browser SPA talks to the Vercel Express API with a user JWT, and to the separate FastAPI + LangGraph assistant service with the same XTN JWT over SSE. The assistant stores its own chat/proposal/usage data in a separate PostgreSQL database and calls the business API only with the user's JWT. Static diagram image so it renders without GitHub's Mermaid viewer.
 
 ### Architecture principles
 
